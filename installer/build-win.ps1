@@ -106,7 +106,7 @@ $Lic = Join-Path $Tmp "LICENSE.txt"
 
 # Third-party notices shipped with the program: ours (fonts, icons, crates) plus the DashCraft attribution that its MIT/Apache licence requires with every copy
 $Notices = Join-Path $Tmp "THIRD_PARTY_NOTICES.txt"
-(Get-Content THIRD_PARTY_NOTICES.md) + @("", "", "----", "DashCraft (binam-data-convert) - NOTICE", "") + (Get-Content "ext\dashcraft\NOTICE") + @("", "----", "DashCraft - MIT License", "") + (Get-Content "ext\dashcraft\LICENSE-MIT") | Set-Content $Notices -Encoding UTF8
+(Get-Content THIRD_PARTY_NOTICES.md -Encoding UTF8) + @("", "", "----", "DashCraft (binam-data-convert) - NOTICE", "") + (Get-Content "ext\dashcraft\NOTICE" -Encoding UTF8) + @("", "----", "DashCraft - MIT License", "") + (Get-Content "ext\dashcraft\LICENSE-MIT" -Encoding UTF8) | Set-Content $Notices -Encoding UTF8
 
 # portable.nsi does not ship the notices/license texts; it still needs the payload + icon
 $Banner = Join-Path $ArtDir "banner.bmp"

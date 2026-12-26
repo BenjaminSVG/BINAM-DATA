@@ -16,15 +16,17 @@ Para Claude Desktop, sigue la [guía del conector](../GUIA-CONECTOR.md). Ya pued
 
 ## 2. Ver los cambios en tu ventana (opcional)
 
-Pulsa el engranaje de arriba a la derecha (**Opciones y configuración**).
+![Engranaje de Opciones y configuración](img/10-claude-opciones.png)
+
+1. Pulsa el engranaje de arriba a la derecha (**Opciones y configuración**).
 
 ![Opciones, Asistente IA](img/10-claude-1.png)
 
 1. Elige **Asistente IA**.
-2. Baja hasta **Tu propia IA (MCP)** y activa el interruptor (viene apagado).
+2. Baja hasta **Tu propia IA (MCP)** y activa **Permitir que tu IA trabaje en esta ventana (MCP)**.
 
 Luego pide a Claude: «Conéctate a mi ventana de Binam Data». Los cambios se ven al momento y **Ctrl+Z** los deshace. No hace falta activar el «Asistente IA» de la parte superior de esa ventana: es otra función.
 
 ---
 
-[← Actualizar datos y programar la actualización](09-actualizar.md) · [Índice](README.md)
+[← Actualizar datos y la aplicación](09-actualizar.md) · [Índice](README.md)

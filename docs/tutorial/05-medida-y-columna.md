@@ -23,7 +23,7 @@
 
 ## Columna «Precio unitario»
 
-Sigue en la pestaña **Modelado**.
+Sigue en la pestaña **Modelado** y usa la tabla **ventas**.
 
 ![Nueva columna](img/05-columna-1.png)
 
@@ -37,8 +37,8 @@ Sigue en la pestaña **Modelado**.
 
 ![Vista de tabla con la columna nueva](img/05-columna-3.png)
 
-1. Abre la **vista de tabla**.
-2. La columna nueva tiene un valor en cada fila.
+1. Abre la **Vista de tabla**. Si se muestra otra tabla, elige **ventas** en el panel **Datos**.
+2. La columna **Precio unitario** tiene un valor en cada fila.
 
 ---
 

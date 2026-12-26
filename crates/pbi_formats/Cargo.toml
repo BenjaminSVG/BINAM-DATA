@@ -9,7 +9,9 @@ default = ["datamodel"]
 datamodel = ["dep:rusqlite"]
 
 [dependencies]
-zip = { version = "2", default-features = false, features = ["deflate"] }
+# Keep the existing flate2 backend. zip's umbrella deflate feature now selects zlib-rs.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+zip = { workspace = true }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 roxmltree = "0.20"

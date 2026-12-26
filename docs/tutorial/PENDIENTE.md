@@ -1,25 +1,15 @@
-# Pendiente del tutorial
+# Cobertura de las capturas
 
-## Sin captura (solo app de escritorio o fuera de la ventana)
+## Pasos sin captura
 
-- Instalar y abrir desde el menú Inicio, y el aviso de privacidad del primer arranque.
-- Cuadros nativos de Windows para elegir archivo, carpeta y guardar.
-- Exportar a PDF (impresión de la app de escritorio).
-- Registrar el conector MCP en PowerShell o Claude Desktop.
-- Aviso «Tu IA puede cambiar este informe» con un cliente conectado.
-- Cuadro «Exportar datos» y la programación ya guardada (no se registró ninguna tarea).
+- Instalar Binam Data y abrirlo desde el menú Inicio de Windows.
+- Elegir un archivo o carpeta y confirmar en los cuadros nativos de Windows. Incluye importar, abrir, guardar y exportar.
+- Entrar al cuadro de impresión de Windows para guardar como PDF.
+- Registrar el conector MCP en PowerShell o en Claude Desktop y ver el aviso **Tu IA puede cambiar este informe** al conectar un cliente.
+- Ver el instalador, el reinicio efectivo y la recuperación del informe al actualizar la aplicación. El aviso y el permiso tienen capturas con estados simulados.
 
-## Sin comprobar
+## Cómo se obtuvieron
 
-- Las capturas salen de un binario ya compilado disponible el 26-12-2026 (marcado como `12d8287`); no se compiló `main`. Regenerarlas tras la próxima compilación.
-- No se probó a mano en la app de escritorio. No se ejecutaron guardar, exportar, programar ni conectar un cliente MCP: el texto de esos pasos sigue la guía de usuario y la del conector.
+Edge sin ventana, con una copia local del ejecutable, un perfil desechable y los archivos inventados de [datos](datos). Se comprobó en el navegador el flujo de exportación directa de un gráfico a CSV. Para las capturas del actualizador y la programación guardada se simularon respuestas de la app. Durante esta revisión no se instaló una versión nueva, no se registró una tarea de Windows ni se conectó un cliente MCP.
 
-## Regenerar las capturas
-
-Desde la raíz del repositorio (necesita Node, Edge y `playwright-core`):
-
-```bash
-BINAM_EXE=ruta/a/binam.exe PW_FROM=ruta/a/package.json node tools/capturas-tutorial.mjs
-```
-
-Usa `BINAM_EXE` sobre una copia del ejecutable para no bloquear a quien compila, y `TUTORIAL_TMP` para elegir la carpeta desechable de ajustes.
+El [guion de capturas](../../tools/capturas-tutorial.mjs) reproduce la serie base. Requiere Node, Edge y `playwright-core` 1.51 o posterior. Usa `PW_FROM` para indicar el `package.json`, `BINAM_EXE` para indicar una copia del ejecutable y `TUTORIAL_TMP` para el perfil desechable.

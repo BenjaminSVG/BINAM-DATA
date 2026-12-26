@@ -19,7 +19,8 @@ Puede que Binam Data ya haya creado alguna relación solo. Si la que quieres ya 
 2. Haz clic en su encabezado **Ciudad**.
 3. En la segunda lista elige **ciudades**.
 4. Haz clic en su encabezado **Ciudad**.
-5. Comprueba que dice **Varios a uno (\*:1)** y pulsa **Aceptar**. Después, **Cerrar**.
+5. Comprueba que **Cardinalidad** dice **Varios a uno (\*:1)**.
+6. Pulsa **Aceptar**. Al crear la relación, el cuadro se cierra y vuelves a la vista de modelo.
 
 ![La relación dibujada](img/04-relacion-4.png)
 

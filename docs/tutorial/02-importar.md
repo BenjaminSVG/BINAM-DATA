@@ -21,18 +21,27 @@ Puedes practicar con los archivos inventados de la carpeta [`datos`](datos).
 
 ![La tabla en el panel Datos](img/02-importar-4.png)
 
-1. La tabla aparece en el panel **Datos**. Haz clic en su nombre para ver las columnas. El signo Σ indica números que se pueden sumar.
+1. En el panel **Datos**, haz clic en **ventas** para ver las columnas.
+2. El signo **Σ** de **Importe** indica que es una columna numérica que se puede sumar.
 
 ## Un Excel
 
-En **Obtener datos** elige **Libro de Excel**, pulsa **Examinar…**, elige `ventas.xlsx` y pulsa **Siguiente**.
+![Menú Obtener datos con Libro de Excel marcado](img/02-excel-menu.png)
+
+1. En **Inicio**, pulsa **Obtener datos**.
+2. Elige **Libro de Excel**.
+
+![Selección del archivo de ejemplo de Excel](img/02-excel-archivo.png)
+
+1. Pulsa **Examinar…** y elige `ventas.xlsx`.
+2. Pulsa **Siguiente**.
 
 ![Elegir las hojas del libro](img/02-importar-excel.png)
 
 1. Marca la hoja o las hojas que quieres (aquí, **Ventas**).
 2. Pulsa **Cargar**.
 
-> **Importante, en el navegador:** si eliges el archivo con **Examinar…**, el informe guarda una **copia**. Si luego cambias el archivo, tienes que importarlo de nuevo. Ver [Actualizar datos](09-actualizar.md).
+> **Importante, en el navegador:** si eliges el archivo con **Examinar…**, el informe guarda una **copia**. Si luego cambias el archivo, tienes que importarlo de nuevo. Ver [Actualizar datos](09-actualizar.md#actualizar-ahora).
 
 ---
 

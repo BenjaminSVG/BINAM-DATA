@@ -36,12 +36,13 @@ fn parts(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
     let mut m = BTreeMap::new();
     for i in 0..z.len() {
         let mut f = z.by_index(i).unwrap();
-        if f.name().ends_with('/') {
+        let name = f.name().unwrap().into_owned();
+        if name.ends_with('/') {
             continue;
         }
         let mut b = Vec::new();
         f.read_to_end(&mut b).unwrap();
-        m.insert(f.name().to_string(), b);
+        m.insert(name, b);
     }
     m
 }

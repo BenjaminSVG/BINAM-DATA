@@ -41,7 +41,7 @@ impl Pbix {
         let mut parts = Vec::with_capacity(z.len());
         for i in 0..z.len() {
             let f = z.by_index(i)?;
-            parts.push(Part { name: f.name().to_string(), size: f.size(), stored: f.compression() == zip::CompressionMethod::Stored });
+            parts.push(Part { name: f.name()?.into_owned(), size: f.size(), stored: f.compression() == zip::CompressionMethod::Stored });
         }
         drop(z);
         Ok(Pbix { parts, bytes })

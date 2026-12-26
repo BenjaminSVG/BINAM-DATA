@@ -2,6 +2,9 @@
 resolver = "2"
 members = ["crates/*"]
 
+[workspace.dependencies]
+zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2", "deflate-zopfli"] }
+
 # `cargo build --profile dist`: small, stripped binaries for the Windows downloads
 [profile.dist]
 inherits = "release"

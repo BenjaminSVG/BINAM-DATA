@@ -361,7 +361,10 @@ fn reescribir_conserva_todo_el_modelo() {
     if let Some(h) = std::env::var_os("BINAM_SAMPLE_A_PBIX") {
         files.push(PathBuf::from(h));
     }
-    assert!(!files.is_empty(), "no hay .pbix que reescribir");
+    if files.is_empty() {
+        eprintln!("SALTADO: no hay .pbix (BINAM_DESKTOP_PBIX_DIR / BINAM_SAMPLE_A_PBIX)");
+        return;
+    }
     let venv = std::env::var_os("BINAM_PBIXRAY_VENV").map(PathBuf::from);
     let py = venv.as_ref().map(|v| if cfg!(windows) { v.join("Scripts").join("python.exe") } else { v.join("bin").join("python") });
     let use_pbixray = py.as_ref().is_some_and(|p| p.is_file());

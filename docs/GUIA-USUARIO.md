@@ -2,6 +2,8 @@
 
 Guía revisada el 26 de diciembre de 2026 para la versión 0.1.0, en preparación. Los pasos nuevos se comprobaron por lectura del código. Esta revisión no incluyó compilación, ejecución de pruebas ni uso de la aplicación.
 
+Para empezar con datos de ejemplo, sigue el [tutorial ilustrado Cómo se usa Binam Data](tutorial/README.md).
+
 ## 1. Qué es Binam Data
 
 Binam Data es una aplicación de código abierto para preparar datos y crear informes. Incluye gráficos, un modelo de datos con relaciones y medidas DAX, y un editor de Power Query. Las comparaciones de compatibilidad están en `PARITY.md`.
@@ -157,6 +159,14 @@ Opciones (al final de la orden de configuración): `--carpeta <ruta>` añade una
 
 Queda pendiente comprobar una instalación limpia y el flujo completo en Claude Code y Claude Desktop.
 
+## Actualizar la aplicación
+
+En la app de escritorio, abre **Opciones > Actualizaciones** y elige **Avisar** o **Automáticas**. Si aparece el diálogo **¿Buscar versiones nuevas en GitHub?**, pulsa **Permitir búsqueda** para activar la búsqueda o **No buscar** para dejarla desactivada.
+
+En **Actualización disponible** puedes abrir **Notas de la versión**, pulsar **Actualizar** para descargar u ocultar el aviso con **×**. Para verlo otra vez, pulsa **Buscar actualizaciones** desde **Opciones > Actualizaciones**. Si aparece **Descarga manual**, sigue ese enlace. En modo **Automáticas**, la descarga compatible puede empezar sola. La instalación desde el aviso siempre requiere pulsar **Reiniciar para actualizar** después de la descarga.
+
+Consulta los [pasos con capturas](tutorial/09-actualizar.md#actualizar-binam-data-app-de-escritorio).
+
 ## Actualización programada
 
 En Windows, abre **Inicio > Actualizar ▾ > Programar actualización…**.
@@ -231,7 +241,7 @@ Del estado real (detalle y cifras en `PARITY.md`):
 - Sin medir contra Desktop (según notas): lista exacta de varios menús, nombre y opciones de «Exportar datos», separador/BOM del CSV de Desktop, tamaño del lienzo móvil, separación consulta/presentación del Analizador de rendimiento.
 - «Obtención de detalles» admite un solo campo; tooltips de página sin el tamaño 320x240; formato condicional parcial (sin reglas de texto/fecha ni «Basado en campo», en `notes/31`; el commit `ab3f9de` añadió destinos, mínimo/máximo e iconos medidos, no recontado el estado final).
 - Temas: «Personalización del tema» abre un panel funcional. El JSON importado puede conservar claves adicionales, como `visualStyles` y `textClasses`, pero su efecto en el dibujo es parcial.
-- Sin firma de código, sin autoactualización.
+- Los ejecutables carecen de firma de código.
 - Mapas: las ubicaciones se resuelven con un diccionario embebido. Puedes usar latitud y longitud para las que falten.
 - La seguridad de filas con «filtro de seguridad en ambas direcciones» de una relación solo se guarda; el motor no lo aplica.
 - Hay botones de cinta sin función: aparecen desactivados o con el aviso «función local que Binam Data aún no ha implementado» / «servicio en la nube» (informe paginado, Power Apps, Power Automate, Copilot…).

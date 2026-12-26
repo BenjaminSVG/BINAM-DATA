@@ -223,13 +223,17 @@ pub(crate) fn archive<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> Result<()
     for i in 0..zip.len() {
         let f = zip.by_index_raw(i).map_err(|e| format!("[OBC440] Parte ZIP dañada ({e})"))?;
         if !f.is_dir() {
-            entries.push((f.name().to_owned(), f.size()));
+            let name = f.name().map_err(|e| format!("[OBC440] Nombre de parte ZIP no válido ({e})"))?;
+            entries.push((name.into_owned(), f.size(), i));
         }
     }
     let mut left = 256 << 20;
-    validate(entries.iter().map(|(n, size)| (n.as_str(), *size)), |n, limit| {
+    // ZIP busca por los bytes originales del nombre, que pueden estar en CP437.
+    let indices: HashMap<_, _> = entries.iter().map(|(name, _, index)| (name.as_str(), *index)).collect();
+    validate(entries.iter().map(|(n, size, _)| (n.as_str(), *size)), |n, limit| {
         let limit = limit.min(left);
-        let f = zip.by_name(n).map_err(|e| format!("[OBC440] No se puede leer {n} ({e})"))?;
+        let index = *indices.get(n).ok_or_else(|| format!("[OBC440] Falta la parte {n}"))?;
+        let f = zip.by_index(index).map_err(|e| format!("[OBC440] No se puede leer {n} ({e})"))?;
         let mut b = Vec::new();
         f.take(limit + 1).read_to_end(&mut b).map_err(|e| format!("[OBC440] Parte dañada: {n} ({e})"))?;
         if b.len() as u64 > limit {

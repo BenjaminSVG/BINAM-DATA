@@ -3,7 +3,12 @@
 ## Abrir
 
 - **Si lo instalaste:** abre **Binam Data** desde el menú Inicio de Windows. (La versión 0.1.0 todavía no está publicada; mientras tanto hay que compilarlo, ver el [README](../../README.md).)
-- **La primera vez** aparece un aviso de privacidad: léelo y acéptalo.
+### Aviso del primer arranque
+
+![Aviso de privacidad con los botones para leer la política y aceptar](img/01-privacidad.png)
+
+1. Pulsa **Leer política / Read policy** para abrir la política de privacidad. Vuelve al aviso cuando termines.
+2. Pulsa **Aceptar / Accept** para empezar.
 
 ## Las zonas de la pantalla
 

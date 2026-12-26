@@ -40,7 +40,7 @@ pub fn read_zip_from<R: Read + std::io::Seek>(r: R, label: &str) -> Res<Vec<(Str
         if e.is_dir() {
             continue;
         }
-        let name = e.name().to_string();
+        let name = e.name().map_err(|e| ConvError::format(format!("zip entry {i}: {e}")))?.into_owned();
         if !safe_name(&name) {
             return Err(ConvError::limit(format!("unsafe entry name in package: {name}")));
         }

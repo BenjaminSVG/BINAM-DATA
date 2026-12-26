@@ -111,6 +111,7 @@ Var UpdatePaso
 Page custom ModePage ModeLeave
 Page custom MaintenancePage MaintenanceLeave
 !define MUI_PAGE_CUSTOMFUNCTION_PRE OptionsPre
+!define MUI_COMPONENTSPAGE_NODESC
 !insertmacro MUI_PAGE_COMPONENTS
 Page custom WebViewPage
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
@@ -550,10 +551,6 @@ Section "-Integrations"
   ${EndIf}
   !insertmacro NotifyShell
 SectionEnd
-
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${Core} "$(CoreDesc)"
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function .onInit
   ${GetParameters} $Params

@@ -51,14 +51,15 @@ fn zip_parts(bytes: &[u8]) -> Result<(Vec<String>, BTreeMap<String, Part>), Stri
     let (mut order, mut m) = (vec![], BTreeMap::new());
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        if f.name().ends_with('/') {
+        let name = f.name().map_err(|e| e.to_string())?.into_owned();
+        if name.ends_with('/') {
             continue;
         }
         let method = format!("{:?}", f.compression());
         let mut b = Vec::new();
         f.read_to_end(&mut b).map_err(|e| e.to_string())?;
-        order.push(f.name().to_string());
-        m.insert(f.name().to_string(), Part { bytes: b, method });
+        order.push(name.clone());
+        m.insert(name, Part { bytes: b, method });
     }
     Ok((order, m))
 }

@@ -352,9 +352,17 @@ fn expanded(path: &Path) -> (u64, u64) {
             continue;
         }
         let Ok(mut entry) = zip.by_index(i) else { continue };
-        let sheet = entry.name().starts_with("xl/worksheets/");
+        let sheet = match entry.name() {
+            Ok(name) => name.starts_with("xl/worksheets/"),
+            Err(_) => return (u64::MAX, 0),
+        };
         let mut last = [0u8; 2];
-        while let Ok(n @ 1..) = entry.read(&mut buf) {
+        loop {
+            let n = match entry.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(_) => return (u64::MAX, 0),
+            };
             bytes = bytes.saturating_add(n as u64);
             if sheet {
                 for &b in &buf[..n] {

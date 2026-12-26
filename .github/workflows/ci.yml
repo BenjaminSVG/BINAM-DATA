@@ -42,7 +42,7 @@ jobs:
       - name: Probar Binam Data
         env:
           BINAM_CONVERT: ${{ github.workspace }}\ext\dashcraft\target\release\binam-data-convert.exe
-        run: cargo test --locked --release -p dax_parser -p dax_eval -p pq_m -p pbi_formats -p binam
+        run: cargo test --no-fail-fast --locked --release -p dax_parser -p dax_eval -p pq_m -p pbi_formats -p binam
       - name: Desktop shell compiles
         run: cargo check --locked -p binam-desktop
 

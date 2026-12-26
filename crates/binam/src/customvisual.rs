@@ -59,7 +59,7 @@ fn read_package(bytes: &[u8]) -> Result<Package, String> {
     let mut styles = Vec::new();
     for index in 0..zip.len() {
         let entry = zip.by_index(index).map_err(|_| invalid)?;
-        let name = entry.name().trim_end_matches('/').to_string();
+        let name = entry.name().map_err(|_| invalid)?.trim_end_matches('/').to_string();
         let valid_name = name.len() <= 512
             && name.split('/').all(|part| {
                 !part.is_empty()

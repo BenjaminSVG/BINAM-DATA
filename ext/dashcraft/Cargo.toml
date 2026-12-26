@@ -41,7 +41,7 @@ indexmap = { version = "2.14", features = ["serde"] }
 thiserror = "2.0.21"
 encoding_rs = "0.8.42"
 walkdir = "2.5"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2", "deflate-zopfli"] }
 insta = { version = "1.49", features = ["json", "yaml"] }
 pretty_assertions = "1.4.1"
 

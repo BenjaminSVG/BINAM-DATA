@@ -1,4 +1,4 @@
-# Cómo usar Binam Data
+# Cómo se usa Binam Data
 
 Guía paso a paso, sin saber programar. En las capturas, los círculos numerados coinciden con los pasos numerados que van debajo.
 
@@ -10,9 +10,9 @@ Guía paso a paso, sin saber programar. En las capturas, los círculos numerados
 6. [Hacer gráficos y filtros](06-graficos-y-filtros.md)
 7. [Guardar y abrir](07-guardar-y-abrir.md)
 8. [Exportar](08-exportar.md)
-9. [Actualizar datos y programar la actualización](09-actualizar.md)
+9. [Actualizar datos y la aplicación](09-actualizar.md)
 10. [Conectar con Claude (MCP)](10-conectar-con-claude.md)
 
 Para practicar, usa los archivos inventados de [`datos`](datos).
 
-Las capturas se hicieron con Binam Data abierto en un navegador; la app de escritorio se ve igual salvo en los cuadros de abrir y guardar. Lo que aún no tiene captura está en [PENDIENTE.md](PENDIENTE.md).
+Las capturas se hicieron con Binam Data abierto en un navegador. Los cuadros nativos de Windows y los estados simulados se indican en los pasos correspondientes. Lo que aún no tiene captura está en [PENDIENTE.md](PENDIENTE.md).

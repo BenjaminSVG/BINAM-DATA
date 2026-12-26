@@ -36,8 +36,9 @@ Se comparan solo las columnas seleccionadas, así que hay que seleccionarlas tod
 
 ![Seleccionar todas las columnas](img/03-limpiar-6.png)
 
-1. En la pestaña **Inicio**, haz clic en el encabezado **Fecha**.
-2. Mantén pulsada la tecla **Mayús** y haz clic en el encabezado **Importe**.
+1. Abre la pestaña **Inicio** del editor.
+2. Haz clic en el encabezado **Fecha**.
+3. Mantén pulsada la tecla **Mayús** y haz clic en el encabezado **Importe**.
 
 ![Quitar duplicados](img/03-limpiar-7.png)
 
@@ -48,7 +49,7 @@ Se comparan solo las columnas seleccionadas, así que hay que seleccionarlas tod
 
 ![Pasos aplicados y Cerrar y aplicar](img/03-limpiar-8.png)
 
-1. En **Pasos aplicados** ves cada cambio. Para deshacer uno, pulsa la **×** que tiene al lado.
+1. En **Pasos aplicados**, para eliminar un paso pulsa su **×**. Conserva los pasos de este ejercicio para aplicar los cambios.
 2. Pulsa **Cerrar y aplicar**.
 
 Queda un importe vacío (`null`): es un dato que falta en el origen y no se inventa. Al sumar no cuenta.

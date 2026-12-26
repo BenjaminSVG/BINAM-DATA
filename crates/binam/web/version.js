@@ -181,13 +181,35 @@ const VERSION = (() => {
     return busqueda;
   }
 
+  function dialogoPermiso(responder, opciones) {
+    // ACT.notice cierra los diálogos existentes al abrirse.
+    opciones?.remove();
+    const modal = ACT.notice(pregunta, privacidad);
+    modal.id = "permiso-version";
+    if (opciones) {
+      opciones.inert = true;
+      modal.before(opciones);
+      const resolver = responder;
+      const cerrar = (check) => {
+        modal.remove();
+        opciones.inert = false;
+        resolver(check);
+      };
+      modal.querySelector(".md-x").onclick = () => cerrar(false);
+      modal.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrar(false); });
+      responder = cerrar;
+    }
+    modal.querySelector(".md-f").replaceChildren(
+      boton("No buscar", () => responder(false)), boton("Permitir búsqueda", () => responder(true), true),
+    );
+    return modal;
+  }
+
   async function preguntar() {
     while (ocupado() || formulaPendiente()) await espera();
     const actual = await estado();
     if (actual.permiso !== null || actual.modo === "desactivadas" || actual.sinRed) return;
-    const modal = ACT.notice(pregunta, privacidad);
-    modal.id = "permiso-version";
-    const responder = async (check) => {
+    const modal = dialogoPermiso(async (check) => {
       const botones = modal.querySelectorAll("button");
       botones.forEach((boton) => { boton.disabled = true; });
       try {
@@ -198,10 +220,7 @@ const VERSION = (() => {
         botones.forEach((boton) => { boton.disabled = false; });
         toast(error.message, true);
       }
-    };
-    modal.querySelector(".md-f").replaceChildren(
-      boton("No buscar", () => responder(false)), boton("Permitir búsqueda", () => responder(true), true),
-    );
+    });
   }
 
   async function iniciar() {
@@ -258,7 +277,9 @@ const VERSION = (() => {
         selector.disabled = buscarAhora.disabled = true;
         try {
           if (modo !== "desactivadas" && actual.permiso !== true) {
-            if (actual.sinRed || !confirm(pregunta + " " + privacidad)) return;
+            if (actual.sinRed || !await new Promise((resolver) => {
+              dialogoPermiso(resolver, panel.closest(".mdl-modal"));
+            })) return;
             await enviar("permiso", { check: true, modo });
           } else {
             await enviar("modo", { modo });
@@ -277,6 +298,7 @@ const VERSION = (() => {
           selector.value = actual.modo ?? "avisar";
           selector.disabled = false;
           buscarAhora.disabled = !habilitado(actual);
+          if (selector.isConnected) selector.focus();
         }
       });
       contenido.replaceChildren(h("label", {}, "Modo de actualización ", selector), buscarAhora);

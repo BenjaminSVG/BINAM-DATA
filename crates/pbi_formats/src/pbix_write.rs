@@ -48,14 +48,15 @@ fn rewrite_into<W: Read + Write + Seek>(input: &[u8], model_name: &str, model: &
     };
     let input_version = read_entry(&mut zin, "Version", &mut { 64 })?
         .and_then(|b| crate::decode_text(&b));
-    let names: Vec<_> = zin.file_names().filter(|n| keep(n)).collect();
-    let external = connections.is_some()
-        || names.contains(&"Connections");
-    let mut version = validate::package_version(names.iter().copied().chain(report.iter().map(|p| p.0.as_str())), external);
+    let mut names = zin.file_names().collect::<zip::result::ZipResult<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+    names.retain(|n| keep(n));
+    let external = connections.is_some() || names.iter().any(|n| n == "Connections");
+    let mut version = validate::package_version(names.iter().map(|n| n.as_ref()).chain(report.iter().map(|p| p.0.as_str())), external);
     let legacy_report = report.iter().any(|(name, b)| {
         validate::is_settings_part(name) && !validate::is_json_object(b)
     });
-    let legacy_input = ["Settings", "Metadata"].into_iter().any(|n| names.contains(&n))
+    let legacy_input = names.iter().any(|n| matches!(n.as_ref(), "Settings" | "Metadata"))
         && input_version.as_deref().is_some_and(validate::is_legacy_version);
     let legacy_version = if legacy_report {
         original.and_then(|o| o.version.as_deref())
@@ -77,7 +78,7 @@ fn rewrite_into<W: Read + Write + Seek>(input: &[u8], model_name: &str, model: &
     let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
     for i in 0..zin.len() {
         let mut f = zin.by_index(i).map_err(|e| e.to_string())?;
-        let name = f.name().to_string();
+        let name = f.name().map_err(|e| e.to_string())?.into_owned();
         if name == "Version" {
             // Cuenta la parte de entrada en el presupuesto aunque se regenere.
             read_bounded(&mut f, &name, &mut left)?;
@@ -242,7 +243,7 @@ pub fn preservation_parts(bytes: &[u8]) -> Result<(Vec<(String, Vec<u8>)>, Optio
     let mut left = MAX_TOTAL;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        let name = f.name().to_owned();
+        let name = f.name().map_err(|e| e.to_string())?.into_owned();
         if f.is_dir() {
             continue;
         }
@@ -371,7 +372,7 @@ mod tests {
         let original = OriginalZip { order: order.to_vec(), ..Default::default() };
         write_pbix(&template, b"modelo", &resources, None, Some(&original), &mut output).unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(output.get_ref().as_slice())).unwrap();
-        let written: Vec<_> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().to_string()).collect();
+        let written: Vec<_> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().unwrap().into_owned()).collect();
         assert_eq!(written, order);
         let xml = read_entry(&mut zip, CONTENT_TYPES, &mut { MAX_TOTAL }).unwrap().unwrap();
         let xml = std::str::from_utf8(&xml).unwrap();

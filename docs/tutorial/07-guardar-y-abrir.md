@@ -3,8 +3,8 @@
 ![Pestaña Archivo](img/07-guardar-1.png)
 
 1. Abre la pestaña **Archivo**.
-2. Para guardar con nombre, pulsa **Guardar como**.
-3. Para volver otro día, pulsa **Abrir…** y elige tu archivo `.binam`.
+2. Para guardar con nombre, pulsa **Guardar como**. Sigue con la captura de abajo.
+3. Cuando quieras volver a abrir el informe, pulsa **Abrir…** y elige tu archivo `.binam`.
 
 ![Ventana Guardar como](img/07-guardar-2.png)
 

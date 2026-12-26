@@ -121,6 +121,34 @@ try {
     assert.equal(guardado(), false);
     assert.equal(busquedas(), 0);
   });
+  await escenario({ permiso: false, modo: "desactivadas" }, async (page, busquedas, guardado) => {
+    const dialogos = [];
+    page.on("dialog", async (dialogo) => {
+      dialogos.push(dialogo.message());
+      await dialogo.dismiss();
+    });
+    await page.evaluate(() => ACT.options("Actualizaciones"));
+    const opciones = page.getByRole("dialog", { name: "Opciones" });
+    const selector = opciones.getByRole("combobox", { name: "Modo de actualización" });
+    const permiso = page.locator("#permiso-version");
+    for (const nombre of ["No buscar", "Cerrar"]) {
+      await selector.selectOption("avisar");
+      await permiso.getByRole("button", { name: nombre, exact: true }).click();
+      await permiso.waitFor({ state: "detached" });
+      assert.equal(await selector.inputValue(), "desactivadas");
+      assert.equal(guardado(), undefined);
+      assert.equal(busquedas(), 0);
+    }
+    await selector.selectOption("avisar");
+    const buscada = page.waitForResponse("**/api/version/buscar");
+    await permiso.getByRole("button", { name: "Permitir búsqueda" }).click();
+    await buscada;
+    await permiso.waitFor({ state: "detached" });
+    assert.equal(await selector.inputValue(), "avisar");
+    assert.equal(guardado(), true);
+    assert.equal(busquedas(), 1);
+    assert.deepEqual(dialogos, []);
+  });
   await escenario({ ...activa }, async (page) => {
     const aviso = page.locator("#aviso-version");
     await aviso.getByRole("button", { name: "Actualizar" }).waitFor();
