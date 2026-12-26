@@ -1,0 +1,289 @@
+"use strict";
+
+const VERSION = (() => {
+  const estado = () => api("GET", "/api/version/estado");
+  const enviar = (accion, datos = {}) => api("POST", "/api/version/" + accion, datos);
+  const boton = (texto, onclick, primary = false) => h("button", { onclick, class: primary ? "primary" : "" }, texto);
+  const espera = () => new Promise((resolve) => setTimeout(resolve, 300));
+  const ocupado = () => !!document.querySelector(".mdl-modal,.pq-back,#aviso-privacidad") ||
+    (typeof FB !== "undefined" && !!FB.cur) ||
+    document.activeElement?.matches("textarea,input:not([type=checkbox]),[contenteditable=true]");
+  const formulaPendiente = () => {
+    const formula = $("#pq-formula");
+    return !!formula && formula.dataset.orig !== undefined && formula.value !== formula.dataset.orig;
+  };
+  const HORA = 60 * 60 * 1000;
+  const modos = [
+    ["desactivadas", "Desactivadas"],
+    ["avisar", "Avisar"],
+    ["automaticas", "Automáticas"],
+  ];
+  const pregunta = "¿Buscar versiones nuevas en GitHub?";
+  const privacidad = "GitHub verá tu dirección IP. No se envía nada de tus informes.";
+  const habilitado = (actual) => actual.permiso === true && actual.modo !== "desactivadas" && !actual.sinRed;
+  let iniciada = false;
+  let instalando = false;
+  let busqueda;
+  let descarga;
+  let proxima;
+  let reintento = 0;
+
+  async function resultado(fase, avance = () => {}) {
+    let actual = await estado();
+    while (actual.fase === fase) {
+      avance(actual);
+      await espera();
+      actual = await estado();
+    }
+    return actual;
+  }
+
+  function tarjeta(titulo, texto, ...elementos) {
+    let panel = $("#aviso-version");
+    if (!panel) {
+      panel = h("section", { id: "aviso-version", "aria-label": "Actualizaciones" });
+      document.body.append(panel);
+    }
+    panel.replaceChildren(h("div", { role: "status" }, h("strong", {}, titulo), h("p", {}, texto)),
+      h("div", { class: "version-acciones" }, ...elementos));
+  }
+
+  function enlace(actual) {
+    return h("a", { href: actual.descargas, target: "_blank", rel: "noopener" }, "Descarga manual");
+  }
+
+  function errorEnTarjeta(actual, error, intentar) {
+    tarjeta("No se pudo completar la actualización", error, boton("Reintentar", intentar, true), enlace(actual));
+  }
+
+  async function instalar(actual) {
+    if (instalando || busqueda) return;
+    if (ocupado() || formulaPendiente()) {
+      toast("Termina o cancela la edición.", true);
+      return;
+    }
+    instalando = true;
+    tarjeta("Preparando el reinicio", "Guardando una copia de recuperación…");
+    try {
+      await enviar("instalar", await prepararRecuperacion());
+      // la copia nueva ya contiene lo recuperado antes; la vieja se ofrecería después como trabajo pendiente
+      await borrarCopiaRecuperada().catch(() => {});
+      window.ipc.postMessage(JSON.stringify({ op: "closeConfirmed" }));
+    } catch (error) {
+      errorEnTarjeta(actual, error.message, () => instalar(actual));
+      instalando = false;
+    }
+  }
+
+  function presentar(actual) {
+    const disponible = actual.disponible;
+    if (instalando) return;
+    if (!habilitado(actual) || !disponible || disponible.version === actual.omitida) {
+      $("#aviso-version")?.remove();
+      return;
+    }
+    if (actual.fase === "listo") {
+      const reiniciar = boton("Reiniciar para actualizar", () => instalar(actual), true);
+      reiniciar.addEventListener("mousedown", (event) => event.preventDefault());
+      tarjeta("Versión " + disponible.version + " descargada",
+        "Tu trabajo no se perderá: se guarda una copia y se recupera al volver.", reiniciar);
+      return;
+    }
+    if (actual.fase === "descargando") {
+      const porcentaje = actual.porcentaje ?? 0;
+      const progreso = $("#version-progreso");
+      if (progreso) {
+        progreso.value = porcentaje;
+        $("#version-porcentaje").textContent = porcentaje + " %";
+      } else {
+        tarjeta("Descargando",
+          h("span", { id: "version-porcentaje" }, porcentaje + " %"),
+          h("progress", { id: "version-progreso", max: 100, value: porcentaje, "aria-label": "Descargando" }));
+      }
+      return;
+    }
+    if (actual.fase === "error") {
+      errorEnTarjeta(actual, actual.error, () => descargar(actual));
+      return;
+    }
+    const cerrar = boton("×", async () => {
+      cerrar.disabled = true;
+      try {
+        await enviar("omitir", { version: disponible.version });
+        presentar(await estado());
+      } catch (error) {
+        cerrar.disabled = false;
+        toast(error.message, true);
+      }
+    });
+    cerrar.setAttribute("aria-label", "Cerrar aviso de actualización");
+    const accion = actual.automatica ? boton("Actualizar", () => descargar(actual), true) : enlace(actual);
+    tarjeta("Hay una versión nueva: " + disponible.version, disponible.notas, accion, cerrar);
+  }
+
+  function descargar(actual) {
+    if (descarga || busqueda || instalando) return;
+    descarga = (async () => {
+      try {
+        await enviar("descargar");
+        presentar(await resultado("descargando", presentar));
+      } catch (error) {
+        const nuevo = await estado().catch(() => actual);
+        if (habilitado(nuevo)) errorEnTarjeta(nuevo, error.message, () => descargar(nuevo));
+      }
+    })().finally(() => { descarga = null; });
+  }
+
+  function programar(actual, fallo) {
+    clearTimeout(proxima);
+    if (!NAT() || !habilitado(actual)) return;
+    reintento = fallo ? Math.min(reintento ? reintento * 2 : 1, 6) : 0;
+    proxima = setTimeout(() => buscar(), (reintento || 24) * HORA);
+  }
+
+  function buscar(manual = false) {
+    if (instalando) return Promise.resolve({});
+    if (busqueda) return busqueda;
+    clearTimeout(proxima);
+    busqueda = (async () => {
+      let actual;
+      let error;
+      try {
+        await descarga;
+        actual = await estado();
+        if (!habilitado(actual) || instalando) return { actual };
+        await enviar("buscar", { manual });
+        actual = await resultado("buscando");
+        error = actual.errorBusqueda;
+      } catch (fallo) {
+        error = fallo.message;
+        actual = await estado().catch(() => actual);
+      }
+      return { actual, error };
+    })().then(({ actual, error }) => {
+      busqueda = null;
+      // Si falla también la consulta local, la siguiente vuelta revalida el permiso antes de buscar.
+      programar(actual ?? { permiso: true }, !!error);
+      if (actual && habilitado(actual) && !instalando) {
+        if (error && manual) errorEnTarjeta(actual, error, () => buscar(true));
+        if (!error) {
+          presentar(actual);
+          if (actual.modo === "automaticas" && actual.automatica && actual.fase === "disponible" &&
+              actual.disponible && actual.disponible.version !== actual.omitida) descargar(actual);
+        }
+      }
+      return { actual, error };
+    });
+    return busqueda;
+  }
+
+  async function preguntar() {
+    while (ocupado() || formulaPendiente()) await espera();
+    const actual = await estado();
+    if (actual.permiso !== null || actual.modo === "desactivadas" || actual.sinRed) return;
+    const modal = ACT.notice(pregunta, privacidad);
+    modal.id = "permiso-version";
+    const responder = async (check) => {
+      const botones = modal.querySelectorAll("button");
+      botones.forEach((boton) => { boton.disabled = true; });
+      try {
+        await enviar("permiso", { check });
+        modal.remove();
+        if (check) await buscar();
+      } catch (error) {
+        botones.forEach((boton) => { boton.disabled = false; });
+        toast(error.message, true);
+      }
+    };
+    modal.querySelector(".md-f").replaceChildren(
+      boton("No buscar", () => responder(false)), boton("Permitir búsqueda", () => responder(true), true),
+    );
+  }
+
+  async function iniciar() {
+    if (iniciada || !NAT() || $("#aviso-privacidad")) return;
+    iniciada = true;
+    try {
+      const vuelta = NAT().recuperacion;
+      if (vuelta?.id) {
+        while (ocupado() || formulaPendiente()) await espera();
+        const texto = vuelta.fallo
+          ? "La actualización falló (código " + vuelta.fallo + "). La copia de recuperación sigue disponible."
+          : "Se reinició Binam Data. Si usabas el conector MCP, reinicia la aplicación de IA.";
+        ACT.notice(vuelta.fallo ? "Actualización fallida" : "Actualización terminada", texto,
+          "Para usar la red de los informes, vuelve a activarla y aprueba sus orígenes.");
+      }
+      const actual = await estado();
+      if (actual.sinRed || actual.modo === "desactivadas") return;
+      if (actual.permiso === null) await preguntar();
+      else if (actual.permiso) await buscar();
+    } catch { programar({ permiso: true }, true); }
+  }
+
+  async function opciones(panel) {
+    const contenido = h("div");
+    const mensaje = h("p", { role: "status" });
+    panel.append(contenido, mensaje);
+    const mostrar = (texto) => { mensaje.textContent = texto; };
+    const dibujar = (actual) => {
+      const selector = h("select", { "aria-label": "Modo de actualización" },
+        modos.map(([value, texto]) => h("option", { value }, texto)));
+      selector.value = actual.modo ?? "avisar";
+      const buscarAhora = boton("Buscar actualizaciones", async () => {
+        buscarAhora.disabled = selector.disabled = true;
+        mostrar("Buscando…");
+        try {
+          const { actual: nuevo, error } = await buscar(true);
+          if (nuevo) {
+            dibujar(nuevo);
+            if (error && habilitado(nuevo)) errorEnTarjeta(nuevo, error, () => buscar(true));
+            if (!error && nuevo.fase === "actual") mostrar("Tienes la última versión.");
+            else if (!error && nuevo.omitida && nuevo.disponible?.version === nuevo.omitida) mostrar("Omitiste la versión " + nuevo.omitida + ".");
+            else if (error || (nuevo.disponible && nuevo.disponible.version !== nuevo.omitida)) {
+              panel.closest(".mdl-modal")?.remove();
+            }
+          } else {
+            mostrar(error || "");
+          }
+        } finally {
+          buscarAhora.disabled = selector.disabled = false;
+        }
+      });
+      buscarAhora.disabled = !habilitado(actual);
+      selector.addEventListener("change", async () => {
+        const modo = selector.value;
+        selector.disabled = buscarAhora.disabled = true;
+        try {
+          if (modo !== "desactivadas" && actual.permiso !== true) {
+            if (actual.sinRed || !confirm(pregunta + " " + privacidad)) return;
+            await enviar("permiso", { check: true, modo });
+          } else {
+            await enviar("modo", { modo });
+          }
+          const nuevo = await estado();
+          dibujar(nuevo);
+          if (!habilitado(nuevo)) {
+            programar(nuevo, false);
+            presentar(nuevo);
+          } else if (!habilitado(actual) || modo === "automaticas") {
+            await buscar();
+          }
+        } catch (error) {
+          mostrar(error.message);
+        } finally {
+          selector.value = actual.modo ?? "avisar";
+          selector.disabled = false;
+          buscarAhora.disabled = !habilitado(actual);
+        }
+      });
+      contenido.replaceChildren(h("label", {}, "Modo de actualización ", selector), buscarAhora);
+      mostrar(actual.sinRed ? "La red está desactivada." : "");
+    };
+    try { dibujar(await estado()); }
+    catch (error) { mostrar(error.message); }
+  }
+
+  document.addEventListener("DOMContentLoaded", iniciar);
+  document.addEventListener("binam:privacy", iniciar);
+  return { opciones };
+})();

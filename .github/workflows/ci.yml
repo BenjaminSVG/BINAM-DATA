@@ -1,0 +1,76 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # the pq_m tests need a big stack on Windows
+  RUST_MIN_STACK: "268435456"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            . -> target
+            ext/dashcraft -> target
+      - name: Compilar DashCraft
+        working-directory: ext/dashcraft
+        run: cargo build --locked --release --workspace
+      - name: Probar DashCraft
+        working-directory: ext/dashcraft
+        run: cargo test --locked --release --workspace
+
+      - name: Corpus notice
+        shell: bash
+        run: |
+          echo "::warning title=Corpus tests skipped::The tests that read /w/corpus/... skip themselves silently: the corpus is derived from Microsoft reports, is not in the repository and is never published. A green run does NOT cover them; run them locally with the corpus."
+      # -p on purpose: building the whole workspace on Windows makes two binaries
+      # from separate packages (BinamData.exe from binam-desktop and binam.exe).
+      - run: cargo build --locked --release -p dax_parser -p dax_eval -p pq_m -p pbi_formats -p binam
+      - name: Probar Binam Data
+        env:
+          BINAM_CONVERT: ${{ github.workspace }}\ext\dashcraft\target\release\binam-data-convert.exe
+        run: cargo test --locked --release -p dax_parser -p dax_eval -p pq_m -p pbi_formats -p binam
+      - name: Desktop shell compiles
+        run: cargo check --locked -p binam-desktop
+
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable, components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      # Not blocking: the code base does not pass either check yet.
+      # Make them blocking (remove continue-on-error) once `cargo fmt` and the clippy warnings are fixed.
+      - name: cargo fmt --check
+        continue-on-error: true
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        continue-on-error: true
+        run: cargo clippy -p dax_parser -p dax_eval -p pq_m -p pbi_formats -p binam --all-targets -- -D warnings
+
+  js:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: "22" }
+      - run: node crates/binam/tests/js_dups.mjs

@@ -1,0 +1,20 @@
+[package]
+name = "pbi_formats"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[features]
+default = ["datamodel"]
+datamodel = ["dep:rusqlite"]
+
+[dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+roxmltree = "0.20"
+regex = "1"
+rusqlite = { version = "0.31", features = ["bundled"], optional = true }  # solo lectura de metadata.sqlitedb del DataModel (SQLite: dominio publico)
+
+[dev-dependencies]
+pq_m = { path = "../pq_m" }

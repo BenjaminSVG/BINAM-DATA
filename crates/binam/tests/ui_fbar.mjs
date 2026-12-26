@@ -1,0 +1,56 @@
+// Formula bar (DAX) visual regression: popups must not be clipped or cover the text, no scroll arrows on the one-line editor, no second bar under it.
+// node ui_fbar.mjs <url> <outdir>
+import { createRequire } from "node:module";
+const require = createRequire(process.env.PW_FROM || import.meta.url);
+const { chromium } = require("playwright-core");
+const [url = "http://localhost:8787", out = "."] = process.argv.slice(2);
+const b = await chromium.launch({ channel: "msedge", headless: true });
+const ctx = await b.newContext({ viewport: { width: 1654, height: 800 } });
+await ctx.addInitScript(() => { try { localStorage.setItem("binam.privacy.accepted", "1"); } catch (e) { /* storage blocked */ } });
+const p = await ctx.newPage();
+const errors = [];
+p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+p.on("pageerror", (e) => errors.push(String(e)));
+let pass = 0, fail = 0;
+const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
+const box = (s) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, hidden: e.hidden, display: getComputedStyle(e).display, overflow: getComputedStyle(e).overflow }; }, s);
+
+await p.goto(url);
+await p.waitForSelector("#menutabs .mt");
+await p.click('#menutabs [data-tab="Archivo"]'); await p.click('[data-act="sample"]');
+await p.waitForSelector(".visual .card-val", { timeout: 20000 });
+await p.evaluate(() => setView("data"));
+await p.waitForTimeout(600);
+const dvBefore = await box(".dv-fbar");
+await p.evaluate(() => fbOpen({ kind: "column", name: "Nueva", table: "Calendario", expr: "", isNew: true }));
+await p.fill("#fb-name", "Constante = 1 + 2");
+check(await p.inputValue("#fb-name") === "Constante" && await p.inputValue("#fb-expr") === "1 + 2", "La asignación completa separa nombre y fórmula");
+await p.press("#fb-expr", "Enter");
+await p.waitForFunction(() => S.model.tables.find(t => t.name === "Calendario").columns.some(c => c.name === "Constante"));
+check(await p.locator("#formulabar").isHidden(), "Enter confirma la columna calculada");
+await p.evaluate(() => fbOpen({ kind: "column", name: "MESES", table: "Calendario", expr: "", isNew: true }));
+await p.locator("#fb-expr").focus();
+await p.keyboard.type("MONTH(Calendario", { delay: 25 });
+await p.waitForTimeout(900);
+const ed = await box(".fb-ed"), sig = await box(".fb-ed .dx-sig"), ac = await box(".fb-ed .dx-ac"), dv = await box(".dv-fbar");
+check(!!ed && ed.overflow === "visible", "el editor de la barra deja salir sus desplegables (overflow visible)");
+check(!!sig && !sig.hidden && sig.top >= ed.top + 23, "la ayuda de firma sale debajo de la línea de texto y no la tapa");
+check(!!ac && !ac.hidden && ac.top >= ed.top + 23, "la lista de sugerencias queda debajo de la línea de texto");
+check(sig.top >= ac.bottom - 1 || sig.bottom <= ac.top + 1, "la ayuda de firma y la lista no se solapan");
+check(await p.evaluate(() => { const e = document.querySelector(".fb-ed .dx-ac"), r = e.getBoundingClientRect(); return [[r.left + 15, r.top + 6], [r.left + r.width / 2, r.top + r.height / 2]].every(([x, y]) => e.contains(document.elementFromPoint(x, y))); }), "la lista queda por encima de la cinta, la barra y la tabla (nada la tapa)");
+check(!dvBefore || dvBefore.display !== "none", "la barra de fórmulas desactivada de la vista Datos existe cuando no hay barra DAX");
+check(!dv || dv.display === "none", "con la barra DAX abierta no se ve una segunda barra debajo");
+check(await p.evaluate(() => { const t = document.querySelector("#fb-expr"); return t.scrollHeight <= t.clientHeight + 1; }), "el editor de una línea no muestra flechas de desplazamiento");
+await p.screenshot({ path: out + "/fbar.png", clip: { x: 0, y: 150, width: 1654, height: 200 } });
+// Vista de consulta DAX: la columna de números de línea no debe salirse de su caja al escribir líneas largas (regresión: gutter en left -8 px)
+await p.evaluate(() => setView("dax"));
+await p.waitForSelector(".dx.dax-ed .dx-gut");
+await p.click("#dax-editor"); await p.keyboard.press("Control+End"); await p.keyboard.type("EVALUATE\n // " + "x".repeat(300)); await p.waitForTimeout(300);
+const gm = await p.evaluate(() => { const d = document.querySelector(".dx.dax-ed"), g = d.querySelector(".dx-gut").getBoundingClientRect(), t = d.querySelector("textarea").getBoundingClientRect(), r = d.getBoundingClientRect(); return { gl: g.left, dl: r.left, gw: g.width, tl: t.left, tr: t.right, dr: r.right, sl: d.scrollLeft, txt: d.querySelector(".dx-gut").textContent }; });
+check(Math.abs(gm.gl - gm.dl) < 0.5 && gm.sl === 0, "los números de línea quedan en el borde izquierdo del editor tras escribir una línea larga");
+check(gm.tl >= gm.dl + gm.gw - 0.5 && gm.tr <= gm.dr + 0.5, "el texto empieza después de la columna de números y no sobrepasa la caja del editor");
+check(/^1\n2/.test(gm.txt), "la columna de números de línea muestra 1, 2, 3…");
+await p.screenshot({ path: out + "/daxgut.png", clip: { x: 0, y: 100, width: 700, height: 300 } });
+check(errors.length === 0, "sin errores de consola" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
+console.log(`${pass} passed, ${fail} failed`);
+await b.close();

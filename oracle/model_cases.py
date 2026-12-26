@@ -1,0 +1,97 @@
+"""Run model-level DAX expressions (iterators, table functions, RELATED, filters) through the REAL engine on the open
+AdventureWorks Sales model and store them as the oracle for crates/dax_eval/tests/model_exprs.rs:
+corpus/eval/adventureworks_exprs.json.
+
+  uv run python oracle/model_cases.py <port> <catalog> "<path to dax-probe.dll>"
+"""
+import json, subprocess, sys, pathlib
+
+port, catalog, probe = sys.argv[1:4]
+CASES = r"""
+SUMX(Sales, Sales[Extended Amount] - Sales[Total Product Cost])
+SUMX(Sales, Sales[Order Quantity (base)] * 2)
+AVERAGEX(Sales, Sales[Unit Price])
+MAXX(Sales, Sales[Unit Price])
+MINX(Sales, Sales[Unit Price])
+COUNTX(Sales, Sales[Unit Price])
+COUNTAX(Sales, Sales[CustomerKey])
+SUMX(Product, Product[List Price])
+SUMX(Sales, RELATED(Product[List Price]))
+SUMX(Sales, RELATED(Product[List Price]) * Sales[Order Quantity (base)])
+MAXX(Sales, RELATED(Customer[Country-Region]))
+COUNTROWS(Product)
+COUNTROWS(FILTER(Product, Product[List Price] > 1000))
+COUNTROWS(FILTER(Product, Product[Color] = "Red" && Product[List Price] > 500))
+COUNTROWS(VALUES(Product[Color]))
+COUNTROWS(DISTINCT(Sales[CustomerKey]))
+COUNTROWS(ALL(Product))
+COUNTROWS(ALL(Product[Color]))
+COUNTROWS(ALL(Sales))
+SUMX(VALUES(Product[Color]), 1)
+SUMX(FILTER(Sales, Sales[Order Quantity (base)] > 5), Sales[Extended Amount])
+SUMX(FILTER(ALL(Product), Product[Color] = "Red"), Product[List Price])
+MAXX(ALL('Date'[Year]), 'Date'[Year])
+MINX(ALL('Date'[Year]), 'Date'[Year])
+COUNTROWS(CALENDAR(DATE(2024,1,1), DATE(2024,3,31)))
+MAXX(CALENDAR(DATE(2024,1,1), DATE(2024,3,31)), [Date])
+COUNTROWS(GENERATESERIES(1, 10, 2))
+SUMX(GENERATESERIES(1, 10), [Value] * 2)
+SUMX(GENERATESERIES(1, 3), [Value] ^ 2)
+SUMX(ADDCOLUMNS(GENERATESERIES(1, 4), "sq", [Value] * [Value]), [sq])
+MAXX(SELECTCOLUMNS(GENERATESERIES(1, 4), "x", [Value] * 10), [x])
+COUNTROWS(ROW("a", 1, "b", 2))
+SUMX(ROW("a", 1, "b", 2), [a] + [b])
+COUNTROWS(UNION(GENERATESERIES(1, 3), GENERATESERIES(2, 5)))
+COUNTROWS(DISTINCT(UNION(GENERATESERIES(1, 3), GENERATESERIES(2, 5))))
+CALCULATE(COUNTROWS(Sales), Product[Color] = "Red")
+CALCULATE(SUMX(Sales, Sales[Extended Amount]), Product[Color] = "Red")
+CALCULATE(COUNTROWS(Product), Product[Color] = "Red")
+CALCULATE(SUMX(Sales, 1), 'Date'[Year] = 2013)
+CALCULATE(DISTINCTCOUNT(Sales[CustomerKey]), Product[Category] = "Bikes")
+SUMX(VALUES(Product[Color]), CALCULATE(SUM(Sales[Extended Amount])))
+SUMX(VALUES('Date'[Year]), CALCULATE(COUNTROWS(Sales)))
+MAXX(VALUES(Product[Color]), CALCULATE(COUNTROWS(Sales)))
+AVERAGEX(VALUES(Product[Color]), CALCULATE(SUM(Sales[Extended Amount])))
+MAXX(TOPN(3, ALL(Product), Product[List Price], DESC), Product[List Price])
+SUMX(TOPN(2, VALUES(Product[Color]), Product[Color], ASC), 1)
+RANKX(ALL(Product[Color]), CALCULATE(SUM(Sales[Extended Amount])), , DESC)
+CALCULATE(RANKX(ALL(Product[Color]), CALCULATE(SUM(Sales[Extended Amount])), , DESC), Product[Color] = "Red")
+LOOKUPVALUE(Product[Product], Product[ProductKey], 1)
+LOOKUPVALUE(Customer[Country-Region], Customer[CustomerKey], 11000)
+COUNTROWS(FILTER(ALL(Customer), Customer[Country-Region] = "France"))
+SELECTEDVALUE(Product[Color])
+SELECTEDVALUE(Product[Color], "many")
+CALCULATE(SELECTEDVALUE(Product[Color]), Product[Color] = "Red")
+HASONEVALUE(Product[Color])
+CALCULATE(HASONEVALUE(Product[Color]), Product[Color] = "Red")
+ISFILTERED(Product[Color])
+CALCULATE(ISFILTERED(Product[Color]), Product[Color] = "Red")
+CALCULATE(COUNTROWS(Sales), KEEPFILTERS(Product[Color] = "Red"), Product[Color] = "Blue")
+CALCULATE(COUNTROWS(Sales), Product[Color] = "Red", Product[Color] = "Blue")
+CALCULATE(COUNTROWS(Sales), Product[Color] IN {"Red", "Blue"})
+CALCULATE(COUNTROWS(Sales), NOT(Product[Color] IN {"Red", "Blue"}))
+CALCULATE(COUNTROWS(Sales), Product[Color] <> "Red")
+CALCULATE(COUNTROWS(Sales), Product[List Price] > 1000)
+CALCULATE(COUNTROWS(Sales), ALL(Product))
+CALCULATE(COUNTROWS(Sales), ALLEXCEPT(Product, Product[Color]), Product[Color] = "Red")
+CALCULATE(COUNTROWS(Sales), FILTER(ALL(Product), Product[List Price] > 2000))
+CALCULATE(COUNTROWS(Sales), FILTER(ALL(Product[List Price]), Product[List Price] > 2000))
+CALCULATE(COUNTROWS(Sales), VALUES(Product[Color]))
+CALCULATE(COUNTROWS(Sales), TREATAS({"Red"}, Product[Color]))
+CALCULATE(COUNTROWS(Sales), CROSSFILTER(Sales[ProductKey], Product[ProductKey], NONE))
+CALCULATE(COUNTROWS(Product), CROSSFILTER(Sales[ProductKey], Product[ProductKey], BOTH), Sales[CustomerKey] = 11000)
+COUNTROWS(Sales) + 0
+COUNTROWS(RELATEDTABLE(Sales))
+CALCULATE(COUNTROWS(Customer), Customer[Country-Region] = "France")
+"""
+cases = [c for c in CASES.strip().splitlines() if c.strip()]
+out = []
+for expr in cases:
+    r = subprocess.run(["dotnet", probe, port, catalog, f'EVALUATE ROW("v", {expr})'], capture_output=True, text=True, timeout=300)
+    if r.returncode or not r.stdout.strip().startswith("["):
+        out.append({"expr": expr, "error": (r.stderr or r.stdout).strip()[:200]})
+        continue
+    out.append({"expr": expr, "value": json.loads(r.stdout)[0].get("[v]")})
+dst = pathlib.Path(__file__).resolve().parent.parent / "corpus" / "eval" / "adventureworks_exprs.json"
+dst.write_text(json.dumps({"engine": "Power BI Desktop 2.158 AS (dax-probe), AdventureWorks Sales", "cases": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+print(len(out), "cases,", sum("error" in o for o in out), "engine errors ->", dst)

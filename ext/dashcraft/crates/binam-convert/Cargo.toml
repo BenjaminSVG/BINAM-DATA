@@ -1,0 +1,29 @@
+[package]
+name = "binam-convert"
+description = "Binam Data project converter: PBIP / TMDL / TMSL semantic models to an Binam Data project JSON (Binam Data code, not DashCraft)"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "binam_convert"
+path = "src/lib.rs"
+
+[[bin]]
+name = "binam-data-convert"
+path = "src/main.rs"
+
+[dependencies]
+pbi-model = { workspace = true }
+pbi-tmdl = { workspace = true }
+pbi-tmsl = { workspace = true }
+pbi-pbir = { workspace = true }
+serde_json = { workspace = true }
+zip = { workspace = true }
+encoding_rs = { workspace = true }
+pbi_formats = { path = "../../../../crates/pbi_formats", default-features = false }

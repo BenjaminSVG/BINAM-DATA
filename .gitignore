@@ -1,0 +1,20 @@
+target/
+out/
+private/
+node_modules/
+# derived from Microsoft sample reports / the live engine: not redistributable, regenerate with oracle/*.py
+corpus/*
+!corpus/matrix.csv
+dist/
+
+# build output of oracle helper projects
+oracle/**/obj/
+oracle/**/bin/
+
+# screenshots/PDF that UI suites write when run without an output dir, and agent scratch
+crates/binam/*.png
+crates/binam/*.pdf
+o_ui_*/
+qm_*
+/*.png
+/*.pdf

@@ -1,0 +1,62 @@
+# ODBC cases (python oracle/m_cases.py odbc); fixtures: oracle/make_fixtures_odbc.py. @ROOTW@ = repo root with backslashes (the credential is registered per normalised path).
+# Only read-only statements: the engine runs ANY statement (a `drop table` of the Text driver deleted the csv), Binam Data refuses them (notes/29-conectores-locales.md).
+#ODBC dbq=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx;driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)}
+#ODBC dbq=@ROOTW@\oracle\odbc_fixtures;driver={Microsoft Access Text Driver (*.txt, *.csv)}
+#ODBC dbq=@ROOTW@\oracle\odbc_fixtures\tipos.accdb;driver={Microsoft Access Driver (*.mdb, *.accdb)}
+#ODBC driver={NoExiste};server=x
+#ODBC dsn=NoExiste
+# Excel driver
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select * from [Ventas$]")
+Table.SelectColumns(Table.Schema(Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select * from [Ventas$]")), {"Name","Position","TypeName","Kind","IsNullable"})
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select * from [Ventas$] where precio > 2 order by id desc")
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select * from [Ventas$A1:B2]")
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select * from [Otra$]")
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select 1 as a")
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "select * from nada")
+Odbc.Query("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", "selct 1")
+Odbc.DataSource("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx")
+Table.ColumnNames(Odbc.DataSource("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx"))
+Odbc.DataSource("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx", [HierarchicalNavigation=true])
+Odbc.InferOptions("Driver={Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)};DBQ=@ROOTW@\oracle\odbc_fixtures\ventas.xlsx")
+# Text driver
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv")
+Table.SelectColumns(Table.Schema(Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv")), {"Name","Position","TypeName","Kind","IsNullable"})
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select name, score from people.csv where id > 1")
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select count(*) as n from people.csv")
+Table.SelectColumns(Table.Schema(Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select count(*) as n, sum(score) as s from people.csv")), {"Name","Position","TypeName","Kind","IsNullable"})
+Odbc.DataSource("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures")
+Odbc.DataSource("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures")[Name]
+Odbc.DataSource("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures"){[Item="people.csv",Schema=null]}[Data]
+Odbc.DataSource("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures"){[Name="people.csv"]}[Data]
+Odbc.DataSource("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", [HierarchicalNavigation=true])
+Odbc.InferOptions("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures")
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv", [ConnectionTimeout=#duration(0,0,0,5)])
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv", [HideNativeQuery=true])
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv", [CommandTimeout=#duration(0,0,0,5)])
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv", [CommandTimeout=5])
+Odbc.Query("Driver={Microsoft Access Text Driver (*.txt, *.csv)};DBQ=@ROOTW@\oracle\odbc_fixtures", "select * from people.csv", [Foo=1])
+# Access driver
+Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "select * from Tipos")
+Table.SelectColumns(Table.Schema(Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "select * from Tipos")), {"Name","Position","TypeName","Kind","IsNullable"})
+Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "select pid, cliente from Pedidos")
+Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "select * from VistaP")
+Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb")
+Table.SelectColumns(Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb"), {"Name","Item","Schema","Catalog","Description","Kind"})
+Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", [HierarchicalNavigation=true])
+Table.SelectColumns(Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", [HierarchicalNavigation=true]), {"Name","Kind"})
+Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb"){[Item="Pedidos",Schema=null]}[Data]
+Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb"){[Item="VistaP",Schema=null]}[Kind]
+Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb"){[Item="Tipos",Schema=null]}[Name]
+Table.SelectColumns(Table.Schema(Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb"){[Item="Tipos",Schema=null]}[Data]), {"Name","Position","TypeName","Kind","IsNullable"})
+Table.SelectColumns(Table.Schema(Odbc.DataSource("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb")), {"Name","TypeName"})
+Odbc.InferOptions("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb")
+Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "select * from Tipos", [CommandTimeout=#duration(0,0,0,5)])
+Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "select 1; select 2")
+Odbc.Query("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=@ROOTW@\oracle\odbc_fixtures\tipos.accdb", "")
+# missing driver / DSN
+Odbc.DataSource("Driver={NoExiste};Server=x")
+Odbc.Query("Driver={NoExiste};Server=x", "select 1")
+Odbc.InferOptions("driver={NoExiste};server=x")
+Odbc.DataSource("dsn=NoExiste")
+Odbc.Query("dsn=NoExiste", "select 1")
+Odbc.InferOptions("dsn=NoExiste")

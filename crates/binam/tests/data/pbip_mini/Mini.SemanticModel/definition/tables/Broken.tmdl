@@ -1,0 +1,22 @@
+table Broken
+
+	measure 'Broken Total' = SUM(Broken[Value])
+
+	column Name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+
+	column Value
+		dataType: int64
+		summarizeBy: sum
+		sourceColumn: Value
+
+	partition Broken = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents("__DATA__/missing/other-machine.csv"), [Delimiter = ",", Columns = 2, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true])
+				in
+				    Promoted

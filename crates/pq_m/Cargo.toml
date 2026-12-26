@@ -1,0 +1,26 @@
+[package]
+name = "pq_m"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[features]
+prueba-actualizador = []
+
+[dependencies]
+brotli-decompressor = "6.4.1" # Parquet decoder supplied by the Brotli worker.
+httparse = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+url = "2"
+serde_json = "1"
+zeroize = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+rusqlite = { version = "0.31", features = ["bundled", "column_decltype"] }
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }  # MIT, pure Rust, no dependencies: zstd pages of Parquet files
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Security_Authentication_Identity", "Win32_Security_Credentials", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes"] }
+
+[dev-dependencies]
+rcgen = "0.13"

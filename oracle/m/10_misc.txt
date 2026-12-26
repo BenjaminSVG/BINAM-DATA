@@ -1,0 +1,104 @@
+# constants and misc found while probing
+BinaryOccurrence.Optional
+BinaryOccurrence.Required
+BinaryOccurrence.Repeating
+PercentileMode.ExcelInc
+PercentileMode.ExcelExc
+PercentileMode.SqlDisc
+PercentileMode.SqlCont
+Compression.None
+Compression.GZip
+Compression.Deflate
+ByteOrder.BigEndian
+ByteOrder.LittleEndian
+Occurrence.First
+Occurrence.Last
+Occurrence.All
+Occurrence.Optional
+Occurrence.Repeating
+Occurrence.Required
+RoundingMode.Down
+RoundingMode.Up
+RoundingMode.TowardZero
+RoundingMode.AwayFromZero
+RoundingMode.ToEven
+Day.Sunday
+Day.Saturday
+Order.Ascending
+Order.Descending
+TraceLevel.Information
+MissingField.Error
+MissingField.Ignore
+MissingField.UseNull
+GroupKind.Local
+GroupKind.Global
+JoinSide.Left
+JoinSide.Right
+CsvStyle.QuoteAlways
+CsvStyle.QuoteAfterDelimiter
+QuoteStyle.Csv
+QuoteStyle.None
+TextEncoding.Utf8
+TextEncoding.Utf16
+TextEncoding.Ascii
+TextEncoding.Windows
+TextEncoding.BigEndianUnicode
+TextEncoding.Unicode
+TextEncoding.Utf7
+BinaryEncoding.Base64
+BinaryEncoding.Hex
+RelativePosition.FromStart
+RelativePosition.FromEnd
+ExtraValues.List
+Precision.Double
+Precision.Decimal
+Number.E
+Number.PI
+Number.Epsilon
+Number.NaN
+Number.PositiveInfinity
+Number.NegativeInfinity
+JoinAlgorithm.Dynamic
+LimitClauseKind.None
+Duration.From(1)
+Table.ToRows(Table.AddRankColumn(#table({"v"},{{1}}), "r", "v"))
+Guid.From("{12345678-1234-1234-1234-123456789012}")
+Guid.From("12345678123412341234123456789012")
+Guid.From("12345678-1234-1234-1234-12345678901")
+Lines.ToBinary({"a","b"})
+Lines.ToBinary({"a","b"}, "|")
+Lines.ToBinary({"a","b"}, null, null, TextEncoding.Utf16)
+Text.InferNumberType("1")
+Text.InferNumberType("1.5")
+Text.InferNumberType("abc")
+Text.InferNumberType("99999999999")
+Uri.EscapeDataString("a b&c/d")
+Uri.EscapeDataString("é")
+Uri.BuildQueryString([a="1", b="x y"])
+Uri.BuildQueryString([])
+Uri.BuildQueryString([a=null])
+Uri.BuildQueryString([a=1])
+Uri.Combine("http://a.com/x/", "y")
+Uri.Combine("http://a.com/x", "y")
+Uri.Combine("http://a.com/x/", "/y")
+Uri.Combine("http://a.com/x/", "http://b.com/z")
+Uri.Combine("http://a.com/x/z", "../y")
+Uri.Combine("http://a.com", "y")
+Uri.Parts("http://user:pw@example.test:8080/p/q?x=1&y=a%20b#frag")
+Uri.Parts("https://a.com")
+Uri.Parts("https://a.com/p")
+Uri.Parts("http://a.com?x=1")
+Uri.Parts("ftp://a.com:21/x")
+Uri.Parts("a.com/x")
+Function.IsDataSource(List.Sum)
+Function.InvokeAfter(() => 1, #duration(0,0,0,0))
+Function.InvokeWithErrorContext(() => 1, "ctx")
+Value.Alternates({1})
+Value.Versions(1)
+Value.VersionIdentity(1)
+Value.Lineage(1)
+Value.Traits(1)
+Value.Expression(Value.Optimize(1))
+Value.Optimize(1)
+Value.Firewall(1)
+Table.ToRows(Table.FromRows({{1}}, {"a"}))

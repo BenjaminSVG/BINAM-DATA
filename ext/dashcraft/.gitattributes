@@ -1,0 +1,6 @@
+# LF in every checkout, on every OS (same rule as upstream DashCraft): the fixtures round-trip byte for byte and the tests
+# search fixture text for "\n"-terminated lines. Without this, core.autocrlf=true on Windows turns them into CRLF and breaks the tests.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.zip binary

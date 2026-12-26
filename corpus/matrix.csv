@@ -1,0 +1,15 @@
+id,subsystem,input,expected_source,desktop_version,tolerance,status
+F1,formats,14 muestras: partes/layout/DataModel size,oracle/survey_parts.py (Python zipfile),2.158.1304.0,exacto,pass
+F2,formats,14 muestras: round-trip de partes,bytes por parte idénticos,2.158.1304.0,exacto,pass
+F3,formats,Corporate Spend reescrito: conversión pbi2ppt,original vs reescrito,2.158.1304.0,igual,pass
+F4,formats,reapertura del reescrito en Desktop,Desktop GUI,2.158.1304.0,abre,pending
+F5,formats,PBIR 5 informes: 32 páginas/352 visuales/21 grupos,oracle/survey_pbir.py,2.158.1304.0,exacto,pass
+M1,model,13 pbix: medidas+relaciones vía pbixray,corpus/models (pbixray),2.158.1304.0,exacto,pass
+D1,dax-parse,509 expresiones del corpus parsean y hacen round-trip,AST estable parse(print(parse(x))),2.158.1304.0,100%,pass
+D2,dax-eval,Corporate Spend: 19 medidas x (total + 5 escenarios + 7 áreas)=247 valores,pbi2ppt (validado contra AS),2.158.1304.0,1e-9 relativo,pass
+D3,dax-eval,Store Sales: 32 medidas x (total + 2 grupos)=672 valores (FILTER(ALL(T),cond) con contexto de fila),pbi2ppt (validado contra AS),2.158.1304.0,1e-9 relativo,pass
+D4,dax-eval,AdventureWorks Sales: 20 medidas x (total + 2 grupos)=360 valores con grupos de cálculo+USERELATIONSHIP+tiempo,motor AS real (Desktop 2.158 vía dax-probe; 352 igual al oráculo, 8 corregidos),2.158.1304.0,1e-9 relativo,pass
+S1,dax-scalar,183 expresiones escalares (fechas/matemáticas/texto/errores/blank) contra el motor AS real,Desktop 2.158 vía dax-probe,2.158.1304.0,exacto,pass
+T1,dax-tables,75 expresiones de iteradores/tablas/RELATED/filtros CALCULATE sobre AdventureWorks contra el motor AS real,Desktop 2.158 vía dax-probe,2.158.1304.0,exacto,pass
+T2,dax-time,204 casos de inteligencia de tiempo (DATEADD, PARALLELPERIOD, DATESINPERIOD, PREVIOUS*/NEXT*, STARTOF*/ENDOF*...) contra el motor real,Desktop 2.158 vía dax-probe,2.158.1304.0,exacto,pass
+T3,dax-tables2,277 expresiones + 38/39 tablas (SUMMARIZE*, GROUPBY, GENERATE, DATATABLE, estadística, EARLIER, VAR tabla) contra el motor real,Desktop 2.158 vía dax-probe,2.158.1304.0,exacto,38/39 (falta ROLLUPADDISSUBTOTAL)

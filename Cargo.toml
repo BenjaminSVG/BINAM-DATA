@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+# `cargo build --profile dist`: small, stripped binaries for the Windows downloads
+[profile.dist]
+inherits = "release"
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

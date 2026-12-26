@@ -1,0 +1,20 @@
+# Publicar una versión de Binam Data
+
+1. Actualiza `version` en los manifiestos de `crates/binam` y `crates/binam-desktop`, y en `Cargo.lock`. Crea una etiqueta `vX.Y.Z` sobre el commit a publicar.
+2. Al subir la etiqueta, el workflow `release` crea un borrador con Setup, portable y hashes. El workflow no necesita claves privadas.
+3. Descarga y prueba el Setup del borrador. En tu equipo, firma sus bytes exactos y comprueba el sobre siguiendo [Firmar versiones](FIRMAR-VERSIONES.md).
+4. Sube `actualizacion.json` al mismo borrador. Publica como release normal en el repositorio público `BenjaminSVG/BINAM-DATA`. GitHub excluye borradores y versiones preliminares del enlace `latest`.
+5. En una instalación anterior, abre **Opciones → Actualizaciones → Buscar actualizaciones** y comprueba el recorrido con GitHub y su redirección real. Para retirar una versión defectuosa, publica otra con un número superior.
+
+Si 0.1.0 se publica como normal, incluye su manifiesto para comprobar «Tienes la última versión». Incorpora las dos claves públicas antes de empaquetar 0.1.0. Si la lista está vacía, las instalaciones rechazan todos los manifiestos. El empaquetado publica con descarga manual por defecto. Activa `-InstalacionAutomatica` en `installer/build-win.ps1` y en el paso de empaquetado del workflow solo después de superar las pruebas de instalación y recuperación.
+
+## Ensayo local con dos versiones
+
+Usa un usuario de Windows de pruebas por el registro, la asociación `.binam` y los accesos directos. Cierra Binam Data y fija `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP` y `CARGO_TARGET_DIR` a carpetas de ensayo en D:. Respeta el aislamiento del registro en `installer/test_installer.ps1`.
+
+1. Compila dos escritorios de depuración con `cargo build -p binam-desktop --features prueba-actualizador`. Fija `BINAM_VERSION_PRUEBA` al compilar cada ejecutable y usa distintos `CARGO_TARGET_DIR` para 0.1.0 y 0.1.1. Empaqueta ambos con `makensis` a partir de `installer/binam.nsi`, pasando el ejecutable, recursos y DLL respectivos mediante los mismos parámetros que usa `installer/build-win.ps1`. Para este ensayo, `VERSION` de cada instalador debe coincidir con su ejecutable de prueba.
+2. Ejecuta `node installer/servidor-actualizador-prueba.mjs <Setup-0.1.1> 0.1.1`. El servidor de ensayo usa una clave pública de prueba establecida, exclusiva de depuración. La aplicación normal solo conoce los orígenes de GitHub. El empaquetado de distribución busca y rechaza la marca de prueba.
+3. Instala 0.1.0 para el usuario actual. Busca versiones y verifica la pregunta única antes de la primera petición. En el servidor comprueba que el GET del manifiesto no incluye versión, identificador, credenciales ni idioma.
+4. Abre un `.binam` y guarda el SHA-256 del archivo. Crea una medida, mueve un visual y edita una consulta de Power Query sin aplicarla. En modo **Avisar**, pulsa **Actualizar** y comprueba que puedes seguir trabajando durante la descarga. En modo **Automáticas**, comprueba que la descarga empieza sola. En ambos modos, pulsa **Reiniciar para actualizar** cuando puedas interrumpir tu trabajo. Comprueba que vuelve la misma ruta, página y vista, junto con las tres ediciones pendientes, y que el archivo en disco conserva su SHA-256. Comprueba que al guardar se elimina la copia. Repite con un informe sin ruta y con un `.pbix` que conserve conexiones y partes originales.
+5. Repite con el servidor configurado con el argumento `corte`: la app sigue abierta y comunica el error. Con `firma`, debe rechazar el manifiesto antes de pedir el instalador. Con el archivo del usuario modificado desde otro proceso, verifica que Guardar muestra el conflicto.
+6. Ejecuta `installer/test_installer.ps1 -Setup <Setup-0.1.0> -SetupNuevo <Setup-0.1.1>` para probar el PID que sigue abierto, un fallo durante el cambio de archivos, los hashes de la instalación anterior, el conector MCP abierto y la conservación de asociaciones y accesos directos. Asegúrate de que la copia dañada queda disponible hasta descartarla.

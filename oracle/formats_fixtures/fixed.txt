@@ -1,0 +1,3 @@
+Name      Qty  Price
+apple       3   1.50
+pear        5   2.25

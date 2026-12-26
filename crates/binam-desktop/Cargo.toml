@@ -1,0 +1,29 @@
+[package]
+name = "binam-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Binam Data desktop app: native window (WebView2) around the embedded Binam Data server"
+build = "build.rs"
+
+[[bin]]
+name = "BinamData"
+path = "src/main.rs"
+
+# Windows only, so `cargo build --workspace` still works on Linux CI without GTK/WebKit
+[target.'cfg(windows)'.dependencies]
+binam = { path = "../binam" }
+pq_m = { path = "../pq_m" }
+serde_json = "1"
+tao = "0.37"
+wry = "0.57"
+webview2-com = "0.39"
+rfd = { version = "0.17", default-features = false }
+
+[features]
+distribucion = ["binam/distribucion"]
+prueba-actualizador = ["binam/prueba-actualizador"]
+instalacion-automatica = ["binam/instalacion-automatica"]
+
+[build-dependencies]
+embed-resource = "3"

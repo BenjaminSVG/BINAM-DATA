@@ -1,0 +1,716 @@
+//! Reference rewriting for renames.
+//!
+//! [`Rename`] updates every *structured* reference to a renamed table,
+//! column or measure: relationship ends, role table permissions, report
+//! field expressions (projections, sorts, filters, conditions), projection
+//! `queryRef`/`nativeQueryRef`, semantic-query JSON kept verbatim in
+//! `Filter::raw`, visual `objects`/`visualContainerObjects` and `extra`
+//! bags (`SourceRef.Entity`, `From[].Entity`, `Column`/`Measure`
+//! `Property`, selector `metadata`), and the table and measure references
+//! of report-level measures.
+//!
+//! DAX and M text that mention the renamed object are rewritten by
+//! `pbi-session`, which has the `pbi-dax` and `pbi-m` lexers.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use crate::ids::ObjectId;
+use crate::names::names_eq;
+use crate::props::{PropValue, PropertyBag};
+use crate::query::{Condition, FieldExpr, Filter};
+use crate::report::{ReportMeasure, Visual};
+use crate::semantic::{ColumnRef, Model, Relationship, Table};
+
+/// A rename to propagate to references. Matching is case-insensitive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rename {
+    Table {
+        old: String,
+        new: String,
+    },
+    Column {
+        table: String,
+        old: String,
+        new: String,
+    },
+    Measure {
+        table: String,
+        old: String,
+        new: String,
+    },
+}
+
+fn set_if_different(slot: &mut String, value: &str) -> bool {
+    if slot == value {
+        false
+    } else {
+        value.clone_into(slot);
+        true
+    }
+}
+
+/// A projection's `nativeQueryRef` after its field is renamed from `old` to
+/// `new`: the bare field name, or for an aggregated column the default
+/// label Power BI gives it (`Sum of Amount` → `Sum of Revenue`). `None` if
+/// the label is something else (a name the author chose) or unchanged.
+#[must_use]
+pub fn renamed_native_query_ref(
+    native: &str,
+    old: &str,
+    new: &str,
+    aggregated: bool,
+) -> Option<String> {
+    let renamed = if aggregated {
+        let split = native.len().checked_sub(old.len())?;
+        let (head, tail) = (native.get(..split)?, native.get(split..)?);
+        if !names_eq(tail, old) || !head.ends_with(" of ") {
+            return None;
+        }
+        format!("{head}{new}")
+    } else {
+        if !names_eq(native, old) {
+            return None;
+        }
+        new.to_owned()
+    };
+    (renamed != native).then_some(renamed)
+}
+
+/// The table, column and measure renames from `old` to `new`, matched by
+/// [`ObjectId`], as [`Rename`]s to apply in order. Every renamed name goes
+/// through a unique placeholder first, so swapped names (`A` ↔ `B`) and a
+/// table renamed together with its columns come out right. Empty when
+/// nothing was renamed.
+#[must_use]
+pub fn renames_between(old: &Model, new: &Model) -> Vec<Rename> {
+    struct Field<'a> {
+        measure: bool,
+        table: &'a str,
+        old: &'a str,
+        new: &'a str,
+    }
+    impl Field<'_> {
+        fn rename(&self, table: String, old: String, new: String) -> Rename {
+            if self.measure {
+                Rename::Measure { table, old, new }
+            } else {
+                Rename::Column { table, old, new }
+            }
+        }
+    }
+    let before: HashMap<ObjectId, &Table> = old
+        .tables
+        .iter()
+        .filter(|t| t.id.is_assigned())
+        .map(|t| (t.id, t))
+        .collect();
+    let mut tables: Vec<(&str, &str)> = Vec::new();
+    let mut fields: Vec<Field<'_>> = Vec::new();
+    for table in new.tables.iter().filter(|t| t.id.is_assigned()) {
+        let Some(prev) = before.get(&table.id) else {
+            continue;
+        };
+        if prev.name != table.name {
+            tables.push((&prev.name, &table.name));
+        }
+        let columns = table
+            .columns
+            .iter()
+            .filter(|c| c.id.is_assigned())
+            .filter_map(|c| {
+                let o = prev.columns.iter().find(|o| o.id == c.id)?;
+                Some((false, o.name.as_str(), c.name.as_str()))
+            });
+        let measures = table
+            .measures
+            .iter()
+            .filter(|m| m.id.is_assigned())
+            .filter_map(|m| {
+                let o = prev.measures.iter().find(|o| o.id == m.id)?;
+                Some((true, o.name.as_str(), m.name.as_str()))
+            });
+        for (measure, old, new) in columns.chain(measures) {
+            if old != new {
+                fields.push(Field {
+                    measure,
+                    table: &prev.name,
+                    old,
+                    new,
+                });
+            }
+        }
+    }
+    let slot = |n: usize| format!("\u{1}dashcraft-rename-{n}\u{1}");
+    let table_slot = |n: usize| slot(fields.len() + n);
+    let table_now = |name: &str| {
+        tables
+            .iter()
+            .position(|(old, _)| *old == name)
+            .map_or_else(|| name.to_owned(), table_slot)
+    };
+    let mut out = Vec::with_capacity(2 * (tables.len() + fields.len()));
+    for (i, f) in fields.iter().enumerate() {
+        out.push(f.rename(f.table.to_owned(), f.old.to_owned(), slot(i)));
+    }
+    for (i, (old, _)) in tables.iter().enumerate() {
+        out.push(Rename::Table {
+            old: (*old).to_owned(),
+            new: table_slot(i),
+        });
+    }
+    for (i, f) in fields.iter().enumerate() {
+        out.push(f.rename(table_now(f.table), slot(i), f.new.to_owned()));
+    }
+    for (i, (_, new)) in tables.iter().enumerate() {
+        out.push(Rename::Table {
+            old: table_slot(i),
+            new: (*new).to_owned(),
+        });
+    }
+    out
+}
+
+impl Rename {
+    /// Rewrites a field expression. Returns `true` if anything changed.
+    pub fn apply_to_field(&self, expr: &mut FieldExpr) -> bool {
+        match (self, expr) {
+            (
+                Rename::Table { old, new },
+                FieldExpr::Column { entity, .. }
+                | FieldExpr::Measure { entity, .. }
+                | FieldExpr::HierarchyLevel { entity, .. },
+            ) if names_eq(entity, old) => set_if_different(entity, new),
+            (Rename::Column { table, old, new }, FieldExpr::Column { entity, property })
+            | (Rename::Measure { table, old, new }, FieldExpr::Measure { entity, property })
+                if names_eq(entity, table) && names_eq(property, old) =>
+            {
+                set_if_different(property, new)
+            }
+            (
+                Rename::Column { table, old, new },
+                FieldExpr::HierarchyLevel {
+                    entity,
+                    variation: Some(variation),
+                    ..
+                },
+            ) if names_eq(entity, table) && names_eq(&variation.property, old) => {
+                set_if_different(&mut variation.property, new)
+            }
+            (_, FieldExpr::Aggregation { expr, .. }) => self.apply_to_field(expr),
+            (_, FieldExpr::Unknown(value)) => self.apply_to_json(value),
+            _ => false,
+        }
+    }
+
+    /// Rewrites every field of a condition, including verbatim
+    /// `Condition::Unknown` JSON at any depth.
+    pub fn apply_to_condition(&self, condition: &mut Condition) -> bool {
+        match condition {
+            Condition::And(a, b) | Condition::Or(a, b) => {
+                let left = self.apply_to_condition(a);
+                let right = self.apply_to_condition(b);
+                left | right
+            }
+            Condition::Not(inner) => self.apply_to_condition(inner),
+            Condition::Unknown(value) => self.apply_to_json(value),
+            other => {
+                let mut changed = false;
+                other.visit_fields_mut(&mut |f| changed |= self.apply_to_field(f));
+                changed
+            }
+        }
+    }
+
+    /// Rewrites a filter's field, condition and raw JSON.
+    pub fn apply_to_filter(&self, filter: &mut Filter) -> bool {
+        let mut changed = false;
+        if let Some(field) = &mut filter.field {
+            changed |= self.apply_to_field(field);
+        }
+        if let Some(condition) = &mut filter.condition {
+            changed |= self.apply_to_condition(condition);
+        }
+        changed |= self.apply_to_json(&mut filter.raw);
+        changed
+    }
+
+    pub fn apply_to_filters(&self, filters: &mut [Filter]) -> bool {
+        filters
+            .iter_mut()
+            .fold(false, |acc, f| self.apply_to_filter(f) | acc)
+    }
+
+    /// Rewrites projections (including `queryRef`/`nativeQueryRef`), sorts,
+    /// filters, `objects`, `container_objects` and JSON in `extra`.
+    pub fn apply_to_visual(&self, visual: &mut Visual) -> bool {
+        let mut changed = false;
+        for p in &mut visual.projections {
+            let old_property = p.field.property().map(str::to_owned);
+            if !self.apply_to_field(&mut p.field) {
+                continue;
+            }
+            changed = true;
+            if let Some(query_ref) = self.apply_to_query_ref(&p.query_ref) {
+                p.query_ref = query_ref;
+            }
+            let renames_field = matches!(self, Rename::Column { .. } | Rename::Measure { .. });
+            let aggregated = matches!(p.field, FieldExpr::Aggregation { .. });
+            if let (true, Some(native), Some(old), Some(new)) = (
+                renames_field,
+                p.native_query_ref.as_mut(),
+                old_property,
+                p.field.property(),
+            ) && let Some(renamed) = renamed_native_query_ref(native, &old, new, aggregated)
+            {
+                *native = renamed;
+            }
+        }
+        for s in &mut visual.sort {
+            changed |= self.apply_to_field(&mut s.field);
+        }
+        changed |= self.apply_to_filters(&mut visual.filters);
+        changed |= self.apply_to_json(&mut visual.objects);
+        changed |= self.apply_to_json(&mut visual.container_objects);
+        changed |= self.apply_to_bag(&mut visual.extra);
+        changed
+    }
+
+    /// Rewrites a relationship end.
+    pub fn apply_to_column_ref(&self, column: &mut ColumnRef) -> bool {
+        match self {
+            Rename::Table { old, new } if names_eq(&column.table, old) => {
+                set_if_different(&mut column.table, new)
+            }
+            Rename::Column { table, old, new }
+                if names_eq(&column.table, table) && names_eq(&column.column, old) =>
+            {
+                set_if_different(&mut column.column, new)
+            }
+            _ => false,
+        }
+    }
+
+    pub fn apply_to_relationship(&self, relationship: &mut Relationship) -> bool {
+        let from = self.apply_to_column_ref(&mut relationship.from);
+        let to = self.apply_to_column_ref(&mut relationship.to);
+        from | to
+    }
+
+    /// Rewrites the table of a report-level measure and the measure
+    /// references it lists (`references.measures`); its DAX is rewritten by
+    /// `pbi-session`.
+    pub fn apply_to_report_measure(&self, measure: &mut ReportMeasure) -> bool {
+        let mut changed = false;
+        if let Rename::Table { old, new } = self
+            && names_eq(&measure.table, old)
+        {
+            changed |= set_if_different(&mut measure.table, new);
+        }
+        for r in &mut measure.references {
+            changed |= match self {
+                Rename::Table { old, new } if names_eq(&r.table, old) => {
+                    set_if_different(&mut r.table, new)
+                }
+                Rename::Measure { table, old, new }
+                    if r.schema.is_empty()
+                        && names_eq(&r.table, table)
+                        && names_eq(&r.name, old) =>
+                {
+                    set_if_different(&mut r.name, new)
+                }
+                _ => false,
+            };
+        }
+        changed
+    }
+
+    pub fn apply_to_report_measures(&self, measures: &mut [ReportMeasure]) -> bool {
+        measures
+            .iter_mut()
+            .fold(false, |acc, m| self.apply_to_report_measure(m) | acc)
+    }
+
+    /// Rewrites a `queryRef`-style string (`Table.Field` or
+    /// `Func(Table.Field)`). Returns the new string if it changed. Only an
+    /// alphanumeric name before the `(` makes a function call, so names with
+    /// parentheses (`Orders.Sales (Scaled)`) stay plain fields.
+    pub fn apply_to_query_ref(&self, query_ref: &str) -> Option<String> {
+        let (prefix, inner, suffix) = match (query_ref.find('('), query_ref.strip_suffix(')')) {
+            (Some(open), Some(body))
+                if open > 0
+                    && open < body.len()
+                    && query_ref[..open].chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                (&query_ref[..=open], &body[open + 1..], ")")
+            }
+            _ => ("", query_ref, ""),
+        };
+        let rewritten = match self {
+            Rename::Table { old, new } => {
+                let head = inner.get(..old.len())?;
+                let rest = inner.get(old.len()..)?;
+                if !names_eq(head, old) || !rest.starts_with('.') {
+                    return None;
+                }
+                format!("{new}{rest}")
+            }
+            Rename::Column { table, old, new } | Rename::Measure { table, old, new } => {
+                let head = inner.get(..table.len())?;
+                let rest = inner.get(table.len()..)?.strip_prefix('.')?;
+                if !names_eq(head, table) || !names_eq(rest, old) {
+                    return None;
+                }
+                format!("{head}.{new}")
+            }
+        };
+        let out = format!("{prefix}{rewritten}{suffix}");
+        (out != query_ref).then_some(out)
+    }
+
+    /// Rewrites semantic-query JSON (PBIR shapes) in place.
+    pub fn apply_to_json(&self, value: &mut Value) -> bool {
+        if value.is_null() {
+            return false;
+        }
+        let mut aliases = HashMap::new();
+        if !matches!(self, Rename::Table { .. }) {
+            collect_aliases(value, &mut aliases);
+        }
+        self.rewrite_json(value, &aliases)
+    }
+
+    /// Rewrites JSON values inside a property bag.
+    pub fn apply_to_bag(&self, bag: &mut PropertyBag) -> bool {
+        bag.values_mut()
+            .fold(false, |acc, v| self.apply_to_prop(v) | acc)
+    }
+
+    fn apply_to_prop(&self, value: &mut PropValue) -> bool {
+        match value {
+            PropValue::Json(v) => self.apply_to_json(v),
+            PropValue::Object(o) => self.apply_to_bag(&mut o.properties),
+            PropValue::List(items) => items
+                .iter_mut()
+                .fold(false, |acc, v| self.apply_to_prop(v) | acc),
+            PropValue::Bool(_) | PropValue::Text(_) | PropValue::Expression(_) => false,
+        }
+    }
+
+    fn rewrite_json(&self, value: &mut Value, aliases: &HashMap<String, String>) -> bool {
+        let mut changed = false;
+        match value {
+            Value::Object(map) => {
+                match self {
+                    Rename::Table { old, new } => {
+                        if let Some(Value::String(entity)) = map.get_mut("Entity")
+                            && names_eq(entity, old)
+                        {
+                            changed |= set_if_different(entity, new);
+                        }
+                    }
+                    Rename::Column { table, old, new } | Rename::Measure { table, old, new } => {
+                        let keys: &[&str] = if matches!(self, Rename::Column { .. }) {
+                            &["Column", "PropertyVariationSource"]
+                        } else {
+                            &["Measure"]
+                        };
+                        for key in keys {
+                            let Some(Value::Object(field)) = map.get_mut(*key) else {
+                                continue;
+                            };
+                            let entity = field
+                                .get("Expression")
+                                .and_then(|e| resolve_entity(e, aliases));
+                            if !entity.is_some_and(|e| names_eq(&e, table)) {
+                                continue;
+                            }
+                            if let Some(Value::String(property)) = field.get_mut("Property")
+                                && names_eq(property, old)
+                            {
+                                changed |= set_if_different(property, new);
+                            }
+                        }
+                    }
+                }
+                for key in ["metadata", "queryRef"] {
+                    if let Some(Value::String(s)) = map.get_mut(key)
+                        && let Some(rewritten) = self.apply_to_query_ref(s)
+                    {
+                        *s = rewritten;
+                        changed = true;
+                    }
+                }
+                for child in map.values_mut() {
+                    changed |= self.rewrite_json(child, aliases);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    changed |= self.rewrite_json(child, aliases);
+                }
+            }
+            _ => {}
+        }
+        changed
+    }
+}
+
+/// Collects `From: [{Name, Entity}]` aliases anywhere in `value`.
+fn collect_aliases(value: &Value, aliases: &mut HashMap<String, String>) {
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::Array(sources)) = map.get("From") {
+                for s in sources {
+                    if let (Some(Value::String(name)), Some(Value::String(entity))) =
+                        (s.get("Name"), s.get("Entity"))
+                    {
+                        aliases.insert(name.clone(), entity.clone());
+                    }
+                }
+            }
+            map.values().for_each(|v| collect_aliases(v, aliases));
+        }
+        Value::Array(items) => items.iter().for_each(|v| collect_aliases(v, aliases)),
+        _ => {}
+    }
+}
+
+/// Table name of a `{"SourceRef": {"Entity"|"Source": …}}` expression.
+fn resolve_entity(expression: &Value, aliases: &HashMap<String, String>) -> Option<String> {
+    let source_ref = expression.get("SourceRef")?;
+    if let Some(Value::String(entity)) = source_ref.get("Entity") {
+        return Some(entity.clone());
+    }
+    match source_ref.get("Source") {
+        Some(Value::String(alias)) => aliases.get(alias).cloned(),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::query::AggregationFunction;
+    use serde_json::json;
+
+    fn table(old: &str, new: &str) -> Rename {
+        Rename::Table {
+            old: old.into(),
+            new: new.into(),
+        }
+    }
+
+    fn column(table: &str, old: &str, new: &str) -> Rename {
+        Rename::Column {
+            table: table.into(),
+            old: old.into(),
+            new: new.into(),
+        }
+    }
+
+    #[test]
+    fn renames_between_models_follow_ids_through_swaps() {
+        use crate::semantic::{Column, Measure};
+        let column = |id, name: &str| Column {
+            id: ObjectId(id),
+            name: name.into(),
+            ..Column::default()
+        };
+        let model = |sales: &str, a: &str, b: &str, total: &str| Model {
+            tables: vec![
+                Table {
+                    id: ObjectId(1),
+                    name: sales.into(),
+                    columns: vec![column(2, a), column(3, b), column(0, "Unassigned")],
+                    measures: vec![Measure {
+                        id: ObjectId(4),
+                        name: total.into(),
+                        ..Measure::default()
+                    }],
+                    ..Table::default()
+                },
+                Table {
+                    id: ObjectId(5),
+                    name: "Dates".into(),
+                    columns: vec![column(6, "Region")],
+                    ..Table::default()
+                },
+            ],
+            ..Model::default()
+        };
+        let old = model("Sales", "Region", "Amount", "Total");
+        assert!(renames_between(&old, &old).is_empty());
+        // The table is renamed, its two columns swap names, the measure is
+        // renamed (case only).
+        let new = model("Orders", "Amount", "Region", "TOTAL");
+        let renames = renames_between(&old, &new);
+        let follow = |mut f: FieldExpr| {
+            for r in &renames {
+                r.apply_to_field(&mut f);
+            }
+            (
+                f.entity().map(str::to_owned),
+                f.property().map(str::to_owned),
+            )
+        };
+        let names = |t: &str, p: &str| (Some(t.to_owned()), Some(p.to_owned()));
+        assert_eq!(
+            follow(FieldExpr::column("Sales", "Region")),
+            names("Orders", "Amount")
+        );
+        assert_eq!(
+            follow(FieldExpr::column("sales", "amount")),
+            names("Orders", "Region")
+        );
+        assert_eq!(
+            follow(FieldExpr::measure("Sales", "Total")),
+            names("Orders", "TOTAL")
+        );
+        assert_eq!(
+            follow(FieldExpr::column("Dates", "Region")),
+            names("Dates", "Region")
+        );
+        // And back (an undo).
+        let back = renames_between(&new, &old);
+        let mut f = FieldExpr::column("Orders", "Amount");
+        for r in &back {
+            r.apply_to_field(&mut f);
+        }
+        assert_eq!((f.entity(), f.property()), (Some("Sales"), Some("Region")));
+    }
+
+    #[test]
+    fn field_expressions_are_rewritten_case_insensitively() {
+        let mut f = FieldExpr::aggregation(
+            FieldExpr::column("stores", "Region"),
+            AggregationFunction::Sum,
+        );
+        assert!(table("Stores", "Shops").apply_to_field(&mut f));
+        assert_eq!(f.entity(), Some("Shops"));
+        assert!(column("SHOPS", "region", "Area").apply_to_field(&mut f));
+        assert_eq!(f.property(), Some("Area"));
+        // A measure rename does not touch columns with the same name.
+        let mut c = FieldExpr::column("Shops", "Area");
+        let measure = Rename::Measure {
+            table: "Shops".into(),
+            old: "Area".into(),
+            new: "X".into(),
+        };
+        assert!(!measure.apply_to_field(&mut c));
+        // Renaming to the identical name reports no change.
+        assert!(!table("Shops", "Shops").apply_to_field(&mut c));
+    }
+
+    #[test]
+    fn query_refs_are_rewritten() {
+        let r = table("Web Sessions", "Sessions");
+        assert_eq!(
+            r.apply_to_query_ref("Web Sessions.Device").as_deref(),
+            Some("Sessions.Device")
+        );
+        assert_eq!(
+            r.apply_to_query_ref("CountNonNull(web sessions.Device)")
+                .as_deref(),
+            Some("CountNonNull(Sessions.Device)")
+        );
+        assert_eq!(r.apply_to_query_ref("Web Sessionsx.Device"), None);
+        // Field names ending in a parenthesis are not function calls.
+        let orders = table("Orders", "Sales Orders");
+        assert_eq!(
+            orders
+                .apply_to_query_ref("Orders.Sales (Scaled)")
+                .as_deref(),
+            Some("Sales Orders.Sales (Scaled)")
+        );
+        assert_eq!(
+            orders
+                .apply_to_query_ref("Sum(Orders.Amount (USD))")
+                .as_deref(),
+            Some("Sum(Sales Orders.Amount (USD))")
+        );
+        assert_eq!(
+            column("Orders", "Sales (Scaled)", "Scaled")
+                .apply_to_query_ref("Orders.Sales (Scaled)")
+                .as_deref(),
+            Some("Orders.Scaled")
+        );
+        let c = column("Stores", "Region", "Area");
+        assert_eq!(
+            c.apply_to_query_ref("Stores.Region").as_deref(),
+            Some("Stores.Area")
+        );
+        assert_eq!(c.apply_to_query_ref("Stores.Region2"), None);
+        assert_eq!(c.apply_to_query_ref("Ä"), None);
+    }
+
+    #[test]
+    fn native_query_refs_follow_the_field_name() {
+        let native =
+            |n: &str, aggregated| renamed_native_query_ref(n, "Amount", "Revenue", aggregated);
+        assert_eq!(native("amount", false).as_deref(), Some("Revenue"));
+        assert_eq!(
+            native("Sum of Amount", true).as_deref(),
+            Some("Sum of Revenue")
+        );
+        assert_eq!(
+            native("Count of amount", true).as_deref(),
+            Some("Count of Revenue")
+        );
+        // Labels the author chose are kept.
+        assert_eq!(native("Sales", false), None);
+        assert_eq!(native("Total Amount", true), None);
+        assert_eq!(native("Sum of Amount", false), None);
+        assert_eq!(native("Amount", true), None);
+        assert_eq!(native("Ä", true), None);
+        assert_eq!(
+            renamed_native_query_ref("Revenue", "revenue", "Revenue", false),
+            None
+        );
+    }
+
+    #[test]
+    fn semantic_query_json_is_rewritten_through_aliases() {
+        let mut filter = json!({
+            "Version": 2,
+            "From": [{"Name": "s", "Entity": "Stores", "Type": 0}],
+            "Where": [{"Condition": {"In": {
+                "Expressions": [{"Column": {"Expression": {"SourceRef": {"Source": "s"}}, "Property": "Region"}}],
+                "Values": [[{"Literal": {"Value": "'West'"}}]]
+            }}}]
+        });
+        let original = filter.clone();
+        assert!(column("Stores", "Region", "Area").apply_to_json(&mut filter));
+        assert_eq!(
+            filter["Where"][0]["Condition"]["In"]["Expressions"][0]["Column"]["Property"],
+            "Area"
+        );
+        assert!(table("Stores", "Shops").apply_to_json(&mut filter));
+        assert_eq!(filter["From"][0]["Entity"], "Shops");
+        // Literal values are never touched.
+        assert_eq!(
+            filter["Where"][0]["Condition"]["In"]["Values"],
+            original["Where"][0]["Condition"]["In"]["Values"]
+        );
+
+        let mut selector = json!({"selector": {"metadata": "Stores.Region"}});
+        assert!(column("Stores", "Region", "Area").apply_to_json(&mut selector));
+        assert_eq!(selector["selector"]["metadata"], "Stores.Area");
+        assert!(!column("Other", "Area", "X").apply_to_json(&mut selector));
+    }
+
+    #[test]
+    fn relationship_ends_are_rewritten() {
+        let mut r = Relationship::new(
+            "r",
+            ColumnRef::new("Orders", "Store ID"),
+            ColumnRef::new("Stores", "Store ID"),
+        );
+        assert!(column("orders", "store id", "Key").apply_to_relationship(&mut r));
+        assert_eq!(r.from, ColumnRef::new("Orders", "Key"));
+        assert_eq!(r.to, ColumnRef::new("Stores", "Store ID"));
+        assert!(table("Stores", "Shops").apply_to_relationship(&mut r));
+        assert_eq!(r.to.table, "Shops");
+    }
+}

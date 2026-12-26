@@ -1,0 +1,28 @@
+table Sales
+
+	measure 'Total Qty' = SUM(Sales[Qty])
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Region
+
+	column Qty
+		dataType: int64
+		summarizeBy: sum
+		sourceColumn: Qty
+
+	column Price
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: Price
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents("__DATA__/sales.csv"), [Delimiter = ",", Columns = 3, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"Region", type text}, {"Qty", Int64.Type}, {"Price", type number}})
+				in
+				    Typed

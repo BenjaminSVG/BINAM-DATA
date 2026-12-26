@@ -1,0 +1,50 @@
+# Separate Cargo workspace: vendored DashCraft crates (see README.md / NOTICE).
+# Kept apart from the Binam Data workspace because these crates need serde_json with
+# `preserve_order` and `arbitrary_precision`, which would change JSON behaviour
+# of dax_eval / pq_m / binam if Cargo unified the features.
+[workspace]
+resolver = "3"
+members = [
+    "crates/pbi-model",
+    "crates/pbi-tmdl",
+    "crates/pbi-tmsl",
+    "crates/pbi-pbir",
+    "crates/binam-convert",
+]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/Jxck-S/dashcraft"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[workspace.dependencies]
+pbi-model = { path = "crates/pbi-model" }
+pbi-tmdl = { path = "crates/pbi-tmdl" }
+pbi-tmsl = { path = "crates/pbi-tmsl" }
+pbi-pbir = { path = "crates/pbi-pbir" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+indexmap = { version = "2.14", features = ["serde"] }
+thiserror = "2.0.21"
+encoding_rs = "0.8.42"
+walkdir = "2.5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+insta = { version = "1.49", features = ["json", "yaml"] }
+pretty_assertions = "1.4.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

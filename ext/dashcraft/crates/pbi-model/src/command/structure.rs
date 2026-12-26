@@ -1,0 +1,1296 @@
+//! Commands that add and remove objects.
+//!
+//! New objects get a fresh [`ObjectId`] from the document's generator. Undo
+//! removes them again but never rewinds the generator, so an ID handed to a
+//! caller is never reused for another object. Serialized identifiers
+//! (`lineageTag`) come with the object: the session draws them before the
+//! command is built (ADR-0014), so undo and redo keep them.
+
+use super::edit::{changed, swap};
+use super::rename::{check_measure_name, check_report_measures, validate_name};
+use super::snapshot::{ReplaceObjects, Snapshot};
+use super::{Applied, ChangeEvent, Command, CommandError, expect_kind, model, model_mut};
+use crate::document::{Document, ObjectKind, ObjectPath};
+use crate::ids::ObjectId;
+use crate::names::{dax_column_ref, names_eq};
+use crate::semantic::{
+    Cardinality, Column, ColumnKind, ColumnRef, CrossFilter, Hierarchy, Measure, Model,
+    PartitionSource, Relationship, SecurityFilteringBehavior, Table, TableKind, TablePermission,
+};
+
+/// Adds a measure to a table. The measure's `id` is ignored: it gets a fresh
+/// one (see [`Applied::events`] or [`CreateMeasure::created_id`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreateMeasure {
+    pub table: ObjectId,
+    pub measure: Measure,
+    /// Position among the table's measures; `None` (or past the end) appends.
+    pub index: Option<usize>,
+}
+
+impl CreateMeasure {
+    /// The ID the measure gets when this command is applied to `doc` now.
+    pub fn created_id(doc: &Document) -> ObjectId {
+        doc.ids.peek()
+    }
+}
+
+impl Command for CreateMeasure {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        check_measure_name(doc, t, ObjectId::UNASSIGNED, &self.measure.name)?;
+        let mut measure = self.measure.clone();
+        measure.id = doc.ids.peek();
+        let id = measure.id;
+        insert(doc, t, self.table, measure, self.index)?;
+        doc.ids.reserve_through(id);
+        Ok(Applied::new(
+            DeleteMeasure { measure: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Create measure '{}'", self.measure.name)
+    }
+}
+
+/// Removes a measure. References to it (DAX, report fields) are left as they
+/// are; undo puts the measure back exactly where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteMeasure {
+    pub measure: ObjectId,
+}
+
+impl Command for DeleteMeasure {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Measure {
+            table: t,
+            measure: m,
+        } = expect_kind(doc, self.measure, ObjectKind::Measure)?
+        else {
+            return Err(CommandError::NotFound(self.measure));
+        };
+        let table = model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.measure))?;
+        if m >= table.measures.len() {
+            return Err(CommandError::NotFound(self.measure));
+        }
+        let measure = table.measures.remove(m);
+        Ok(Applied::new(
+            RestoreMeasure {
+                table: table.id,
+                measure,
+                index: m,
+            },
+            vec![ChangeEvent::ObjectRemoved { id: self.measure }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        "Delete measure".to_owned()
+    }
+}
+
+/// Inverse of [`DeleteMeasure`]: puts the measure back as it was, ID
+/// included, without re-validating its name.
+#[derive(Debug, Clone, PartialEq)]
+struct RestoreMeasure {
+    table: ObjectId,
+    measure: Measure,
+    index: usize,
+}
+
+impl Command for RestoreMeasure {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let id = self.measure.id;
+        if !id.is_assigned() || doc.locate(id).is_some() {
+            return Err(CommandError::Rejected(format!(
+                "cannot restore measure '{}': its ID {id} is in use",
+                self.measure.name
+            )));
+        }
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        insert(doc, t, self.table, self.measure.clone(), Some(self.index))?;
+        doc.ids.reserve_through(id);
+        Ok(Applied::new(
+            DeleteMeasure { measure: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Restore measure '{}'", self.measure.name)
+    }
+}
+
+fn insert(
+    doc: &mut Document,
+    table: usize,
+    table_id: ObjectId,
+    measure: Measure,
+    index: Option<usize>,
+) -> Result<(), CommandError> {
+    let measures = &mut model_mut(doc)?
+        .tables
+        .get_mut(table)
+        .ok_or(CommandError::NotFound(table_id))?
+        .measures;
+    let index = index.map_or(measures.len(), |i| i.min(measures.len()));
+    measures.insert(index, measure);
+    Ok(())
+}
+
+/// Adds a relationship. Its `id` is ignored: it gets a fresh one (see
+/// [`CreateRelationship::created_id`]).
+///
+/// Checks: a valid name not used by another relationship, both columns
+/// exist on two different tables, no relationship already joins the same
+/// two columns, and an active one is the only active relationship between
+/// its two tables. Desktop's further checks (ambiguous paths, key
+/// uniqueness in the data) are left to the caller.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreateRelationship {
+    pub relationship: Relationship,
+    /// Position among the model's relationships; `None` (or past the end)
+    /// appends.
+    pub index: Option<usize>,
+}
+
+impl CreateRelationship {
+    /// The ID the relationship gets when this command is applied to `doc`
+    /// now.
+    pub fn created_id(doc: &Document) -> ObjectId {
+        doc.ids.peek()
+    }
+}
+
+impl Command for CreateRelationship {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        check_relationship(model(doc)?, &self.relationship)?;
+        let mut relationship = self.relationship.clone();
+        relationship.id = doc.ids.peek();
+        let id = relationship.id;
+        insert_relationship(doc, relationship, self.index)?;
+        doc.ids.reserve_through(id);
+        Ok(Applied::new(
+            DeleteRelationship { relationship: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!(
+            "Create relationship {} → {}",
+            dax_column_ref(
+                &self.relationship.from.table,
+                &self.relationship.from.column
+            ),
+            dax_column_ref(&self.relationship.to.table, &self.relationship.to.column)
+        )
+    }
+}
+
+/// Removes a relationship. DAX that names it through `USERELATIONSHIP` or
+/// `CROSSFILTER` is left as it is; undo puts it back where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteRelationship {
+    pub relationship: ObjectId,
+}
+
+impl Command for DeleteRelationship {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Relationship { relationship: i } =
+            expect_kind(doc, self.relationship, ObjectKind::Relationship)?
+        else {
+            return Err(CommandError::NotFound(self.relationship));
+        };
+        let relationships = &mut model_mut(doc)?.relationships;
+        if i >= relationships.len() {
+            return Err(CommandError::NotFound(self.relationship));
+        }
+        let relationship = relationships.remove(i);
+        Ok(Applied::new(
+            RestoreRelationship {
+                relationship,
+                index: i,
+            },
+            vec![ChangeEvent::ObjectRemoved {
+                id: self.relationship,
+            }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        "Delete relationship".to_owned()
+    }
+}
+
+/// Inverse of [`DeleteRelationship`]: puts the relationship back as it was,
+/// ID included, without re-validating it.
+#[derive(Debug, Clone, PartialEq)]
+struct RestoreRelationship {
+    relationship: Relationship,
+    index: usize,
+}
+
+impl Command for RestoreRelationship {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let id = self.relationship.id;
+        if !id.is_assigned() || doc.locate(id).is_some() {
+            return Err(CommandError::Rejected(format!(
+                "cannot restore relationship '{}': its ID {id} is in use",
+                self.relationship.name
+            )));
+        }
+        insert_relationship(doc, self.relationship.clone(), Some(self.index))?;
+        doc.ids.reserve_through(id);
+        Ok(Applied::new(
+            DeleteRelationship { relationship: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        "Restore relationship".to_owned()
+    }
+}
+
+/// Patches a relationship's properties in one step; `None` leaves a
+/// property unchanged. Its name and columns stay: to join other columns,
+/// delete it and create another.
+///
+/// Checks: a relationship made active is the only active one between its
+/// two tables (deactivate the other first, in the same group for one undo
+/// step), and security filters cross both ways only when filters do
+/// (`securityFilteringBehavior: bothDirections` needs
+/// `crossFilteringBehavior: bothDirections`). Undo and redo restore the
+/// previous state without checks.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SetRelationshipProperties {
+    pub relationship: ObjectId,
+    pub from_cardinality: Option<Cardinality>,
+    pub to_cardinality: Option<Cardinality>,
+    pub cross_filtering_behavior: Option<CrossFilter>,
+    pub security_filtering_behavior: Option<SecurityFilteringBehavior>,
+    pub is_active: Option<bool>,
+}
+
+impl SetRelationshipProperties {
+    fn patch(&self, doc: &mut Document, check: bool) -> Result<Applied, CommandError> {
+        let ObjectPath::Relationship { relationship: i } =
+            expect_kind(doc, self.relationship, ObjectKind::Relationship)?
+        else {
+            return Err(CommandError::NotFound(self.relationship));
+        };
+        let current = model(doc)?
+            .relationships
+            .get(i)
+            .ok_or(CommandError::NotFound(self.relationship))?;
+        let mut next = current.clone();
+        let mut differs = false;
+        let inverse = SetRelationshipProperties {
+            relationship: self.relationship,
+            from_cardinality: swap(
+                &mut next.from_cardinality,
+                &self.from_cardinality,
+                &mut differs,
+            ),
+            to_cardinality: swap(&mut next.to_cardinality, &self.to_cardinality, &mut differs),
+            cross_filtering_behavior: swap(
+                &mut next.cross_filtering_behavior,
+                &self.cross_filtering_behavior,
+                &mut differs,
+            ),
+            security_filtering_behavior: swap(
+                &mut next.security_filtering_behavior,
+                &self.security_filtering_behavior,
+                &mut differs,
+            ),
+            is_active: swap(&mut next.is_active, &self.is_active, &mut differs),
+        };
+        if check {
+            if next.is_active && !current.is_active {
+                check_only_active(
+                    model(doc)?,
+                    &next,
+                    Some(self.relationship),
+                    "make that one inactive first",
+                )?;
+            }
+            let filters_edited = self.cross_filtering_behavior.is_some()
+                || self.security_filtering_behavior.is_some();
+            if filters_edited
+                && next.security_filtering_behavior == SecurityFilteringBehavior::BothDirections
+                && next.cross_filtering_behavior != CrossFilter::BothDirections
+            {
+                return Err(CommandError::Rejected(format!(
+                    "relationship {}: security filters cross both ways only when filters do; set crossFilteringBehavior to bothDirections too",
+                    label(&next)
+                )));
+            }
+        }
+        let slot = model_mut(doc)?
+            .relationships
+            .get_mut(i)
+            .ok_or(CommandError::NotFound(self.relationship))?;
+        *slot = next;
+        Ok(Applied::new(
+            RestoreRelationshipProperties(inverse),
+            changed(self.relationship, differs),
+        ))
+    }
+}
+
+impl Command for SetRelationshipProperties {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        self.patch(doc, true)
+    }
+
+    fn label(&self) -> String {
+        "Edit relationship".to_owned()
+    }
+}
+
+/// Inverse of [`SetRelationshipProperties`]: puts back properties that were
+/// accepted before, without the checks (a model may come with two active
+/// relationships between the same tables; undo restores that as it was).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RestoreRelationshipProperties(SetRelationshipProperties);
+
+impl Command for RestoreRelationshipProperties {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        self.0.patch(doc, false)
+    }
+
+    fn label(&self) -> String {
+        "Edit relationship".to_owned()
+    }
+}
+
+fn insert_relationship(
+    doc: &mut Document,
+    relationship: Relationship,
+    index: Option<usize>,
+) -> Result<(), CommandError> {
+    let relationships = &mut model_mut(doc)?.relationships;
+    let index = index.map_or(relationships.len(), |i| i.min(relationships.len()));
+    relationships.insert(index, relationship);
+    Ok(())
+}
+
+/// The checks of [`CreateRelationship`].
+fn check_relationship(model: &Model, new: &Relationship) -> Result<(), CommandError> {
+    validate_name(&new.name)?;
+    if let Some(other) = model
+        .relationships
+        .iter()
+        .find(|r| names_eq(&r.name, &new.name))
+    {
+        return Err(CommandError::NameConflict {
+            name: new.name.clone(),
+            existing: format!("relationship {}", label(other)),
+        });
+    }
+    for end in [&new.from, &new.to] {
+        if model.column(&end.table, &end.column).is_none() {
+            return Err(CommandError::Rejected(format!(
+                "there is no column {}",
+                dax_column_ref(&end.table, &end.column)
+            )));
+        }
+    }
+    if names_eq(&new.from.table, &new.to.table) {
+        return Err(CommandError::Rejected(format!(
+            "a relationship joins two different tables; both ends are on '{}'",
+            new.from.table
+        )));
+    }
+    let same_ends = |a: &ColumnRef, b: &ColumnRef| a.matches(&b.table, &b.column);
+    for r in &model.relationships {
+        if (same_ends(&r.from, &new.from) && same_ends(&r.to, &new.to))
+            || (same_ends(&r.from, &new.to) && same_ends(&r.to, &new.from))
+        {
+            return Err(CommandError::Rejected(format!(
+                "relationship {} already joins these columns",
+                label(r)
+            )));
+        }
+    }
+    if new.is_active {
+        check_only_active(model, new, None, "create this one inactive")?;
+    }
+    Ok(())
+}
+
+/// Rejects `r` (assumed active) when another active relationship, other
+/// than `skip`, joins the same two tables.
+fn check_only_active(
+    model: &Model,
+    r: &Relationship,
+    skip: Option<ObjectId>,
+    hint: &str,
+) -> Result<(), CommandError> {
+    let same_tables = |o: &Relationship| {
+        (names_eq(&o.from.table, &r.from.table) && names_eq(&o.to.table, &r.to.table))
+            || (names_eq(&o.from.table, &r.to.table) && names_eq(&o.to.table, &r.from.table))
+    };
+    match model
+        .relationships
+        .iter()
+        .find(|o| Some(o.id) != skip && o.is_active && same_tables(o))
+    {
+        Some(other) => Err(CommandError::Rejected(format!(
+            "'{}' and '{}' already have an active relationship ({}); {hint}",
+            r.from.table,
+            r.to.table,
+            label(other)
+        ))),
+        None => Ok(()),
+    }
+}
+
+fn label(r: &Relationship) -> String {
+    format!(
+        "{} → {}",
+        dax_column_ref(&r.from.table, &r.from.column),
+        dax_column_ref(&r.to.table, &r.to.column)
+    )
+}
+
+/// Adds a calculated column to a table. Its `id` is ignored: it gets a fresh
+/// one (see [`CreateColumn::created_id`]). Only calculated columns can be
+/// created (data columns come from the table's query) and not on a
+/// calculation group; the name must be valid and differ from the table's
+/// other columns and measures. The caller sets the data type (the session
+/// infers it from the data) and checks the expression.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreateColumn {
+    pub table: ObjectId,
+    pub column: Column,
+    /// Position among the table's columns; `None` (or past the end) appends.
+    pub index: Option<usize>,
+}
+
+impl CreateColumn {
+    /// The ID the column gets when this command is applied to `doc` now.
+    pub fn created_id(doc: &Document) -> ObjectId {
+        doc.ids.peek()
+    }
+}
+
+impl Command for CreateColumn {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        if !self.column.is_calculated() {
+            return Err(CommandError::Rejected(
+                "only calculated columns can be created: data columns come from the table's query"
+                    .to_owned(),
+            ));
+        }
+        validate_name(&self.column.name)?;
+        let table = model(doc)?
+            .tables
+            .get(t)
+            .ok_or(CommandError::NotFound(self.table))?;
+        if table.calculation_group.is_some() {
+            return Err(CommandError::Rejected(format!(
+                "'{}' is a calculation group: it cannot have calculated columns",
+                table.name
+            )));
+        }
+        if let Some(other) = table.column(&self.column.name) {
+            return Err(CommandError::NameConflict {
+                name: self.column.name.clone(),
+                existing: format!("column '{}'[{}]", table.name, other.name),
+            });
+        }
+        if let Some(other) = table.measure(&self.column.name) {
+            return Err(CommandError::NameConflict {
+                name: self.column.name.clone(),
+                existing: format!("measure '{}'[{}]", table.name, other.name),
+            });
+        }
+        check_report_measures(doc, Some(&table.name), &self.column.name)?;
+        let mut column = self.column.clone();
+        column.id = doc.ids.peek();
+        let id = column.id;
+        let columns = &mut model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.table))?
+            .columns;
+        let index = self.index.map_or(columns.len(), |i| i.min(columns.len()));
+        columns.insert(index, column);
+        doc.ids.reserve_through(id);
+        Ok(Applied::new(
+            DeleteColumn { column: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Create column '{}'", self.column.name)
+    }
+}
+
+/// Removes a calculated column. Data columns (they come from the table's
+/// query) and calculated-table columns (they come from the table's
+/// expression) are refused, and so is a column that a relationship, a
+/// hierarchy level or another column's sort order uses: delete or change
+/// those first (in the same group for one undo step). DAX and report fields
+/// that refer to the column are left as they are; undo puts the column back
+/// where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteColumn {
+    pub column: ObjectId,
+}
+
+impl Command for DeleteColumn {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Column {
+            table: t,
+            column: c,
+        } = expect_kind(doc, self.column, ObjectKind::Column)?
+        else {
+            return Err(CommandError::NotFound(self.column));
+        };
+        let model = model(doc)?;
+        let table = model
+            .tables
+            .get(t)
+            .ok_or(CommandError::NotFound(self.column))?;
+        let column = table
+            .columns
+            .get(c)
+            .ok_or(CommandError::NotFound(self.column))?;
+        let what = dax_column_ref(&table.name, &column.name);
+        let refusal = match &column.kind {
+            ColumnKind::Calculated { .. } => None,
+            ColumnKind::Data { .. } => Some(
+                "is a data column: it comes from the table's query, which cannot be edited yet; only calculated columns can be deleted",
+            ),
+            ColumnKind::CalculatedTableColumn { .. } => {
+                Some("comes from the calculated table's expression; change the expression instead")
+            }
+            ColumnKind::RowNumber => Some("is the table's internal row-number column"),
+        };
+        if let Some(reason) = refusal {
+            return Err(CommandError::Rejected(format!("{what} {reason}")));
+        }
+        let uses = column_uses(model, table, column);
+        if !uses.is_empty() {
+            return Err(CommandError::Rejected(format!(
+                "{what} is used by {}; delete or change those first",
+                uses.join(", ")
+            )));
+        }
+        let table_id = table.id;
+        let columns = &mut model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.column))?
+            .columns;
+        if c >= columns.len() {
+            return Err(CommandError::NotFound(self.column));
+        }
+        let column = columns.remove(c);
+        Ok(Applied::new(
+            RestoreColumn {
+                table: table_id,
+                column,
+                index: c,
+            },
+            vec![ChangeEvent::ObjectRemoved { id: self.column }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        "Delete column".to_owned()
+    }
+}
+
+/// What in the model structure uses a column: relationships, hierarchy
+/// levels and other columns' sort order.
+fn column_uses(model: &Model, table: &Table, column: &Column) -> Vec<String> {
+    let mut uses: Vec<String> = model
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.from.matches(&table.name, &column.name) || r.to.matches(&table.name, &column.name)
+        })
+        .map(|r| format!("relationship {}", label(r)))
+        .collect();
+    for h in &table.hierarchies {
+        for l in h
+            .levels
+            .iter()
+            .filter(|l| names_eq(&l.column, &column.name))
+        {
+            uses.push(format!("level '{}' of hierarchy '{}'", l.name, h.name));
+        }
+    }
+    for other in &table.columns {
+        if other.id != column.id
+            && other
+                .sort_by_column
+                .as_deref()
+                .is_some_and(|s| names_eq(s, &column.name))
+        {
+            uses.push(format!(
+                "the sort order of {}",
+                dax_column_ref(&table.name, &other.name)
+            ));
+        }
+    }
+    uses
+}
+
+/// Inverse of [`DeleteColumn`]: puts the column back as it was, ID
+/// included, without re-validating it.
+#[derive(Debug, Clone, PartialEq)]
+struct RestoreColumn {
+    table: ObjectId,
+    column: Column,
+    index: usize,
+}
+
+impl Command for RestoreColumn {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let id = self.column.id;
+        if !id.is_assigned() || doc.locate(id).is_some() {
+            return Err(CommandError::Rejected(format!(
+                "cannot restore column '{}': its ID {id} is in use",
+                self.column.name
+            )));
+        }
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        let columns = &mut model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.table))?
+            .columns;
+        columns.insert(self.index.min(columns.len()), self.column.clone());
+        doc.ids.reserve_through(id);
+        Ok(Applied::new(
+            DeleteColumn { column: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Restore column '{}'", self.column.name)
+    }
+}
+
+/// Removes a table with its columns, measures and hierarchies, the
+/// relationships that join it and the roles' row filters on it, as Power BI
+/// Desktop does. DAX and report fields that refer to the table are left as
+/// they are; undo puts everything back where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteTable {
+    pub table: ObjectId,
+}
+
+impl Command for DeleteTable {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        let model = model_mut(doc)?;
+        if t >= model.tables.len() {
+            return Err(CommandError::NotFound(self.table));
+        }
+        let name = model
+            .tables
+            .get(t)
+            .map(|x| x.name.clone())
+            .unwrap_or_default();
+        let mut events = vec![ChangeEvent::ObjectRemoved { id: self.table }];
+        let mut relationships = Vec::new();
+        let mut index = 0;
+        model.relationships.retain(|r| {
+            let joins = names_eq(&r.from.table, &name) || names_eq(&r.to.table, &name);
+            if joins {
+                relationships.push((index, r.clone()));
+                events.push(ChangeEvent::ObjectRemoved { id: r.id });
+            }
+            index += 1;
+            !joins
+        });
+        let mut permissions = Vec::new();
+        for role in &mut model.roles {
+            let mut index = 0;
+            role.table_permissions.retain(|p| {
+                let on_table = names_eq(&p.table, &name);
+                if on_table {
+                    permissions.push((role.id, index, p.clone()));
+                    events.push(ChangeEvent::ObjectRemoved { id: p.id });
+                }
+                index += 1;
+                !on_table
+            });
+        }
+        let table = model.tables.remove(t);
+        Ok(Applied::new(
+            RestoreTable {
+                table,
+                index: t,
+                relationships,
+                permissions,
+            },
+            events,
+        ))
+    }
+
+    fn label(&self) -> String {
+        "Delete table".to_owned()
+    }
+}
+
+/// Inverse of [`DeleteTable`]: puts the table, its relationships and the
+/// roles' row filters on it back as they were, IDs included.
+#[derive(Debug, Clone, PartialEq)]
+struct RestoreTable {
+    table: Table,
+    index: usize,
+    /// Relationships with their positions, in ascending order.
+    relationships: Vec<(usize, Relationship)>,
+    /// Row filters with their role and position, in ascending order per role.
+    permissions: Vec<(ObjectId, usize, TablePermission)>,
+}
+
+impl Command for RestoreTable {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let id = self.table.id;
+        let ids: Vec<ObjectId> = std::iter::once(id)
+            .chain(self.relationships.iter().map(|(_, r)| r.id))
+            .chain(self.permissions.iter().map(|(_, _, p)| p.id))
+            .collect();
+        for &used in &ids {
+            if !used.is_assigned() || doc.locate(used).is_some() {
+                return Err(CommandError::Rejected(format!(
+                    "cannot restore table '{}': ID {used} is in use",
+                    self.table.name
+                )));
+            }
+        }
+        let mut roles = Vec::new();
+        for (role, _, _) in &self.permissions {
+            let ObjectPath::Role { role: r } = expect_kind(doc, *role, ObjectKind::Role)? else {
+                return Err(CommandError::NotFound(*role));
+            };
+            if !roles.iter().any(|(id, _)| id == role) {
+                roles.push((*role, r));
+            }
+        }
+        let model = model_mut(doc)?;
+        model
+            .tables
+            .insert(self.index.min(model.tables.len()), self.table.clone());
+        let mut events = vec![ChangeEvent::ObjectAdded { id }];
+        for (i, r) in &self.relationships {
+            let at = (*i).min(model.relationships.len());
+            model.relationships.insert(at, r.clone());
+            events.push(ChangeEvent::ObjectAdded { id: r.id });
+        }
+        for (role, i, p) in &self.permissions {
+            let Some(r) = roles
+                .iter()
+                .find(|(id, _)| id == role)
+                .and_then(|(_, r)| model.roles.get_mut(*r))
+            else {
+                continue;
+            };
+            let at = (*i).min(r.table_permissions.len());
+            r.table_permissions.insert(at, p.clone());
+            events.push(ChangeEvent::ObjectAdded { id: p.id });
+        }
+        for used in ids {
+            doc.ids.reserve_through(used);
+        }
+        Ok(Applied::new(DeleteTable { table: id }, events))
+    }
+
+    fn label(&self) -> String {
+        format!("Restore table '{}'", self.table.name)
+    }
+}
+
+/// Adds a calculated table. Its `id` and its columns' and partition's ids
+/// are ignored: the table gets a fresh one (see [`CreateTable::created_id`])
+/// and its columns, then its partition, the next ones in order.
+///
+/// Only calculated tables can be created (data tables come from a query):
+/// one partition with a DAX source, columns that come from the expression
+/// or are calculated, and no measures or hierarchies (add them with their
+/// own commands). The name must be valid and not used by another table; the
+/// column names valid and unique. The caller computes the columns and their
+/// data types from the expression (the session does).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreateTable {
+    pub table: Table,
+    /// Position among the model's tables; `None` (or past the end) appends.
+    pub index: Option<usize>,
+}
+
+impl CreateTable {
+    /// The ID the table gets when this command is applied to `doc` now.
+    pub fn created_id(doc: &Document) -> ObjectId {
+        doc.ids.peek()
+    }
+}
+
+impl Command for CreateTable {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let new = &self.table;
+        let calculated = new.partitions.len() == 1
+            && new.calculation_group.is_none()
+            && new.kind() == TableKind::CalculatedTable;
+        if !calculated {
+            return Err(CommandError::Rejected(
+                "only calculated tables can be created: one partition with a DAX expression"
+                    .to_owned(),
+            ));
+        }
+        if !new.measures.is_empty() || !new.hierarchies.is_empty() {
+            return Err(CommandError::Rejected(format!(
+                "table '{}': create its measures and hierarchies after the table",
+                new.name
+            )));
+        }
+        validate_name(&new.name)?;
+        if let Some(other) = model(doc)?.table(&new.name) {
+            return Err(CommandError::NameConflict {
+                name: new.name.clone(),
+                existing: format!("table '{}'", other.name),
+            });
+        }
+        if new.columns.is_empty() {
+            return Err(CommandError::Rejected(format!(
+                "table '{}' has no columns",
+                new.name
+            )));
+        }
+        for (i, column) in new.columns.iter().enumerate() {
+            validate_name(&column.name)?;
+            if !matches!(
+                column.kind,
+                ColumnKind::CalculatedTableColumn { .. } | ColumnKind::Calculated { .. }
+            ) {
+                return Err(CommandError::Rejected(format!(
+                    "column '{}': a calculated table's columns come from its expression or are calculated",
+                    column.name
+                )));
+            }
+            if let Some(earlier) = new
+                .columns
+                .iter()
+                .take(i)
+                .find(|c| names_eq(&c.name, &column.name))
+            {
+                return Err(CommandError::NameConflict {
+                    name: column.name.clone(),
+                    existing: format!("column '{}'[{}]", new.name, earlier.name),
+                });
+            }
+        }
+        let mut table = new.clone();
+        table.id = doc.ids.next_id();
+        let id = table.id;
+        for column in &mut table.columns {
+            column.id = doc.ids.next_id();
+        }
+        for partition in &mut table.partitions {
+            partition.id = doc.ids.next_id();
+        }
+        let tables = &mut model_mut(doc)?.tables;
+        let index = self.index.map_or(tables.len(), |i| i.min(tables.len()));
+        tables.insert(index, table);
+        Ok(Applied::new(
+            DeleteTable { table: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Create table '{}'", self.table.name)
+    }
+}
+
+/// Changes a table's definition as one exactly reversible step: a
+/// calculated table's expression and the columns it returns, and any
+/// table's own properties (description, visibility, …).
+///
+/// `table` is the table as it should be, with the same ID and name (rename
+/// with [`super::RenameTable`], which also updates references), measures,
+/// hierarchies and calculation group, and the same partitions except for a
+/// calculated partition's expression. Only a calculated table's columns can
+/// change: a column with an assigned ID must be one of the table's and keep
+/// its name and kind; one with an unassigned ID is new, comes from the
+/// expression and gets the next ID in order; a column left out must come
+/// from the expression and must not be used by a relationship, a hierarchy
+/// level or another column's sort order (unless a column of the same name
+/// takes its place). Column names must be valid and unique among the
+/// table's columns and measures. The caller computes the columns from the
+/// expression (the session does).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetTableDefinition {
+    pub table: Table,
+}
+
+impl Command for SetTableDefinition {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let id = self.table.id;
+        let ObjectPath::Table { table: t } = expect_kind(doc, id, ObjectKind::Table)? else {
+            return Err(CommandError::NotFound(id));
+        };
+        let model = model(doc)?;
+        let old = model.tables.get(t).ok_or(CommandError::NotFound(id))?;
+        let new = &self.table;
+        let rejected = |why: String| {
+            Err(CommandError::Rejected(format!(
+                "table '{}': {why}",
+                old.name
+            )))
+        };
+        if new.name != old.name {
+            return rejected("rename it with a rename, which also updates references".to_owned());
+        }
+        if new.measures != old.measures
+            || new.hierarchies != old.hierarchies
+            || new.calculation_group != old.calculation_group
+        {
+            return rejected(
+                "change its measures, hierarchies and calculation items with their own commands"
+                    .to_owned(),
+            );
+        }
+        let same_partitions = new.partitions.len() == old.partitions.len()
+            && new.partitions.iter().zip(&old.partitions).all(|(a, b)| {
+                let mut same_but_source = a.clone();
+                same_but_source.source = b.source.clone();
+                same_but_source == *b
+                    && (a.source == b.source
+                        || matches!(
+                            (&a.source, &b.source),
+                            (
+                                PartitionSource::Calculated { .. },
+                                PartitionSource::Calculated { .. }
+                            )
+                        ))
+            });
+        if !same_partitions {
+            return rejected(
+                "only a calculated partition's expression can change, not the partitions"
+                    .to_owned(),
+            );
+        }
+        if new.columns != old.columns {
+            if old.kind() != TableKind::CalculatedTable {
+                return rejected(
+                    "it is not a calculated table: change its columns with their own commands"
+                        .to_owned(),
+                );
+            }
+            if new.columns.is_empty() {
+                return rejected("a calculated table needs at least one column".to_owned());
+            }
+            for (i, column) in new.columns.iter().enumerate() {
+                validate_name(&column.name)?;
+                if column.id.is_assigned() {
+                    let Some(prior) = old.columns.iter().find(|c| c.id == column.id) else {
+                        return rejected(format!(
+                            "column ID {} is not one of its columns",
+                            column.id
+                        ));
+                    };
+                    if prior.name != column.name {
+                        return rejected(format!(
+                            "column [{}] cannot be renamed here: rename it with a rename",
+                            prior.name
+                        ));
+                    }
+                    if std::mem::discriminant(&prior.kind) != std::mem::discriminant(&column.kind) {
+                        return rejected(format!("column [{}] cannot change kind", prior.name));
+                    }
+                } else if !matches!(column.kind, ColumnKind::CalculatedTableColumn { .. }) {
+                    return rejected(format!(
+                        "new column [{}] must come from the expression; create calculated columns with their own command",
+                        column.name
+                    ));
+                }
+                if let Some(earlier) = new.columns.iter().take(i).find(|c| {
+                    names_eq(&c.name, &column.name)
+                        || (column.id.is_assigned() && c.id == column.id)
+                }) {
+                    return Err(CommandError::NameConflict {
+                        name: column.name.clone(),
+                        existing: format!("column '{}'[{}]", old.name, earlier.name),
+                    });
+                }
+                if let Some(other) = new.measure(&column.name) {
+                    return Err(CommandError::NameConflict {
+                        name: column.name.clone(),
+                        existing: format!("measure '{}'[{}]", old.name, other.name),
+                    });
+                }
+            }
+            for removed in old
+                .columns
+                .iter()
+                .filter(|c| !new.columns.iter().any(|n| n.id == c.id))
+            {
+                if !matches!(removed.kind, ColumnKind::CalculatedTableColumn { .. }) {
+                    return rejected(format!(
+                        "column [{}] does not come from the expression: delete it with its own command",
+                        removed.name
+                    ));
+                }
+                if new.column(&removed.name).is_some() {
+                    continue;
+                }
+                let uses = column_uses(model, new, removed);
+                if !uses.is_empty() {
+                    return rejected(format!(
+                        "the expression no longer returns [{}], which is used by {}; delete or change those first",
+                        removed.name,
+                        uses.join(", ")
+                    ));
+                }
+            }
+        }
+        let mut table = new.clone();
+        for column in table.columns.iter_mut().filter(|c| !c.id.is_assigned()) {
+            column.id = doc.ids.next_id();
+        }
+        ReplaceObjects {
+            label: self.label(),
+            items: vec![Snapshot::Table(table)],
+        }
+        .apply(doc)
+    }
+
+    fn label(&self) -> String {
+        format!("Change table '{}'", self.table.name)
+    }
+}
+
+/// Adds a user hierarchy to a table. Its `id` and its levels' ids are
+/// ignored: the hierarchy gets a fresh one (see
+/// [`CreateHierarchy::created_id`]) and its levels the next ones, in order.
+///
+/// Checks: a valid name not used by a column, measure or hierarchy of the
+/// table; at least one level; valid level names, unique within the
+/// hierarchy; each level on a different column of the table. The levels'
+/// order is their position (as in TMDL).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreateHierarchy {
+    pub table: ObjectId,
+    pub hierarchy: Hierarchy,
+    /// Position among the table's hierarchies; `None` (or past the end)
+    /// appends.
+    pub index: Option<usize>,
+}
+
+impl CreateHierarchy {
+    /// The ID the hierarchy gets when this command is applied to `doc` now.
+    pub fn created_id(doc: &Document) -> ObjectId {
+        doc.ids.peek()
+    }
+}
+
+impl Command for CreateHierarchy {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        let new = &self.hierarchy;
+        validate_name(&new.name)?;
+        let table = model(doc)?
+            .tables
+            .get(t)
+            .ok_or(CommandError::NotFound(self.table))?;
+        let existing = table
+            .column(&new.name)
+            .map(|c| format!("column '{}'[{}]", table.name, c.name))
+            .or_else(|| {
+                table
+                    .measure(&new.name)
+                    .map(|m| format!("measure '{}'[{}]", table.name, m.name))
+            })
+            .or_else(|| {
+                table
+                    .hierarchies
+                    .iter()
+                    .find(|h| names_eq(&h.name, &new.name))
+                    .map(|h| format!("hierarchy '{}' of table '{}'", h.name, table.name))
+            });
+        if let Some(existing) = existing {
+            return Err(CommandError::NameConflict {
+                name: new.name.clone(),
+                existing,
+            });
+        }
+        if new.levels.is_empty() {
+            return Err(CommandError::Rejected(format!(
+                "hierarchy '{}' has no levels",
+                new.name
+            )));
+        }
+        for (i, level) in new.levels.iter().enumerate() {
+            validate_name(&level.name)?;
+            let Some(column) = table.column(&level.column) else {
+                return Err(CommandError::Rejected(format!(
+                    "level '{}': table '{}' has no column '{}'",
+                    level.name, table.name, level.column
+                )));
+            };
+            if column.kind == ColumnKind::RowNumber {
+                return Err(CommandError::Rejected(format!(
+                    "level '{}': the row-number column cannot be a level",
+                    level.name
+                )));
+            }
+            for earlier in new.levels.iter().take(i) {
+                if names_eq(&earlier.name, &level.name) {
+                    return Err(CommandError::NameConflict {
+                        name: level.name.clone(),
+                        existing: format!("level '{}' of hierarchy '{}'", earlier.name, new.name),
+                    });
+                }
+                if names_eq(&earlier.column, &level.column) {
+                    return Err(CommandError::Rejected(format!(
+                        "levels '{}' and '{}' use the same column '{}'",
+                        earlier.name, level.name, level.column
+                    )));
+                }
+            }
+        }
+        let mut hierarchy = new.clone();
+        hierarchy.id = doc.ids.next_id();
+        let id = hierarchy.id;
+        for level in &mut hierarchy.levels {
+            level.id = doc.ids.next_id();
+        }
+        let hierarchies = &mut model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.table))?
+            .hierarchies;
+        let index = self
+            .index
+            .map_or(hierarchies.len(), |i| i.min(hierarchies.len()));
+        hierarchies.insert(index, hierarchy);
+        Ok(Applied::new(
+            DeleteHierarchy { hierarchy: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Create hierarchy '{}'", self.hierarchy.name)
+    }
+}
+
+/// Removes a user hierarchy with its levels. Report fields that use it are
+/// left as they are; undo puts it back where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteHierarchy {
+    pub hierarchy: ObjectId,
+}
+
+impl Command for DeleteHierarchy {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ObjectPath::Hierarchy {
+            table: t,
+            hierarchy: h,
+        } = expect_kind(doc, self.hierarchy, ObjectKind::Hierarchy)?
+        else {
+            return Err(CommandError::NotFound(self.hierarchy));
+        };
+        let table = model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.hierarchy))?;
+        if h >= table.hierarchies.len() {
+            return Err(CommandError::NotFound(self.hierarchy));
+        }
+        let hierarchy = table.hierarchies.remove(h);
+        Ok(Applied::new(
+            RestoreHierarchy {
+                table: table.id,
+                hierarchy,
+                index: h,
+            },
+            vec![ChangeEvent::ObjectRemoved { id: self.hierarchy }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        "Delete hierarchy".to_owned()
+    }
+}
+
+/// Inverse of [`DeleteHierarchy`]: puts the hierarchy back as it was, IDs
+/// included, without re-validating it.
+#[derive(Debug, Clone, PartialEq)]
+struct RestoreHierarchy {
+    table: ObjectId,
+    hierarchy: Hierarchy,
+    index: usize,
+}
+
+impl Command for RestoreHierarchy {
+    fn apply(&self, doc: &mut Document) -> Result<Applied, CommandError> {
+        let ids: Vec<ObjectId> = std::iter::once(self.hierarchy.id)
+            .chain(self.hierarchy.levels.iter().map(|l| l.id))
+            .collect();
+        for &used in &ids {
+            if !used.is_assigned() || doc.locate(used).is_some() {
+                return Err(CommandError::Rejected(format!(
+                    "cannot restore hierarchy '{}': ID {used} is in use",
+                    self.hierarchy.name
+                )));
+            }
+        }
+        let ObjectPath::Table { table: t } = expect_kind(doc, self.table, ObjectKind::Table)?
+        else {
+            return Err(CommandError::NotFound(self.table));
+        };
+        let hierarchies = &mut model_mut(doc)?
+            .tables
+            .get_mut(t)
+            .ok_or(CommandError::NotFound(self.table))?
+            .hierarchies;
+        hierarchies.insert(self.index.min(hierarchies.len()), self.hierarchy.clone());
+        for used in ids {
+            doc.ids.reserve_through(used);
+        }
+        let id = self.hierarchy.id;
+        Ok(Applied::new(
+            DeleteHierarchy { hierarchy: id },
+            vec![ChangeEvent::ObjectAdded { id }],
+        ))
+    }
+
+    fn label(&self) -> String {
+        format!("Restore hierarchy '{}'", self.hierarchy.name)
+    }
+}

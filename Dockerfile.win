@@ -1,0 +1,4 @@
+# Windows cross-build tools (no MSVC on the host):  docker build -f Dockerfile.win -t binam-winbuild .
+FROM rust:1
+RUN apt-get update && apt-get install -y --no-install-recommends mingw-w64 nsis imagemagick librsvg2-bin && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-pc-windows-gnu && cargo install cargo-license --locked

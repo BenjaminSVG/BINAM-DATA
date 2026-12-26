@@ -1,0 +1,10 @@
+[package]
+name = "binam_ai"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+pq_m = { path = "../pq_m" }
+serde_json = "1"
+url = "2"
