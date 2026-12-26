@@ -43,6 +43,7 @@ pub(crate) fn kpi_set(kpi: &mut serde_json::Value, field: &str, text: &str) {
 }
 
 pub mod export;
+pub mod fidelity;
 pub mod filters;
 pub mod pagefmt;
 
@@ -79,7 +80,7 @@ pub fn inspect(path: &Path) -> Res<Value> {
 pub const USAGE: &str = "usage: binam-data-convert <inspect|import-model|export-pbip|export-model|export-pbit> ...\n\
   inspect <path>        format, entries and model status of a .pbip, *.SemanticModel, TMDL folder, model.bim or PBIP folder\n\
   import-model <path>   semantic model (+ report) as an Binam Data project (schema only, no data); also a .pbit template\n\
-  export-pbit <project.json> <out.pbit> [--replace]   plantilla de informe (modelo, Power Query e informe). Para sobrescribir, usa --replace\n\
+  export-pbit <project.json> <out.pbit> [--replace]   plantilla de informe (modelo, Binam Queries e informe). Para sobrescribir, usa --replace\n\
 exit codes: 0 ok, 2 usage, 3 format not recognised/supported, 4 syntax/JSON, 5 security limit, 6 I/O, 7 remote model";
 
 /// Runs a command line (without the program name); returns the JSON to print or the failure.

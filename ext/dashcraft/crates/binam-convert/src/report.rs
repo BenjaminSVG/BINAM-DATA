@@ -166,7 +166,7 @@ pub fn spec_for_pbir(vt: &str) -> Option<&'static Spec> {
 fn is_fieldless_type(t: &str) -> bool {
     matches!(t, "shape" | "image" | "button" | "navigator" | "smart" | "goals")
 }
-fn agg_code_of(a: &str) -> Option<i64> {
+pub(crate) fn agg_code_of(a: &str) -> Option<i64> {
     use pbi_model::AggregationFunction as A;
     Some(match a {
         "SUM" => A::Sum,
@@ -571,7 +571,7 @@ fn visual_json(v: &Visual, page: &str, raw: Option<&Value>, hier: Option<&HierIn
     if !v.objects.is_null() {
         pbi.insert("objects".into(), v.objects.clone());
         import_objects(&v.objects, if v.visual_type == "cardVisual" { "cardVisual" } else { &otype }, &mut format);
-        if v.objects.get("general").and_then(|g| g.get(0)).and_then(|g| g.get("properties")).and_then(|p| p.get("filter")).is_some() {
+        if otype == "slicer" && crate::fidelity::import_selection(&v.objects).is_none() && v.objects.get("general").and_then(|g| g.get(0)).and_then(|g| g.get("properties")).and_then(|p| p.get("filter")).is_some() {
             diags.push(Diag::info("OBC206", format!("visual {}: slicer selection is kept for re-export but not applied in Binam Data", v.name)).at(&at));
         }
         if otype == "slicer" {
@@ -609,6 +609,21 @@ fn visual_json(v: &Visual, page: &str, raw: Option<&Value>, hier: Option<&HierIn
     }
     if let Some(t) = script {
         out["script"] = json!(t); // nunca se ejecuta al importar (notes/45)
+    }
+    if out["type"] == "slicer" {
+        if let Some(selected) = crate::fidelity::import_selection(&v.objects) {
+            out["selected"] = json!(selected);
+        }
+    }
+    if let Some(group) = out["pbi"]["vextra"]["syncGroup"]["groupName"].as_str().map(String::from) {
+        out["syncGroup"] = json!(group);
+    }
+    if v.is_hidden {
+        out["hidden"] = json!(true);
+    }
+    let definition = raw.map_or(Value::Null, |r| r["visual"]["query"]["sortDefinition"].clone());
+    if let Some(sort) = crate::fidelity::import_sort(&definition, out["type"].as_str().unwrap_or(""), &out["fields"]) {
+        out["sort"] = sort;
     }
     if !vcalcs.is_empty() {
         out["vcalcs"] = json!(vcalcs);
@@ -1408,11 +1423,16 @@ fn visual_file(v: &Value, home: &dyn Fn(&str) -> String, page_w: f64, idx: usize
         for (k, x) in pbi["qextra"].as_object().into_iter().flatten() {
             query[k.as_str()] = x.clone();
         }
+        if let Some(sort) = crate::fidelity::sort_definition(v, home) {
+            query["sortDefinition"] = sort;
+        }
         if !(qs_empty && is_fieldless_type(otype)) {
             visual.insert("query".into(), query);
         }
         let mut objects = if pbi["objects"].is_object() { pbi["objects"].clone() } else { json!({}) };
-        fmt_skipped(&name, export_objects(&v["format"], if vt == "cardVisual" { "cardVisual" } else { otype }, &mut objects), diags);
+        let format_type = if vt == "cardVisual" { "cardVisual" } else { otype };
+        fmt_skipped(&name, export_objects(&v["format"], format_type, &mut objects), diags);
+        crate::fidelity::export(v, &name, home, &|section, key| filters::has_row(format_type, section, key), &mut objects, diags);
         if script_t {
             if let Some(text) = v["script"].as_str() {
                 let provider = if otype == "pyvis" { "Python" } else { "R" };
@@ -1436,7 +1456,13 @@ fn visual_file(v: &Value, home: &dyn Fn(&str) -> String, page_w: f64, idx: usize
             write_image_src(v, &mut objects, ctx);
         }
         if otype == "slicer" {
-            crate::pagefmt::export_slicer_style(v["format"]["slicer"]["style"].as_str(), &mut objects, &name, diags);
+            let style = v["format"]["slicer"]["style"].as_str();
+            // «Mosaicos» es la segmentación de botones; las demás van en `data.mode`
+            if style == Some("tiles") && (pbi["visualType"].is_null() || pbi["visualType"] == "slicer") {
+                visual.insert("visualType".into(), json!("advancedSlicerVisual"));
+            } else {
+                crate::pagefmt::export_slicer_style(style, &mut objects, &name, diags);
+            }
         }
         if otype == "navigator" && v["nav"]["orient"].is_string() {
             let orientation = if v["nav"]["orient"] == "v" { "1D" } else { "2D" };
@@ -1462,6 +1488,14 @@ fn visual_file(v: &Value, home: &dyn Fn(&str) -> String, page_w: f64, idx: usize
     } else if otype != "textbox" && !script_t {
         visual.insert("drillFilterOtherVisuals".into(), json!(true));
     }
+    // `syncGroup` como lo guarda Desktop; si se quitó en Binam Data no debe volver
+    if let Some(group) = v["syncGroup"].as_str().filter(|g| !g.is_empty()) {
+        if visual.get("syncGroup").is_none_or(|s| s["groupName"] != group) {
+            visual.insert("syncGroup".into(), json!({ "groupName": group, "fieldChanges": true, "filterChanges": true }));
+        }
+    } else if v.get("syncGroup").is_some() {
+        visual.remove("syncGroup");
+    }
     // measured: Desktop writes visuals with calculations/sparklines under the 2.15.0 container schema
     if script_t || v["vcalcs"].as_array().is_some_and(|a| !a.is_empty()) || v["sparks"].as_array().is_some_and(|a| !a.is_empty()) {
         doc["$schema"] = json!("https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json");
@@ -1469,6 +1503,9 @@ fn visual_file(v: &Value, home: &dyn Fn(&str) -> String, page_w: f64, idx: usize
     doc["visual"] = Value::Object(visual);
     for (k, x) in pbi["vtop"].as_object().into_iter().flatten() {
         doc[k.as_str()] = x.clone();
+    }
+    if v["hidden"] == true {
+        doc["isHidden"] = json!(true);
     }
     let mut cfg = export_filters(&v["filters"], pbi, &format!("visual {name}"), diags);
     if script_t && pbi.is_null() {

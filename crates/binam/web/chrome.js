@@ -59,7 +59,7 @@ ACT.about = () => {
   const opener = document.activeElement;
   const currentVersion = $('meta[name="binam-version"]')?.content;
   const version = h("b", {}, currentVersion ? "Binam Data Analysis " + currentVersion : "Binam Data Analysis");
-  const m = dlg("Acerca de Binam Data Analysis", [h("p", {}, version), h("p", {}, "Aplicación de escritorio de código abierto (MIT), con motor DAX y Power Query M propios."), h("p", { class: "muted" }, "Sin telemetría. Power BI es una marca de Microsoft; Binam Data no está afiliado.")], []);
+  const m = dlg("Acerca de Binam Data Analysis", [h("p", {}, version), h("p", {}, "Aplicación de escritorio de código abierto (MIT), con motor DAX y Binam Queries (M) propios."), h("p", { class: "muted" }, "Sin telemetría. Power BI es una marca de Microsoft; Binam Data no está afiliado.")], []);
   fetch("/legal/build").then((response) => {
     if (!response.ok) throw new Error("Información de compilación no disponible");
     return response.json();
@@ -108,7 +108,7 @@ ACT.saveas = () => {
       const w = (x.diagnostics || []).filter((d) => d.severity === "warning").length;
       m.remove(); toast(w ? `PBIP guardado (${w} aviso(s)): ${x.pbip}` : `PBIP guardado: ${x.pbip}`, !!w);
     } catch (e) { toast(e.message, true); }
-  } }, "Guardar como PBIP…"), h("button", { id: "sa-pbix", title: "Archivo de informe: modelo con datos, relaciones, medidas e informe", onclick: () => PBFILE.saveTyped("pbix", m) }, "Guardar como .pbix…"), h("button", { id: "sa-pbit", title: "Plantilla de informe: modelo, consultas de Power Query e informe, sin datos", onclick: () => PBFILE.saveTyped("pbit", m) }, "Guardar como plantilla (.pbit)…"), h("button", { onclick: () => m.remove() }, "Cancelar"));
+  } }, "Guardar como PBIP…"), h("button", { id: "sa-pbix", title: "Archivo de informe: modelo con datos, relaciones, medidas e informe", onclick: () => PBFILE.saveTyped("pbix", m) }, "Guardar como .pbix…"), h("button", { id: "sa-pbit", title: "Plantilla de informe: modelo, consultas de Binam Queries e informe, sin datos", onclick: () => PBFILE.saveTyped("pbit", m) }, "Guardar como plantilla (.pbit)…"), h("button", { onclick: () => m.remove() }, "Cancelar"));
 };
 
 /* ---------- Introducir datos ---------- */
@@ -196,7 +196,7 @@ function getData(cat = "", direct = "") {
     GDX.ficha(m, r, () => { mb.replaceChildren(...saved[0]); mf.replaceChildren(...saved[1]); saved = null; page = "Inicio"; q.value = ""; draw(); });
   }
   q.addEventListener("input", () => { if (!q.value.trim() && page === "Nuevo" && !cat) page = "Inicio"; draw(); });
-  const m = dlg("Obtener datos (Power Query)", [h("div", { class: "gd2" }, side, main)], [], "wide gdbox");
+  const m = dlg("Obtener datos (Binam Queries)", [h("div", { class: "gd2" }, side, main)], [], "wide gdbox");
   const gnext = h("button", { class: "primary", id: "gdf-next", hidden: true }, "Siguiente");
   m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { id: "gd-cancel", onclick: () => m.remove() }, "Cancelar"), gnext);
   draw(); q.focus();
@@ -212,7 +212,7 @@ const OPTS = {
     General: [{ t: "check", k: "ribbonMin", label: "Iniciar con la cinta de opciones contraída" }, { t: "check", k: "ribbonCompact", label: "Usar la cinta de opciones simplificada (una sola línea)" }, { t: "check", k: "statusbar", label: "Mostrar la barra de estado" }, { t: "check", k: "grid", label: "Mostrar líneas de cuadrícula al abrir" }, NOTE("Idioma de la interfaz: español (fijo en Binam Data).")],
     "Carga de datos": [{ t: "check", k: "autoDate", label: "Fecha y hora automáticas: habilitar para los archivos nuevos" }, { t: "select", k: "csvSep", label: "Delimitador predeterminado al introducir datos", opts: [[",", "Coma"], [";", "Punto y coma"], ["\t", "Tabulación"]] }, NOTE("Los tipos de columna se detectan siempre a partir de los valores cargados.")],
     // Opciones medidas en Desktop 2.160 (notes/46 §1): «Editor de Power Query», «DirectQuery», «Script de R», «Creación de scripts de Python»
-    "Editor de Power Query": [
+    "Editor de Binam Queries": [
       { t: "h", label: "Diseño" },
       { t: "check", k: "pqQueryPanel", label: "Mostrar el panel de configuración de consulta" },
       { t: "check", k: "pqFormulaBar", label: "Mostrar la barra de fórmulas" },
@@ -220,7 +220,7 @@ const OPTS = {
       { t: "check", k: "pqMonoPreview", label: "Mostrar el contenido de la vista previa con una fuente monoespaciada" },
       { t: "check", k: "pqWhitespace", label: "Mostrar los caracteres de espacio en blanco y nueva línea" },
       { t: "h", label: "Fórmula" },
-      { t: "check", k: "pqIntellisense", label: "Habilite M Intellisense en la barra de fórmulas, el editor avanzado y el cuadro de diálogo de columna personalizada. (Editor de Power Query heredado)" },
+      { t: "check", k: "pqIntellisense", label: "Habilite M Intellisense en la barra de fórmulas, el editor avanzado y el cuadro de diálogo de columna personalizada. (Editor de Binam Queries heredado)" },
     ],
     DirectQuery: [
       NOTE("Binam Data recupera en vivo las tablas DirectQuery de SQL Server con topes (no es el motor de Desktop). Los ajustes de abajo se guardan en el servidor local."),
@@ -392,7 +392,7 @@ function ddMenu(kind) {
   const recent = (window.HOME ? HOME.recent() : []);
   const items = {
     // medido en Desktop 2.159 (notes/27): cabeceras, ✓ de la experiencia nueva, 10 orígenes comunes, enlace a aplicaciones de plantilla y Más…
-    getdata: [["#Obtener datos (versión preliminar)"], ["✓ Nueva experiencia de Power Query", () => {}, "Binam Data solo incluye la experiencia nueva"], ["#Orígenes de datos comunes"],
+    getdata: [["#Obtener datos (versión preliminar)"], ["✓ Nueva experiencia de Binam Queries", () => {}, "Binam Data solo incluye la experiencia nueva"], ["#Orígenes de datos comunes"],
       ...["Libro de Excel", "Modelos semánticos", "Flujos de datos", "Dataverse", "SQL Server", "Analysis Services", "Texto o CSV", "Web", "Fuente OData"].map((t) => [t, () => getData("", GDX.MENU_SRC[t])]), ["Consulta en blanco", () => getData("", "Consulta en blanco")],
       ["-"], ["Aplicaciones de plantilla de informe ↗", () => info("Aplicaciones de plantilla de informe", CLOUD_MSG)], ["-"], ["Más…", () => getData()]],
     onelake: [["#Catálogo de OneLake"], ...GDX.ONELAKE.map((t) => [t, () => getData("", "Catálogo de OneLake")])],
@@ -547,7 +547,7 @@ function parseTmdl(src) {
 async function applyTmdl(dry) {
   const src = $("#tmdl-text").value, p = parseTmdl(src), log = [], bad = [...p.problems];
   const mm = S.model.measures, tbl = (n) => S.model.tables.some((t) => t.name === n);
-  for (const t of p.tables) if (!tbl(t)) bad.push(`Tabla «${t}»: crear tablas desde TMDL no está soportado; usa Power Query o Nueva tabla.`);
+  for (const t of p.tables) if (!tbl(t)) bad.push(`Tabla «${t}»: crear tablas desde TMDL no está soportado; usa Binam Queries o Nueva tabla.`);
   for (const m of p.measures) {
     if (!tbl(m.home)) continue;
     const cur = mm.find((x) => x.name === m.name);

@@ -159,7 +159,7 @@ try {
 
       await p.evaluate(() => ACT.options());
       const pages = [
-        "General", "Carga de datos", "Editor de Power Query", "DirectQuery", "Script de R", "Creación de scripts de Python",
+        "General", "Carga de datos", "Editor de Binam Queries", "DirectQuery", "Script de R", "Creación de scripts de Python",
         "Seguridad", "Privacidad", "Configuración regional", "Actualizaciones", "Uso y datos de diagnóstico", "Asistente IA",
         "Carga de datos ", "Configuración de página", "Configuración de informes", "Seguridad ",
       ];

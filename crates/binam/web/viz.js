@@ -919,8 +919,10 @@ DRAW.gantt = (v, body, r) => {
     const done = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress > 1 ? progress / 100 : progress)) : null;
     return Number.isFinite(from) && Number.isFinite(to) && to >= from ? [{ name, from, to, done, cat, extra, tips }] : [];
   }).sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "es")); // Desktop: orden alfabético
+  const skipped = r.rows.length - tasks.length;
+  const warn = skipped ? h("p", { class: "muted gantt-skip", role: "status" }, `${skipped === 1 ? "Se omitió 1 tarea" : `Se omitieron ${skipped} tareas`}: falta una fecha o la finalización es anterior al inicio.`) : null;
   if (!tasks.length) {
-    body.append(h("p", { class: "muted" }, "No hay tareas con fechas de inicio y finalización válidas."));
+    body.append(h("p", { class: "muted" }, "No hay tareas con fechas de inicio y finalización válidas."), ...(warn ? [warn] : []));
     return;
   }
   const [width] = inner(body), names_ = v.fields?.columns || [], colW = names_.length ? Math.floor(width * Math.min(0.12, 0.3 / names_.length)) : 0, nameW = Math.floor(width * (names_.length ? 0.2 : 0.3)), left = nameW + colW * names_.length, right = width - 20;
@@ -956,7 +958,7 @@ DRAW.gantt = (v, body, r) => {
     if (done && !milestones) chart.append(svg("rect", { x: position(from), y, width: span * done, height: 15, rx: 2, fill, class: "gantt-done", style: "pointer-events:none" }));
     bar.append(svg("title", {}, `${name ?? "(En blanco)"} · ${start} – ${end}`));
   });
-  body.append(h("div", { style: "height:100%;overflow:auto" }, cats.length ? h("div", { class: "vlegend line gantt-legend" }, cats.map((c, i) => h("span", { class: "li" }, h("i", { style: `background:${color(v, i, c)}` }), c))) : null, chart));
+  body.append(h("div", { style: "height:100%;overflow:auto" }, warn, cats.length ? h("div", { class: "vlegend line gantt-legend" }, cats.map((c, i) => h("span", { class: "li" }, h("i", { style: `background:${color(v, i, c)}` }), c))) : null, chart));
 };
 /* ---------- gauge ---------- */
 function drawGauge(v, body, r) {

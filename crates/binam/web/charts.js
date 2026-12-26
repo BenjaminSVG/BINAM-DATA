@@ -417,6 +417,8 @@ function pbiFormat(v, section, key) {
     if (key === "size") return pbiFontPx(get("header", "textSize"));
     return get("header", key === "color" ? "fontColor" : key);
   }
+  if (section === "gauge") return get("axis", key);
+  if (section === "a_const") return get("y1AxisReferenceLine", { color: "lineColor", label: "dataLabelShow" }[key] || key);
   if (section === "bars" && key === "gap") return get("categoryAxis", "innerPadding");
   if (section === "catlabels" && key === "show" && v.type === "funnel") return get("categoryAxis", "show");
   if (section === "tree" && key === "max") return get("tree", "effectiveBarsPerLevel");
@@ -469,7 +471,7 @@ function pbiFormat(v, section, key) {
     if (key === "headerColor") return get("columnHeaders", "fontColor");
     if (key === "fontSize") return pbiFontPx(get("values", "fontSize"));
     if (key === "fontFamily") return get("values", "fontFamily");
-    if (key === "stripe" && importedTable) return true;
+    if (key === "stripe" && (importedTable || get("values", "backColorSecondary"))) return true;
     if (key === "rowAlt") return get("values", "backColorSecondary");
   }
   return undefined;

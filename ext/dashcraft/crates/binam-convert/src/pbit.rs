@@ -188,13 +188,13 @@ pub fn import_pbit(path: &Path) -> Res<Value> {
                     }
                 }
                 if added > 0 {
-                    push_diag(&mut out, Diag::info("OBC431", format!("DataMashup: {added} consulta(s) de Power Query que el modelo no incluye se añadieron al proyecto")));
+                    push_diag(&mut out, Diag::info("OBC431", format!("DataMashup: {added} consulta(s) de Binam Queries que el modelo no incluye se añadieron al proyecto")));
                 }
             }
             Err(e) => push_diag(&mut out, Diag::warning("OBC432", format!("DataMashup no legible: {}", e.message))),
         }
     } else {
-        push_diag(&mut out, Diag::info("OBC433", "el .pbit no tiene DataMashup: las consultas de Power Query se leen del modelo (particiones M, expresiones y grupos)"));
+        push_diag(&mut out, Diag::info("OBC433", "el .pbit no tiene DataMashup: las consultas de Binam Queries se leen del modelo (particiones M, expresiones y grupos)"));
     }
 
     // report: legacy layout -> PBIR files in memory -> the same importer as a PBIP

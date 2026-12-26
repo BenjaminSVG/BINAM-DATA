@@ -335,6 +335,18 @@ impl App {
             }
             self.meta["pbixFlatten"] = json!(true);
         }
+        // una medida sin cadena de formato cuyo nombre lleva «%» se muestra como porcentaje: se exporta con ese formato
+        let measures_before = self.meta.get("measures").cloned();
+        let percent: Vec<String> = self.export_project_json()["measures"].as_object().into_iter().flatten()
+            .map(|(name, _)| name.clone())
+            .filter(|name| name.contains('%') && self.meta["measures"][name.as_str()]["fmt"].is_null())
+            .collect();
+        for name in &percent {
+            if !self.meta.is_object() {
+                self.meta = json!({});
+            }
+            self.meta["measures"][name.as_str()]["fmt"] = json!({ "s": PERCENT_FORMAT });
+        }
         let r = self.export_pbit_unchecked(&pbit_path, true, description);
         if flatten {
             if let Some(m) = self.meta.as_object_mut() {
@@ -344,8 +356,19 @@ impl App {
         let pbit_diags = r.as_ref().ok().and_then(|x| x["diagnostics"].as_array().cloned()).unwrap_or_default();
         let pbit = r.and_then(|_| std::fs::read(&tmp_pbit).map_err(|e| (500, format!("no se pudo leer la plantilla intermedia: {e}"))));
         let _ = std::fs::remove_file(&tmp_pbit);
-        let pbit = pbit?;
         let pj = self.export_project_json();
+        if !percent.is_empty() {
+            match (measures_before, self.meta.as_object_mut()) {
+                (Some(before), Some(m)) => {
+                    m.insert("measures".into(), before);
+                }
+                (None, Some(m)) => {
+                    m.remove("measures");
+                }
+                _ => {}
+            }
+        }
+        let pbit = pbit?;
         let tables = self.pbix_tables();
         let mut diags: Vec<Json> = pbit_diags.iter().filter(|d| matches!(d["severity"].as_str(), Some("warning" | "error"))).cloned().collect();
         let mut opts = self.pbix_options(&pj, &mut diags);
@@ -462,7 +485,7 @@ impl App {
         match pbi_formats::pbix_write::mashup_of_pbix(&bytes) {
             Ok(Some(q)) => info.attach_mashup(&q),
             Ok(None) => {}
-            Err(e) => mashup_error = Some(format!("No se pudieron leer las consultas de Power Query de este .pbix ({e}). Los datos guardados se conservan, pero no se pueden actualizar.")),
+            Err(e) => mashup_error = Some(format!("No se pudieron leer las consultas de Binam Queries de este .pbix ({e}). Los datos guardados se conservan, pero no se pueden actualizar.")),
         }
         // la anotacion solo vale si nadie cambio los metadatos despues de escribirla (R105)
         let fresh = info.annotation(model_read::FINGERPRINT_ANNOTATION) == Some(info.fingerprint.as_str());
@@ -695,6 +718,9 @@ fn run_import_model(path: &str) -> Result<Json, E> {
 }
 
 const MAX_PBIX_BYTES: u64 = 2 << 30;
+
+/// El porcentaje que la interfaz dibuja para una medida sin formato: un decimal y «%».
+const PERCENT_FORMAT: &str = "0.0 %;-0.0 %;0.0 %";
 
 /// Publica `bytes` en `path` sin carrera: temporal exclusivo (`create_new`, nombre unico, misma carpeta, nunca sigue enlaces) y
 /// publicacion sin reemplazo por defecto (enlace duro: falla si el destino existe, tambien si aparece tras la comprobacion previa).

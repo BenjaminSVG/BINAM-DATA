@@ -55,15 +55,15 @@ async function openOptions(p, cat) {
 
   // categorías con los nombres medidos en Desktop 2.160 (notes/46 §1)
   const cats = await p.locator(".opbox .op-c").allInnerTexts();
-  for (const c of ["Editor de Power Query", "DirectQuery", "Script de R", "Creación de scripts de Python"])
+  for (const c of ["Editor de Binam Queries", "DirectQuery", "Script de R", "Creación de scripts de Python"])
     check(cats.includes(c), "categoría «" + c + "» presente");
   check(!cats.some((c) => /Scripting de|Power Query Editor/.test(c)), "los nombres antiguos («Scripting de R/Python», «Power Query Editor») ya no aparecen");
 
   // Editor de Power Query: cinco casillas (la de parametrización se retira hasta que tenga efecto)
-  await p.locator('.opbox .op-c[data-c="Editor de Power Query"]').click(); await settle(p, 200);
+  await p.locator('.opbox .op-c[data-c="Editor de Binam Queries"]').click(); await settle(p, 200);
   const pqState = await p.evaluate(() => Object.fromEntries(["pqQueryPanel", "pqFormulaBar", "pqMonoPreview", "pqWhitespace", "pqIntellisense"].map((k) => [k, !!document.querySelector(`input[data-k="${k}"]`)?.checked])));
-  check(pqState.pqQueryPanel && pqState.pqFormulaBar && pqState.pqWhitespace && pqState.pqIntellisense && !pqState.pqMonoPreview, "Editor de Power Query: 4 marcadas y 1 desmarcada por defecto");
-  check(await p.locator('.opbox .op-r').innerText().then((t) => t.includes("Habilite M Intellisense") && !t.includes("parametrización")), "Editor de Power Query: texto medido de Intellisense y sin parametrización");
+  check(pqState.pqQueryPanel && pqState.pqFormulaBar && pqState.pqWhitespace && pqState.pqIntellisense && !pqState.pqMonoPreview, "Editor de Binam Queries: 4 marcadas y 1 desmarcada por defecto");
+  check(await p.locator('.opbox .op-r').innerText().then((t) => t.includes("Habilite M Intellisense") && !t.includes("parametrización")), "Editor de Binam Queries: texto medido de Intellisense y sin parametrización");
   await p.locator('input[data-k="pqFormulaBar"]').uncheck(); await p.locator("#op-ok").click(); await settle(p, 400);
   check(await p.evaluate(() => PQ.opts.formula === false && document.querySelector("#pq-fbar").hidden === true), "casilla «barra de fórmulas» oculta la barra en el editor");
   check(await p.evaluate(() => JSON.parse(localStorage.getItem("binam.options")).pqFormulaBar === false), "la casilla queda persistida en binam.options");
@@ -150,7 +150,7 @@ async function openOptions(p, cat) {
   await p.waitForFunction(() => !document.querySelector("#os-state-python") || !document.querySelector("#os-state-python").textContent, null, { timeout: 15000 });
   check(await p.locator("#os-en-python").count() === 1 && !(await p.locator("#os-en-python").isChecked()), "real: la página de Python carga con el servidor y el interruptor apagado");
   const cats = await p.locator(".opbox .op-c").allInnerTexts();
-  check(cats.includes("Creación de scripts de Python") && cats.includes("Editor de Power Query") && cats.includes("DirectQuery") && cats.includes("Script de R"), "real: las cuatro categorías medidas presentes");
+  check(cats.includes("Creación de scripts de Python") && cats.includes("Editor de Binam Queries") && cats.includes("DirectQuery") && cats.includes("Script de R"), "real: las cuatro categorías medidas presentes");
   await p.keyboard.press("Escape");
 
   // ida y vuelta real si hay un Python detectado: activar con confirmación y apagar

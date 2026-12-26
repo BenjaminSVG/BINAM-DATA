@@ -213,7 +213,7 @@ await p.route("**/api/queries", async (r) => { if (r.request().method() !== "POS
 await p.route("**/api/queries/refresh", async (r) => r.fulfill({ json: await model() }));
 await p.evaluate(() => { loadFromModel(true); PQ.cur = "Ventas"; setView("pq"); });
 await p.waitForSelector("#pq-dq-note");
-check((await p.locator("#pq-dq-note .val").innerText()) === "DirectQuery: no se importa", "Power Query: «DirectQuery: no se importa» en la vista previa de una tabla DirectQuery");
+check((await p.locator("#pq-dq-note .val").innerText()) === "DirectQuery: no se importa", "Binam Queries: «DirectQuery: no se importa» en la vista previa de una tabla DirectQuery");
 check(!runs2.some((x) => x.m === SRC), "la vista previa de la tabla DirectQuery no ejecuta M (ni /api/m/run ni /api/m/steps)");
 await p.evaluate(() => applyAll(false)); await settle(500);
 const qa = qp2.find((x) => x.name === "Ventas");

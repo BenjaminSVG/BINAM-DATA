@@ -846,7 +846,7 @@ const A = {
       syn.className = "pq-syn " + (msg ? "bad" : "ok"); syn.replaceChildren(ico(msg ? "qwarn" : "qcheck", 16), msg || "No se han detectado errores de sintaxis.");
     }, 250); };
     expr.addEventListener("input", check); mSuggest(expr);
-    const body = h("div", { class: "pq-cust" }, h("div", {}, h("p", { class: "muted pq-intro" }, "Agregue una columna que se calcula a partir de otras columnas."), frow("Nuevo nombre de columna", name), h("div", { class: "fl" }, "Fórmula de columna personalizada"), h("div", { class: "pq-eq" }, h("span", {}, "="), expr), h("small", { class: "muted" }, "Información sobre fórmulas de Power Query"), syn),
+    const body = h("div", { class: "pq-cust" }, h("div", {}, h("p", { class: "muted pq-intro" }, "Agregue una columna que se calcula a partir de otras columnas."), frow("Nuevo nombre de columna", name), h("div", { class: "fl" }, "Fórmula de columna personalizada"), h("div", { class: "pq-eq" }, h("span", {}, "="), expr), h("small", { class: "muted" }, "Información sobre fórmulas de Binam Queries"), syn),
       h("div", {}, h("div", { class: "fl" }, "Columnas disponibles"), list, h("button", { onclick: ins }, "<< Insertar")));
     const r = await pqDlg("Columna personalizada", body, { wide: true, onok: async () => { if (!name.value.trim()) throw new Error("Escribe un nombre de columna"); if (colNames().includes(name.value.trim())) throw new Error("Ya existe una columna con ese nombre"); if (!expr.value.trim()) throw new Error("Escribe una fórmula"); await validate(expr.value.trim().replace(/^=\s*/, "")); return { n: name.value.trim(), e: expr.value.trim().replace(/^=\s*/, "") }; } });
     if (r) return addStep("Personalizada agregada", (P) => `Table.AddColumn(${P}, ${mStr(r.n)}, each ${r.e.replace(/\s*\n\s*/g, " ")})`);
@@ -1601,7 +1601,7 @@ async function closeEditor() {
     let discard = false, later = false;
     const d = h("button", { "data-discard": "1", onclick: (e) => { discard = true; e.target.closest(".pq-back").querySelector("[data-ok]").click(); } }, "Descartar");
     const nw = h("button", { "data-later": "1", id: "pq-later", onclick: (e) => { later = true; e.target.closest(".pq-back").querySelector("[data-ok]").click(); } }, "Ahora no");
-    const r = await pqDlg("Cerrar el Editor de Power Query", h("p", { class: "pq-msg" }, "Hay cambios sin aplicar en las consultas. ¿Quieres aplicarlos al modelo antes de cerrar?"), { ok: "Aplicar", extra: h("span", { class: "pq-xtra" }, d, nw) });
+    const r = await pqDlg("Cerrar el Editor de Binam Queries", h("p", { class: "pq-msg" }, "Hay cambios sin aplicar en las consultas. ¿Quieres aplicarlos al modelo antes de cerrar?"), { ok: "Aplicar", extra: h("span", { class: "pq-xtra" }, d, nw) });
     if (r === null) return;
     if (later) { setView("report"); return; } /* medido en Desktop: «Not now» cierra el editor y deja la barra «Tiene cambios pendientes en sus consultas» */
     if (discard) { PQ.dirty = false; loadFromModel(true); setView("report"); return; }
@@ -1831,7 +1831,7 @@ function updateRibbon() {
 }
 
 /* ================= Archivo (backstage) menu ================= */
-const OPTS_SECTIONS = ["Editor de Power Query", "Carga de datos", "Privacidad"];
+const OPTS_SECTIONS = ["Editor de Binam Queries", "Carga de datos", "Privacidad"];
 function fileMenu() {
   closePop();
   document.querySelectorAll(".pq-file").forEach((e) => e.remove());
@@ -1951,17 +1951,17 @@ async function dataSourceSettings() {
   await pqDlg("Configuración de origen de datos", h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, "Orígenes de datos de esta sesión"), list, h("div", { class: "pq-row" }, change, h("button", { id: "pqds-clear", title: "Olvida el usuario y la contraseña ODBC de esta sesión (Binam Data no los guarda en ningún archivo)", onclick: async () => { try { await api("DELETE", "/api/odbc/credentials"); toast("Credenciales ODBC olvidadas"); } catch (e) { toast(e.message || String(e), true); } } }, "Borrar permisos"))), { ok: "Cerrar", cancel: null, wide: true });
 }
 async function optionsDlg() {
-  const secs = { "Editor de Power Query": () => h("div", { class: "pq-form" }, ...[["formula", "Mostrar la barra de fórmulas"], ["settings", "Mostrar el panel de configuración de la consulta"], ["queries", "Mostrar el panel de consultas"], ["ws", "Mostrar espacio en blanco"], ["mono", "Mostrar valores con fuente monoespaciada"], ["quality", "Mostrar la calidad de las columnas"], ["dist", "Mostrar la distribución de las columnas"]].map(([key, label]) => optionSwitch(label,
+  const secs = { "Editor de Binam Queries": () => h("div", { class: "pq-form" }, ...[["formula", "Mostrar la barra de fórmulas"], ["settings", "Mostrar el panel de configuración de la consulta"], ["queries", "Mostrar el panel de consultas"], ["ws", "Mostrar espacio en blanco"], ["mono", "Mostrar valores con fuente monoespaciada"], ["quality", "Mostrar la calidad de las columnas"], ["dist", "Mostrar la distribución de las columnas"]].map(([key, label]) => optionSwitch(label,
     h("input", { type: "checkbox", checked: PQ.opts[key], onchange: (e) => { PQ.opts[key] = e.target.checked; layout(); pqRender(); } })))),
     "Carga de datos": () => h("div", { class: "pq-form" }, h("p", {}, "Los perfiles de columna se calculan con las primeras 1000 filas de la vista previa."), h("p", { class: "muted" }, "La carga completa solo se aplica al cerrar y aplicar; Binam Data no admite aún perfiles sobre todo el conjunto de datos.")),
     Privacidad: () => h("div", { class: "pq-form" }, h("p", {}, "Binam Data evalúa las consultas en este equipo y no envía datos a servicios externos."), h("p", { class: "muted" }, "Los niveles de privacidad por origen están desactivados.")) };
-  let cur = "Editor de Power Query";
+  let cur = "Editor de Binam Queries";
   const right = h("div", { class: "pq-opr" }), left = h("div", { class: "pq-opl" });
   const draw = () => { left.replaceChildren(...OPTS_SECTIONS.map((s) => h("button", { class: "ghost" + (s === cur ? " on" : ""), onclick: () => { cur = s; draw(); } }, s))); right.replaceChildren(h("h4", {}, cur), secs[cur]()); };
   draw();
   await pqDlg("Opciones", h("div", { class: "pq-op" }, left, right), { wide: true, ok: "Aceptar" });
 }
-function aboutDlg() { return pqDlg("Acerca del Editor de Power Query de Binam Data", h("div", { class: "pq-form" }, h("p", {}, "Editor de Power Query (M) de Binam Data, con motor propio. Cada acción de la cinta añade un paso de M editable en el Editor avanzado."), h("p", { class: "muted" }, "Los nombres de los pasos describen las transformaciones aplicadas.")), { ok: "Cerrar", cancel: null }); }
+function aboutDlg() { return pqDlg("Acerca del Editor de Binam Queries de Binam Data", h("div", { class: "pq-form" }, h("p", {}, "Editor de Binam Queries (M) de Binam Data, con motor propio. Cada acción de la cinta añade un paso de M editable en el Editor avanzado."), h("p", { class: "muted" }, "Los nombres de los pasos describen las transformaciones aplicadas.")), { ok: "Cerrar", cancel: null }); }
 
 /* ================= diagnostics (honest, local) ================= */
 const stepTimes = async () => {
@@ -2264,7 +2264,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!view) return;
   view.append(
     h("div", { class: "pq-head" },
-      h("div", { class: "pq-title" }, ico("transform", 16), h("span", { class: "tt" }, "Editor de Power Query"), h("span", { class: "grow" }), h("button", { class: "ghost", id: "pq-close", title: "Cerrar el Editor de Power Query", "aria-label": "Cerrar el Editor de Power Query", onclick: closeEditor }, ico("qx", 12))),
+      h("div", { class: "pq-title" }, ico("transform", 16), h("span", { class: "tt" }, "Editor de Binam Queries"), h("span", { class: "grow" }), h("button", { class: "ghost", id: "pq-close", title: "Cerrar el Editor de Binam Queries", "aria-label": "Cerrar el Editor de Binam Queries", onclick: closeEditor }, ico("qx", 12))),
       h("div", { class: "pq-tabs", id: "pq-tabs", role: "tablist" }), h("div", { class: "ribbon pq-rib", id: "pq-rib" })),
     h("div", { class: "pq-body", id: "pq-body" },
       h("aside", { class: "pq-left", id: "pq-left", "aria-label": "Consultas" },

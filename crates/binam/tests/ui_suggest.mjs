@@ -226,7 +226,7 @@ if (!only || only === "m") {
   await p.reload(); await p.waitForSelector("#menutabs .mt"); await p.waitForFunction(() => S.model);
   const pq = async () => { await p.evaluate(() => setView("pq")); await p.locator('#view-pq .pq-item[data-name="Pedidos"]').click(); await p.waitForSelector("#view-pq table.pq-grid tbody tr"); await p.waitForTimeout(400); };
   await pq();
-  await fails("barra de Power Query", async () => {
+  await fails("barra de Binam Queries", async () => {
     SEL = "#pq-formula"; await m({ steps: true, cols: true });
     await put("Table.FirstN(Origen, 3)"); await key("Enter"); await p.waitForTimeout(700); check(await p.evaluate(() => PQ.steps[1].expr) === "Table.FirstN(Origen, 3)", "Enter con la lista cerrada confirma el paso", await p.evaluate(() => PQ.steps.map((s) => s.expr).join("|")));
   });

@@ -26,7 +26,7 @@ const portap = () => G("Portapapeles", R("Pegar", "paste", "paste", "big"), [R("
 const datos = () => G("Datos", R("Obtener\ndatos", "db", "getdata", "big dd"),
   [R("Libro de Excel", "excel", "getdata:Libro de Excel", ""), R("Catálogo de OneLake", "db", "onelake", "dd"), R("SQL Server", "db", "getdata:Base de datos de SQL Server", "")], [R("Introducir datos", "enter", "enter", ""), R("Dataverse", "db", "getdata:Dataverse", ""), D("Orígenes recientes", "recent", "dd")]);
 let CTXX = () => []; // contextual tabs for a context: [[name, panelFn]] (chrome.js)
-const consultas = () => G("Consultas", R("Transformar\ndatos", "transform", "view:pq", "big dd tip:Abrir Power Query"), R("Actualizar", "refresh", "refresh", "big dd tip:Actualizar las consultas de Power Query"));
+const consultas = () => G("Consultas", R("Transformar\ndatos", "transform", "view:pq", "big dd tip:Abrir Binam Queries"), R("Actualizar", "refresh", "refresh", "big dd tip:Actualizar las consultas de Binam Queries"));
 const insertar = () => G("Insertar", R("Nuevo objeto\nvisual", "newvisual", "newvisual", "big"), R("Cuadro de\ntexto", "textbox", "textbox", "big"), D("Más objetos\nvisuales", "morevisuals", "big dd"));
 const calculos = () => G("Cálculos", R("Nuevo cálculo\nvisual", "fxvisual", "vcalc", "big"), R("Nueva\nmedida", "calc", "newmeasure", "big"), R("Medida\nrápida", "bolt", "qm", "big"));
 const confid = () => G("Confidencialidad", D("Confidencialidad", "lockfile", "big dd"));
@@ -43,7 +43,7 @@ const link = (label, i, u, tip) => R(label, i, url(u), "big tip:" + tip);
 const archivo = () => [G("Proyecto", R("Inicio", "home", "startscreen", "big tip:Volver a la pantalla de inicio"), R("Cerrar\ninforme", "folder", "closereport", "big tip:Cerrar el informe y volver a la pantalla de inicio"), R("Abrir…", "folder", "open", "big"), R("Abrir proyecto\nde informe…", "folder", "pbip", "big tip:Abrir un proyecto PBIP, una plantilla PBIT, TMDL o model.bim con sus datos (función propia de Binam Data)"), R("Guardar", "save", "save", "big tip:Guardar y descargar el proyecto"), R("Guardar\ncomo", "save", "saveas", "big"), R("Cargar\nejemplo", "db", "sample", "big tip:Cargar el proyecto de ejemplo"), R("Descargar\nproyecto", "share", "save", "big"), R("Publicar", "publish", "publish", "big")),
   G("Datos", R("Obtener\ndatos", "db", "getdata", "big"), R("Introducir\ndatos", "enter", "enter", "big")),
   // medido en Desktop 2.160 (notes/41 A): Exportar solo ofrece «Plantilla de Power BI» y «Exportar a PDF»; las extensiones propias de Binam Data van en su submenú
-  G("Exportar", R("Plantilla de\ninforme", "share", "exportpbit", "big tip:Guarda una plantilla .pbit (modelo, consultas de Power Query e informe, sin datos)"), R("Exportar a\nPDF", "report", "pdf", "big tip:Genera un PDF con todas las páginas"), R("Extensiones de\nBinam Data", "report", "obxext", "big dd tip:Funciones adicionales de Binam Data")),
+  G("Exportar", R("Plantilla de\ninforme", "share", "exportpbit", "big tip:Guarda una plantilla .pbit (modelo, consultas de Binam Queries e informe, sin datos)"), R("Exportar a\nPDF", "report", "pdf", "big tip:Genera un PDF con todas las páginas"), R("Extensiones de\nBinam Data", "report", "obxext", "big dd tip:Funciones adicionales de Binam Data")),
   G("Opciones", R("Opciones y\nconfiguración", "gear", "options", "big dd"), R("Privacidad", "lockfile", "privacy", "big"))];
 const ayuda = () => [G("Información", R("Acerca\nde", "info", "about", "big"), R("Licencias y\naviso legal", "book", "legal", "big"), R("Privacidad", "lockfile", "privacy", "big")),
   G("Ayuda", link("Aprendizaje\nguiado", "learn", "https://learn.microsoft.com/es-es/training/powerplatform/power-bi", "Aprendizaje guiado"), link("Vídeos de\naprendizaje", "video", "https://www.youtube.com/@MicrosoftPowerBI", "Vídeos de aprendizaje"), link("Documentación", "book", "https://learn.microsoft.com/es-es/power-bi/", "Documentación de Microsoft"), link("Soporte\ntécnico", "help", "https://support.fabric.microsoft.com/", "Soporte técnico")),
@@ -85,7 +85,7 @@ const MENU = {
   } },
   model: { tabs: ["Archivo", "Inicio", "Ayuda"], def: "Inicio", panels: {
     Archivo: archivo, Ayuda: ayuda,
-    Inicio: () => [portap(), datos(), G("Consultas", [R("Transformar datos", "transform", "view:pq", "dd tip:Abrir Power Query"), R("Actualizar", "refresh", "refresh", "dd tip:Actualizar las consultas de Power Query")]), relaciones(),
+    Inicio: () => [portap(), datos(), G("Consultas", [R("Transformar datos", "transform", "view:pq", "dd tip:Abrir Binam Queries"), R("Actualizar", "refresh", "refresh", "dd tip:Actualizar las consultas de Binam Queries")]), relaciones(),
       G("Cálculos", R("Nueva\nmedida", "calc", "newmeasure", "big"), R("Nueva\ncolumna", "newcol", "newcol", "big"), R("Nueva\ntabla", "newtable", "newtable", "big"), R("Grupo de\ncálculo", "calcgroup", "newcalcgroup", "big")), parametros(),
       G("Seguridad", [R("Administrar roles", "roles", "roles", ""), R("Ver como", "viewas", "viewas", "")]), G("Preguntas y respuestas", [D("Configuración de Preguntas y respuestas", "qna2", ""), D("Lenguaje", "lang", "dd"), D("Esquema lingüístico", "bigA", "dd")])],
   } },
@@ -212,7 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".ptab [data-ico]").forEach((e) => (e.style.fontSize = "14px"));
 
   // left navigation
-  const NAV = [["report", "report", "Vista de informe"], ["data", "table", "Vista de tabla"], ["model", "model", "Vista de modelo"], ["dax", "dax", "Vista de consultas DAX"], ["tmdl", "tmdl", "Vista TMDL"], ["pq", "transform", "Power Query"]];
+  const NAV = [["report", "report", "Vista de informe"], ["data", "table", "Vista de tabla"], ["model", "model", "Vista de modelo"], ["dax", "dax", "Vista de consultas DAX"], ["tmdl", "tmdl", "Vista TMDL"], ["pq", "transform", "Binam Queries"]];
   $("#leftnav").replaceChildren(...NAV.map(([v, i, t]) => h("button", { class: "navbtn" + (v === "report" ? " on" : "") + "" + (v === "pq" ? " sep" : ""), "data-view": v, "aria-label": t, title: t, onclick: () => setView(v) }, ico(i, 22))));
 
   setMenu("report");

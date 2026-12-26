@@ -71,7 +71,7 @@ check(await bar.isHidden() && !(await sw.isChecked()), "lo aceptado sigue al rea
 check(await p.locator('input[data-k="grid"]').count() === 1 && await p.locator('input[data-k="autosave"]').count() === 0, "General: cuadrícula presente y sin «guardar al editar»");
 await cat("Configuración de página");
 check(await p.locator('input[data-k="grid"]').count() === 0, "la cuadrícula ya no está en Archivo actual");
-await cat("Editor de Power Query");
+await cat("Editor de Binam Queries");
 check(await p.locator('input[data-k="pqAllowParam"]').count() === 0, "sin casilla de parametrización");
 await cat("DirectQuery");
 check(await p.locator('input[data-k="dqSapHana"]').count() === 0, "sin casilla de SAP HANA");

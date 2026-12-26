@@ -250,7 +250,7 @@ const lerpC = (a, b, t) => { const A = hexN(a), B = hexN(b); return "#" + A.map(
 const MAP_DEF = ["#118DFF", "#12239E", "#E66C37", "#6B007B"];
 const MAPSTYLE = { aerial: ["#5b7a4a", "#2b4a6b"], light: ["#f3f2f1", "#e6eff7"], gray: ["#e7e7e7", "#f8f8f8"], dark: ["#4a4948", "#262524"], road: ["#f4f1ea", "#bcd7ee"] };
 
-function drawMapVisual(v, body, r) {
+async function drawMapVisual(v, body, r, token) {
   v._names = [];
   const t = v.type, f = v.fields, [W0, H0] = inner(body), W = W0, H = H0;
   const order = (window.MET && MET.geoOrder((f.groups || [])[0])) || (t === "filledmap" ? ["country", "region"] : t === "shapemap" ? ["region", "country"] : ["city", "region", "country"]); // the data category of the location column wins
@@ -263,9 +263,16 @@ function drawMapVisual(v, body, r) {
   const parts = r.rows.map((x) => ({ name: hasLocation ? x[0] : `${x[latI]}, ${x[lonI]}`, ser: serI > 0 ? bl(x[serI]) : null, val: sizeI >= 0 ? x[sizeI] : null, lat: latI >= 0 ? x[latI] : null, lon: lonI >= 0 ? x[lonI] : null, ex: x.slice(ix), path: pathI >= 0 ? x[pathI] : "", order: orderI >= 0 ? x[orderI] : null }));
   const series = serI > 0 ? [...new Set(parts.map((x) => x.ser))].sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" })) : [], serC = new Map(series.map((n, i) => [n, color(v, i, n)]));
   const okPt = (la, lo) => Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180;
+  const totals = new Map(); // con leyenda, el valor de cada ubicación se evalúa sin la serie: sumar porcentajes o recuentos distintos miente
+  if (serI > 0 && sizeI >= 0 && hasLocation) {
+    const q = queryFor(v);
+    const res = await api("POST", "/api/query", { ...q, order: undefined, groups: q.groups.slice(0, 1), measures: q.measures.slice(0, 1) });
+    if (token !== S.tick) return;
+    res.rows.forEach(([name, val]) => totals.set(name, val));
+  }
   const rows = serI < 0 ? parts : [...Map.groupBy(parts, (x) => x.name).values()].map((ps) => { // una ubicación por burbuja o forma; la leyenda la reparte
     const pt = ps.filter((x) => okPt(x.lat, x.lon)), nums = ps.filter((x) => typeof x.val === "number"), avg = (k) => (pt.length ? pt.reduce((a, x) => a + x[k], 0) / pt.length : null);
-    return { name: ps[0].name, parts: ps, val: nums.length ? nums.reduce((a, x) => a + x.val, 0) : null, lat: avg("lat"), lon: avg("lon"), ex: [], top: nums.reduce((p, x) => (!p || Math.abs(x.val) > Math.abs(p.val) ? x : p), null) || ps[0] };
+    return { name: ps[0].name, parts: ps, val: totals.get(ps[0].name) ?? null, lat: avg("lat"), lon: avg("lon"), ex: [], top: nums.reduce((p, x) => (!p || Math.abs(x.val) > Math.abs(p.val) ? x : p), null) || ps[0] };
   });
   const tipRows = (x, c) => { const vn = r.columns[sizeI] || "Valor", exN = r.columns.slice(ix); return [
     ...(x.parts ? x.parts.flatMap((p) => [[p.ser, p.val == null ? "—" : fv(v, p.val, vn), serC.get(p.ser)], ...p.ex.map((e, j) => [exN[j] + " · " + p.ser, fv(v, e, exN[j])])]) : x.val != null ? [[vn, fv(v, x.val, vn), c]] : []),
@@ -551,25 +558,32 @@ function narrative(v, r, grand = []) {
   names.forEach((m, mi) => {
     const a = rows.map((x) => [x[0], x[mi + 1]]).filter((x) => typeof x[1] === "number");
     if (!a.length) return;
-    const sum = a.reduce((s, x) => s + x[1], 0), whole = typeof grand[mi] === "number" ? grand[mi] : sum, part = whole && a.every((x) => x[1] * whole >= 0) && Math.abs(sum - whole) <= Math.abs(whole) * 1e-6, avg = sum / a.length, hi = a.reduce((p, x) => (x[1] > p[1] ? x : p)), lo = a.reduce((p, x) => (x[1] < p[1] ? x : p)), f_ = (x) => fv(v, x, m);
-    const seg = [mi ? "Además, el total de " : "El total de ", B(m), " es ", B(f_(whole)), " en ", B(a.length + " " + cat), ". ", B(bl(hi[0])), " tiene el valor más alto (", B(f_(hi[1])), part ? `, ${dec1((hi[1] / whole) * 100)} % del total` : "", ") y ", B(bl(lo[0])), " el más bajo (", B(f_(lo[1])), "). El promedio es ", B(f_(avg)), "."];
-    if (fo(v, "text", "trend") && a.length >= 4) { const d = a[a.length - 1][1] - a[0][1], pc = a[0][1] ? (d / Math.abs(a[0][1])) * 100 : null; seg.push(" De ", B(bl(a[0][0])), " a ", B(bl(a[a.length - 1][0])), " ", d >= 0 ? "aumenta" : "disminuye", " ", B(f_(Math.abs(d))), pc != null ? ` (${dec1(Math.abs(pc))} %)` : "", "."); }
+    const sum = a.reduce((s, x) => s + x[1], 0), whole = typeof grand[mi] === "number" ? grand[mi] : null, part = whole && a.every((x) => x[1] * whole >= 0) && Math.abs(sum - whole) <= Math.abs(whole) * 1e-6, avg = sum / a.length, hi = a.reduce((p, x) => (x[1] > p[1] ? x : p)), lo = a.reduce((p, x) => (x[1] < p[1] ? x : p)), f_ = (x) => fv(v, x, m);
+    const end = (s) => (s.endsWith(".") ? "" : "."), seg = [...(whole == null ? [] : [mi ? "Además, el total de " : "El total de ", B(m), " es ", B(f_(whole)), " en ", B(a.length + " " + cat), ". "]), B(bl(hi[0])), " tiene el valor más alto (", B(f_(hi[1])), part ? `, ${dec1((hi[1] / whole) * 100)} % del total` : "", ") y ", B(bl(lo[0])), " el más bajo (", B(f_(lo[1])), "). El promedio es ", B(f_(avg)), end(f_(avg))];
+    if (fo(v, "text", "trend") && a.length >= 4) { const d = a[a.length - 1][1] - a[0][1], pc = a[0][1] ? (d / Math.abs(a[0][1])) * 100 : null; seg.push(" De ", B(bl(a[0][0])), " a ", B(bl(a[a.length - 1][0])), " ", d >= 0 ? "aumenta" : "disminuye", " ", B(f_(Math.abs(d))), pc != null ? ` (${dec1(Math.abs(pc))} %)` : "", pc != null ? "." : end(f_(Math.abs(d)))); }
     out.push(seg.filter((x) => x !== ""));
   });
   return out;
 }
+// total real: la suma de las categorías no sirve para promedios, porcentajes ni recuentos distintos
+async function grandTotal(v) {
+  const { groups, order, ...rest } = queryFor(v);
+  return (await api("POST", "/api/query", { ...rest, groups: [], limit: 1 })).rows[0] || [];
+}
 async function drawSmart(v, body, r, token) {
   v._names = [];
-  const { groups, order, ...rest } = queryFor(v); // total real: la suma de las categorías no sirve para promedios ni recuentos distintos
-  const grand = (await api("POST", "/api/query", { ...rest, groups: [], limit: 1 })).rows[0];
+  const grand = await grandTotal(v);
   if (token !== S.tick) return;
   const bold = fo(v, "text", "bold"), hi = fo(v, "text", "hi"), paras = narrative(v, r, grand);
   body.append(h("div", { class: "smart", style: `font-size:${fo(v, "text", "fontSize")}px;color:${fo(v, "text", "color")}` }, paras.map((p) => h("p", {}, p.map((seg) => (typeof seg === "string" ? seg : h("span", { class: "nv", style: `color:${hi};${bold ? "font-weight:600" : ""}` }, seg.b)))))));
 }
 DRAW.smart = drawSmart;
 
+// las cifras con «mill.» ya traen punto
+const dot = (s) => (s.endsWith(".") ? s : s + ".");
+
 /* ---------- Q&A over the visual's own fields ---------- */
-function qaAnswer(v, r, q) {
+function qaAnswer(v, r, q, grand = []) {
   const t = GEOI.nz(q), names = r.columns.slice(1), cat = r.columns[0];
   if (!t) return null;
   let mi = names.findIndex((n) => t.includes(GEOI.nz(n)) || (window.MET && MET.syns(n).some((s) => t.includes(GEOI.nz(s))))); // a Q&A synonym names the field too
@@ -578,23 +592,26 @@ function qaAnswer(v, r, q) {
   if (!a.length) return { text: "No hay datos numéricos para responder." };
   const srt = [...a].sort((x, y) => y[1] - x[1]), sum = a.reduce((s, x) => s + x[1], 0), f_ = (x) => fv(v, x, m), topN = /top\s*(\d+)|(\d+)\s*(mejores|primeros)/.exec(t);
   if (topN) { const n = +(topN[1] || topN[2]); return { text: `Los ${n} principales de ${cat} por ${m}:`, bars: srt.slice(0, n), m }; }
-  if (/(mayor|maxim|mas alto|mejor|top)/.test(t)) return { text: `${srt[0][0]} tiene el mayor ${m}: ${f_(srt[0][1])}.` };
-  if (/(menor|minim|mas bajo|peor)/.test(t)) return { text: `${srt[srt.length - 1][0]} tiene el menor ${m}: ${f_(srt[srt.length - 1][1])}.` };
-  if (/(promedio|media|average)/.test(t)) return { text: `El promedio de ${m} es ${f_(sum / a.length)}.` };
-  if (/(total|suma|cuanto)/.test(t)) return { text: `El total de ${m} es ${f_(sum)}.` };
-  if (/(cuantos|numero de|recuento|count)/.test(t)) return { text: `Hay ${a.length} valores de ${cat}.` };
+  if (/(mayor|maxim|mas alto|mejor|top)/.test(t)) return { text: dot(`${srt[0][0]} tiene el mayor ${m}: ${f_(srt[0][1])}`) };
+  if (/(menor|minim|mas bajo|peor)/.test(t)) return { text: dot(`${srt[srt.length - 1][0]} tiene el menor ${m}: ${f_(srt[srt.length - 1][1])}`) };
+  if (/(promedio|media|average)/.test(t)) return { text: dot(`El promedio de ${m} es ${f_(sum / a.length)}`) };
+  // «cuantos X» cuenta valores; el total es siempre la medida sin agrupar, nunca la suma de filas
+  if (!/(total|suma)/.test(t) && /(cuant[oa]s|numero de|recuento|count)/.test(t) && (t.includes(GEOI.nz(cat)) || !t.includes(GEOI.nz(m)))) return { text: `Hay ${a.length + (r.truncated || 0)} valores de ${cat}.` };
+  if (/(total|suma|cuant[oa])/.test(t)) return { text: typeof grand[mi] === "number" ? dot(`El total de ${m} es ${f_(grand[mi])}`) : `No se puede calcular el total de ${m}.` };
   const hit = a.find((x) => t.includes(GEOI.nz(String(x[0]))));
   if (hit) return { text: `${hit[0]}: ${f_(hit[1])} de ${m}.` };
   return { text: `${m} por ${cat}:`, bars: srt.slice(0, 12), m };
 }
-function drawQA(v, body, r) {
+async function drawQA(v, body, r, token) {
   v._names = [];
+  const grand = await grandTotal(v);
+  if (token !== S.tick) return;
   const names = r.columns.slice(1), cat = r.columns[0], m0 = names[0] || "valor";
   const sug = [`total de ${m0}`, `${m0} por ${cat}`, `${cat} con mayor ${m0}`, `promedio de ${m0}`, `top 3 ${cat} por ${m0}`];
   const ans = h("div", { class: "qa-out", "aria-live": "polite" });
   const show = (q) => {
     v._qq = q; ans.replaceChildren();
-    const a = qaAnswer(v, r, q);
+    const a = qaAnswer(v, r, q, grand);
     if (!a) return;
     ans.append(h("div", { class: "qa-a" }, a.text));
     if (a.bars) { const mx = Math.max(1e-9, ...a.bars.map((x) => Math.abs(x[1]))); ans.append(h("div", { class: "qb" }, a.bars.flatMap(([k, x]) => [h("span", {}, String(k)), h("i", { style: `width:${(Math.abs(x) / mx) * 100}%;background:${color(v, 0)}` }), h("b", {}, fv(v, x, a.m))]))); }

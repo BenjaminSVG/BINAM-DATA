@@ -64,8 +64,8 @@
 
   const act = (name, arg) => () => { S0.pending = true; const f = ACT[name]; if (f) return f(arg); };
   const GUIDE = () => ACT.notice("Introducción: ¿Qué es Binam Data?",
-    "Binam Data es una aplicación de código abierto (MIT) con modelo de datos, Power Query (M), DAX e informes con objetos visuales, todo en tu equipo.",
-    "1. Elige un origen de datos (Libro de Excel, Texto o CSV…) o carga los datos de muestra. 2. Transforma los datos con Power Query y define relaciones y medidas DAX en la vista de modelo. 3. Arrastra campos al lienzo para crear objetos visuales y guarda el proyecto (.binam) o expórtalo a PDF, PNG o PowerPoint.",
+    "Binam Data es una aplicación de código abierto (MIT) con modelo de datos, Binam Queries (M), DAX e informes con objetos visuales, todo en tu equipo.",
+    "1. Elige un origen de datos (Libro de Excel, Texto o CSV…) o carga los datos de muestra. 2. Transforma los datos con Binam Queries y define relaciones y medidas DAX en la vista de modelo. 3. Arrastra campos al lienzo para crear objetos visuales y guarda el proyecto (.binam) o expórtalo a PDF, PNG o PowerPoint.",
     "Binam Data no usa cuentas, no envía telemetría y funciona sin conexión. La guía completa está en docs/GUIA-USUARIO.md del repositorio.");
 
   const CARDS = () => [

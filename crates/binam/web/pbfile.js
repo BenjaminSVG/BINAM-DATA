@@ -111,7 +111,7 @@
       const t = this.saveTypes.find((x) => x.ext === ext);
       if (!t || !t.save) return false;
       const hint = ext === "pbit" ? "C:\\plantillas\\Ventas.pbit" : ext === "pbix" ? "C:\\informes\\Ventas.pbix" : "C:\\proyectos\\Ventas\\Ventas.pbip";
-      const note = ext === "pbix" ? "Se crea el archivo .pbix con los datos cargados (tablas, medidas, consultas e informe); no se sobrescribe un archivo existente." : ext === "pbit" ? "Se crea el archivo .pbit (modelo, consultas de Power Query e informe, sin datos); no se sobrescribe un archivo existente." : "Se crean .pbip, .SemanticModel y .Report junto a la ruta; no se sobrescribe nada existente. Los datos no se exportan.";
+      const note = ext === "pbix" ? "Se crea el archivo .pbix con los datos cargados (tablas, medidas, consultas e informe); no se sobrescribe un archivo existente." : ext === "pbit" ? "Se crea el archivo .pbit (modelo, consultas de Binam Queries e informe, sin datos); no se sobrescribe un archivo existente." : "Se crean .pbip, .SemanticModel y .Report junto a la ruta; no se sobrescribe nada existente. Los datos no se exportan.";
       if (parent) parent.style.display = "none";
       const r = await askPath(t.label.replace(/ \(.*/, ""), "Ruta del archivo", hint, () => ({ el: h("small", { class: "muted" }, note), get: () => null }), [ext]);
       if (parent) parent.style.display = "";

@@ -222,7 +222,7 @@ function renderLoadBand() {
   if (!bad.length) { b.replaceChildren(); return; }
   const [name, st] = bad[0], why = String(st.message || "").replace(/\s+/g, " ").slice(0, 160);
   b.replaceChildren(h("span", { class: "msg", title: bad.map(([n, x]) => n + ": " + x.message).join("\n") }, `Datos no cargados en ${bad.length} tabla(s): ${why}`),
-    h("button", { class: "link", onclick: () => { setView("pq"); if (typeof PQ !== "undefined" && PQ.list.some((q) => q.name === name)) selectQuery(name); } }, "Abrir Power Query"));
+    h("button", { class: "link", onclick: () => { setView("pq"); if (typeof PQ !== "undefined" && PQ.list.some((q) => q.name === name)) selectQuery(name); } }, "Abrir Binam Queries"));
 }
 // Guardar en la app de escritorio: en el archivo activo sin preguntar; sin él, Guardar como
 async function saveActive() {

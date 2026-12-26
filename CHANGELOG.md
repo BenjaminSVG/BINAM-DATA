@@ -34,7 +34,7 @@ Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: pa
 
 ## 2026-12-25 · Enteros grandes y topes de memoria
 
-- Los enteros de más de 2^53 que llegan en un proyecto `.openbi` se conservan exactos en el motor DAX y en el servidor: guardado, exportación a `.pbix` y Parquet, filtros avanzados y parámetros de DirectQuery. **Todavía no**: la interfaz web los redondea al mostrarlos y filtrar por clic, y Power Query y las fuentes los siguen leyendo como decimales (lotes 3 a 5 de `docs/PLAN-ENTEROS.md`).
+- Los enteros de más de 2^53 que llegan en un proyecto `.openbi` se conservan exactos en el motor DAX y en el servidor: guardado, exportación a `.pbix` y Parquet, filtros avanzados y parámetros de DirectQuery. **Todavía no**: la interfaz web los redondea al mostrarlos y filtrar por clic, y Binam Queries y las fuentes los siguen leyendo como decimales (lotes 3 a 5 de `docs/PLAN-ENTEROS.md`).
 - Reabrir un `.openbi` conserva cada bit de los números decimales grandes.
 - Topes de memoria, plazo y cancelación en el DAX del Asistente y MCP y en `open_file` y `create_column` del conector; interrupción en las funciones DAX que producen filas; topes previos en rangos de listas, `Csv.Document` y hojas de Excel casi vacías. Los valores son propuestas **sin medir**.
 - Más de 2 000 000 de combinaciones de grupos ahora da error; antes el resultado se recortaba sin avisar a 500 000.
@@ -138,14 +138,14 @@ Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: pa
 
 ### 2026-12-23
 
-- Desde `0085de3`: ajustes de interfaz del informe y Power Query (orden predeterminado, menús, panel Formato, zoom, segmentadores, marcadores y página vacía); exportación `.pbix` conserva tipos de datos nativos de medidas y bloquea `.pbix`/`.pbit` cuando hay miembros en roles para evitar perderlos. Se añadieron consultas `INFO.VIEW.RELATIONSHIPS` para relaciones varios a uno bidireccionales, `INFO.*` de roles, formatos dinámicos y anotaciones de formato; TMDL conserva tema y formatos visuales al reabrir. También se corrigieron relaciones y tipos al actualizar el modelo. Referencias: commits `5964f21`, `7decb55`, `9182cd7`, `3430f64`, `e93754e`, `e79db3c`, `080ea13`, `780a7cc`, `777b8a2`, `1091243`, `b208f75` y `63de34d`.
-- El anidamiento profundo de Power Query se ejecuta en un hilo con pila de 16 MiB (`63de34d`); no se midió contra Desktop. La exportación compatible `.pbix` aplana los niveles de jerarquía del informe, según `crates/openbi/src/pbix.rs` y `notes/57`.
+- Desde `0085de3`: ajustes de interfaz del informe y Binam Queries (orden predeterminado, menús, panel Formato, zoom, segmentadores, marcadores y página vacía); exportación `.pbix` conserva tipos de datos nativos de medidas y bloquea `.pbix`/`.pbit` cuando hay miembros en roles para evitar perderlos. Se añadieron consultas `INFO.VIEW.RELATIONSHIPS` para relaciones varios a uno bidireccionales, `INFO.*` de roles, formatos dinámicos y anotaciones de formato; TMDL conserva tema y formatos visuales al reabrir. También se corrigieron relaciones y tipos al actualizar el modelo. Referencias: commits `5964f21`, `7decb55`, `9182cd7`, `3430f64`, `e93754e`, `e79db3c`, `080ea13`, `780a7cc`, `777b8a2`, `1091243`, `b208f75` y `63de34d`.
+- El anidamiento profundo de Binam Queries se ejecuta en un hilo con pila de 16 MiB (`63de34d`); no se midió contra Desktop. La exportación compatible `.pbix` aplana los niveles de jerarquía del informe, según `crates/openbi/src/pbix.rs` y `notes/57`.
 - Verificación nativa de `main` con 475 pruebas Rust y 3968 comprobaciones de las suites del script, incluidas las dos suites con muestras explícitas. Cero fallos. La prueba de muestra A comprueba los porcentajes del anillo con el separador decimal de la configuración regional.
 - Actualización local de los binarios release de escritorio y conversión en `D:\OpenBI-prueba` (compilación `87607b4`, ambos SHA-256 verificados).
 
 ### 2026-12-22
 
-- Sugerencias de fórmulas en un solo componente (`web/suggest.js`) para DAX y M. Llegan a roles, grupos de cálculo, cálculos visuales, barra de Power Query, columna personalizada, configuración del paso y consulta en blanco, que no las tenían. El catálogo DAX (`web/daxcat.js`) cubre las 472 funciones que declara el motor, con firma y ayuda (antes 281). Suite `ui_suggest`. El orden de la lista y las teclas no se han medido en Desktop.
+- Sugerencias de fórmulas en un solo componente (`web/suggest.js`) para DAX y M. Llegan a roles, grupos de cálculo, cálculos visuales, barra de Binam Queries, columna personalizada, configuración del paso y consulta en blanco, que no las tenían. El catálogo DAX (`web/daxcat.js`) cubre las 472 funciones que declara el motor, con firma y ayuda (antes 281). Suite `ui_suggest`. El orden de la lista y las teclas no se han medido en Desktop.
 
 ### 2026-12-02
 
@@ -221,17 +221,17 @@ Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: pa
 - `dax_eval`: trinquete de casos límite de 46 a 0 sobre 11.783 casos del motor (`c6095fb`). `pq_m`: codificaciones de texto reales y tablas de navegación SQL perezosas (`e4f8f3d`). Especificación de la coincidencia difusa de Power Query con 858 casos medidos (`7e2a88f`).
 
 ### 2026-10-30
-- Interfaz: iconos Fluent, vista Modelo, diálogos de Power Query, menús del informe, herramientas de Inicio (`8d01728`). `dax_eval`: `INFO.*` con filas reales y arreglos de casos límite (`b825507`). `pq_m`: `Date.IsIn*`, `DateTime.IsIn*`, relojes, `Xml.*`, `Web.Headers`, conectores como stubs (`42580c5`). CI de Windows (MSVC + NSIS) y tablas de paridad (`1926474`).
+- Interfaz: iconos Fluent, vista Modelo, diálogos de Binam Queries, menús del informe, herramientas de Inicio (`8d01728`). `dax_eval`: `INFO.*` con filas reales y arreglos de casos límite (`b825507`). `pq_m`: `Date.IsIn*`, `DateTime.IsIn*`, relojes, `Xml.*`, `Web.Headers`, conectores como stubs (`42580c5`). CI de Windows (MSVC + NSIS) y tablas de paridad (`1926474`).
 
 ### 2026-10-29
 - Punto de control de traspaso: cadenas de formato (`FORMAT`), comportamientos del modelo (RLS, parámetros, fechas, inferencia CSV, cálculos visuales), menús medidos de Desktop (`6cbd539`).
 
 ### 2026-10-26
-- Pestañas contextuales de cinta, diálogos, vista TMDL, temas y opciones (`aa548ef`); mapas sin conexión, elementos influyentes, esquema jerárquico, narrativa, P y R, tarjetas de resultados, múltiplos pequeños, barras de error y previsión (`84d183b`); editor de Power Query con cinta, menús y diálogos como Desktop (`e9e3044`).
+- Pestañas contextuales de cinta, diálogos, vista TMDL, temas y opciones (`aa548ef`); mapas sin conexión, elementos influyentes, esquema jerárquico, narrativa, P y R, tarjetas de resultados, múltiplos pequeños, barras de error y previsión (`84d183b`); editor de Binam Queries con cinta, menús y diálogos como Desktop (`e9e3044`).
 
 ### 2026-10-25
 - Aplicación de escritorio para Windows: ventana WebView2, Abrir/Guardar nativos, arrastrar y soltar, asociación `.openbi`, instancia única, estado de ventana, Ctrl+P; instalador NSIS y portable; avisos de terceros; iconos; página de Acerca de, licencias y privacidad con aviso del primer arranque; `openbi::serve` con cierre limpio y comprobación de Host/Origin en loopback (`0eed340`, `f71d97c`). Documentos de privacidad, seguridad, marcas, avisos de terceros y código de conducta.
-- Cromo de Desktop (cintas, galerías, barras de estado y páginas, panel de formato) y capa de interacción (`bfa066d`); panel de filtros, drill, tooltips, marcadores, formato condicional, deshacer/rehacer, paleta de comandos, exportación a PDF, vista Modelo y editor DAX (`515ea6f`); 26 tipos de visual con renderizadores SVG (`d70b887`); editor de Power Query (`a451bf6`).
+- Cromo de Desktop (cintas, galerías, barras de estado y páginas, panel de formato) y capa de interacción (`bfa066d`); panel de filtros, drill, tooltips, marcadores, formato condicional, deshacer/rehacer, paleta de comandos, exportación a PDF, vista Modelo y editor DAX (`515ea6f`); 26 tipos de visual con renderizadores SVG (`d70b887`); editor de Binam Queries (`a451bf6`).
 - `dax_eval`: 67 funciones `INFO.*` (`dcba67a`), `queries4` 0/181 (`79c45c2`), `AMORDEGRC` y metadatos `INFO` (`17a5658`). `pq_m`: tipos, metadatos, `BinaryFormat`, divisores (`ef85900`); conectores `Excel.Workbook`, carpeta, Web, CSV y SQLite medidos contra el motor (`4485ee5`); ticks enteros de 100 ns y formato/lectura por cultura en 8 culturas (`44258ea`).
 
 ### 2026-10-24
@@ -240,5 +240,5 @@ Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: pa
 ### 2026-10-23
 - Primera versión de OpenBI: motor DAX, analizador y lectores de `.pbix`/PBIR en una aplicación web local (`6052197`).
 - DAX: inteligencia de tiempo completa, `SUMMARIZE`/`SUMMARIZECOLUMNS`/`GROUPBY`, variables de tabla, `EARLIER`, estadística (`0e13990`); matemáticas, trigonometría, bits, distribuciones, finanzas, `XNPV`/`XIRR`, secciones de `FORMAT` (`9be1b17`); funciones de ventana, rangos, subtotales, saldos (`052260e`); pestaña de consultas DAX (`e87a68b`).
-- Interfaz: matriz, columnas, apiladas, áreas, anillo, dispersión, pozos de campos y formato (`1e1646e`); pestaña Power Query con editor M, pasos, vista previa y carga (`d448711`).
-- Power Query (`pq_m`): parser, evaluador perezoso y unas 330 funciones, con el motor como oráculo (570/572 casos iguales) (`0159643`); fechas, horas, duraciones y zonas (691/695) (`5bfa0e3`); binarios, CSV, JSON, líneas y archivos locales protegidos (744/750) (`c238038`); funciones de lista con comparadores, divisores y formatos (`70c53a5`).
+- Interfaz: matriz, columnas, apiladas, áreas, anillo, dispersión, pozos de campos y formato (`1e1646e`); pestaña Binam Queries con editor M, pasos, vista previa y carga (`d448711`).
+- Binam Queries (`pq_m`): parser, evaluador perezoso y unas 330 funciones, con el motor como oráculo (570/572 casos iguales) (`0159643`); fechas, horas, duraciones y zonas (691/695) (`5bfa0e3`); binarios, CSV, JSON, líneas y archivos locales protegidos (744/750) (`c238038`); funciones de lista con comparadores, divisores y formatos (`70c53a5`).

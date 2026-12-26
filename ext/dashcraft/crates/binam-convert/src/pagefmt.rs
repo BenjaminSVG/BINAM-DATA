@@ -231,7 +231,19 @@ pub fn export_slicer_style(style: Option<&str>, objects: &mut Value, at: &str, d
             o.insert("data".into(), json!([{ "properties": p }]));
             *objects = Value::Object(o);
         }
-        Some(x) if x != "datepicker" => diags.push(crate::diag::Diag::info("OBC220", format!("slicer {at}: style {x} has no verified PBIR value (only Fecha relativa was measured); not written")).at(at)),
+        Some(x @ ("list" | "dropdown" | "between")) => {
+            let mode = match x {
+                "list" => "'Basic'",
+                "dropdown" => "'Dropdown'",
+                _ => "'Between'",
+            };
+            let mut o = objects.as_object().cloned().unwrap_or_default();
+            let mut p = props(objects, "data").and_then(|p| p.as_object().cloned()).unwrap_or_default();
+            set_lit(&mut p, "mode", mode);
+            o.insert("data".into(), json!([{ "properties": p }]));
+            *objects = Value::Object(o);
+        }
+        Some(x) if x != "datepicker" => diags.push(crate::diag::Diag::warning("OBC220", format!("Segmentación «{at}»: el estilo «{x}» no se puede guardar en este formato y se perderá al reabrir")).at(at)),
         _ => {}
     }
 }

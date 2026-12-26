@@ -13,7 +13,7 @@ Qué hay hecho y qué no. Todo lo hecho se probó **solo contra un servidor TDS 
 | T2/T3 cable TDS y generador SQL | `8a40b80` | `sp_executesql` parametrizado, límites (1 M filas, 20 M celdas, 256 MiB, tiempo, cancelación; DQ020/DQ060) y reconocedor M. Solo SELECT. |
 | T4 análisis DAX | `4b5ee49` | Columnas necesarias, filtros empujables, forma plegable, `Model::with_partial_tables`. Solo con modelos JSON. |
 | T5 nivel 2 (API) | `7870729` | `POST /api/query` con poda de columnas y SELECT parametrizado por TDS, límites, cancelación, TTL, confirmación por origen (DQ070), roles bloqueados (DQ032), `Partition.Mode` en el `.pbix` propio. |
-| T6 interfaz | `447537e` | Radios Importar/DirectQuery en SQL Server, distintivos y «Modo de almacenamiento» como en Desktop (medidos en `.pbip` con servidor falso), confirmación de orígenes, errores DQxxx, Cancelar, Opciones > DirectQuery con TTL, Power Query sin ejecutar M. `ui_dq` 60/0 registrada. |
+| T6 interfaz | `447537e` | Radios Importar/DirectQuery en SQL Server, distintivos y «Modo de almacenamiento» como en Desktop (medidos en `.pbip` con servidor falso), confirmación de orígenes, errores DQxxx, Cancelar, Opciones > DirectQuery con TTL, Binam Queries sin ejecutar M. `ui_dq` 60/0 registrada. |
 | T7 nivel 3 (plegado parcial) | `46641db` | Solo `GROUP BY` parametrizado con `COUNT_BIG`; igual al nivel 2 en la fixture local (nulos, duplicados, dimensión Importar, texto con retroceso). **`SUM`, `MIN`, `MAX`, `AVERAGE` y el resto no se pliegan** (vuelven al nivel 2). `dq.folded` informa lo plegado. |
 | T8 verificación y documentación | pendiente | Suites `dq_*` en `verify_native.ps1` y filas finales de `PARITY.md`: sin cerrar. |
 

@@ -342,7 +342,7 @@ eq(await p.evaluate(() => h("textarea", { spellcheck: false }).spellcheck), fals
 }
 
 /* ---------- R99 (barra de Power Query) y R114 ---------- */
-eq(await p.evaluate(() => document.querySelector("#pq-formula").getAttribute("spellcheck")), "false", "R99 la barra de fórmulas de Power Query no corrige ortografía");
+eq(await p.evaluate(() => document.querySelector("#pq-formula").getAttribute("spellcheck")), "false", "R99 la barra de fórmulas de Binam Queries no corrige ortografía");
 await p.evaluate(() => toast("No se guardó el .pbix: prueba", true));
 await p.waitForTimeout(5600);
 eq(await p.evaluate(() => document.querySelector("#toast").classList.contains("on")), true, "R114 el aviso de guardado fallido sigue a los 5 s");

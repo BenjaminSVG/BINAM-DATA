@@ -10,7 +10,7 @@ Estado: 2026-11-27. Complementa a `docs/HANDOFF.md` (contexto y pendientes), `CO
 |---|---|
 | `crates/dax_parser` | analizador DAX |
 | `crates/dax_eval` | motor DAX (`scalar.rs`, `tables.rs`, `time.rs`, `window.rs`, `fin.rs`, `stats.rs`, `mathx.rs`, `format.rs`, `info.rs`/`info_cols.rs`, `extra.rs`, `m10.rs`, `more.rs`, `api.rs`) |
-| `crates/pq_m` | motor Power Query M: parser, evaluador perezoso, bibliotecas `lib_*.rs` (listas, tablas, texto, fechas, tipos, conectores `lib_conn.rs`, ODBC, Parquet, xls, HTML, XML, difuso, cobertura `lib_cov.rs`), culturas y codificaciones |
+| `crates/pq_m` | motor Binam Queries M: parser, evaluador perezoso, bibliotecas `lib_*.rs` (listas, tablas, texto, fechas, tipos, conectores `lib_conn.rs`, ODBC, Parquet, xls, HTML, XML, difuso, cobertura `lib_cov.rs`), culturas y codificaciones |
 | `crates/pbi_formats` | lectura/escritura de contenedores `.pbix`/`.pbit`, PBIR, TOM |
 | `crates/binam` | servidor `tiny_http` + interfaz web (`web/*.js`, `style.css`, `pq.css`) + API + pruebas (`tests/*.rs`, `tests/*.mjs`) |
 | `crates/binam-desktop` | ventana nativa (tao + wry/WebView2 + rfd), solo Windows |

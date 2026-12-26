@@ -218,7 +218,7 @@ await p.evaluate(async () => {
   START.show();
   await HOME.commit([{ name: "DesdeInicio", m: 'let Source = #table({"Id"}, {{1}}) in Source', detect: false }], true);
 });
-check(!(await vis("#startscreen")) && await p.evaluate(() => S.view === "pq" && PQ.list.some(q => q.name === "DesdeInicio")), "Transformar desde Inicio deja visible Power Query");
+check(!(await vis("#startscreen")) && await p.evaluate(() => S.view === "pq" && PQ.list.some(q => q.name === "DesdeInicio")), "Transformar desde Inicio deja visible Binam Queries");
 check(errors.length === 0, "sin errores de consola" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
 console.log(`\n${pass} pasadas, ${fail} falladas`);
 await b.close();

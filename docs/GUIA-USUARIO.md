@@ -6,7 +6,7 @@ Para empezar con datos de ejemplo, sigue el [tutorial ilustrado Cómo se usa Bin
 
 ## 1. Qué es Binam Data
 
-Binam Data es una aplicación de código abierto para preparar datos y crear informes. Incluye gráficos, un modelo de datos con relaciones y medidas DAX, y un editor de Power Query. Las comparaciones de compatibilidad están en `PARITY.md`.
+Binam Data es una aplicación de código abierto para preparar datos y crear informes. Incluye gráficos, un modelo de datos con relaciones y medidas DAX, y un editor de Binam Queries. Las comparaciones de compatibilidad están en `PARITY.md`.
 
 - Es una aplicación local: un servidor HTTP en `127.0.0.1` y una ventana (WebView2) o el navegador. La aplicación de escritorio usa un puerto dinámico; el servidor de línea de comandos usa `127.0.0.1:8787` por defecto. Sin telemetría ni cuentas (`PRIVACY_ES.md`).
 - La actualización programada se ejecuta en tu equipo. La aplicación carece de publicación en la nube y espacios de trabajo compartidos.
@@ -35,7 +35,7 @@ Requisitos y avisos:
 3. **Abrir un proyecto Binam Data.** Archivo > Abrir…, o arrastrar el archivo sobre la ventana. Acepta `.binam`, `.binam.json`, `.openbi`, `.openbi.json`, `.json` (proyecto) y `.csv/.tsv/.txt` (tabla).
 4. **Importar datos** (Inicio > Obtener datos). La ventana imita la de Desktop 2.159 (`notes/27`). Orígenes que funcionan:
    - Texto o CSV, JSON, XML, Libro de Excel (`.xlsx`/`.xlsm`; `.xls` 97-2003 también), Parquet, carpeta (con «Combinar»), página/tabla HTML local, tabla en blanco, consulta en blanco, SQLite y ODBC locales (cadena de conexión o DSN, SQL opcional de solo lectura).
-   - Excel y CSV abren «Elegir datos» / vista previa; después «Cargar» o, en el desplegable del botón, «Transformar datos» (abre Power Query).
+   - Excel y CSV abren «Elegir datos» / vista previa; después «Cargar» o, en el desplegable del botón, «Transformar datos» (abre Binam Queries).
    - En Excel, la carpeta **Tablas sugeridas** ofrece los bloques de datos hallados dentro de las hojas. En SQL Server y SQLite, **Seleccionar tablas relacionadas** marca, un salto por pulsación, las tablas unidas por claves foráneas.
    - SQL Server tiene ficha operativa (Importar o DirectQuery; ver «DirectQuery», probado solo con un servidor falso, sin SQL Server real). También tienen ficha operativa las bases guiadas por ODBC (ver más abajo), ODBC, «Página web» y OData. Orígenes como Dataverse, SharePoint o Azure muestran su ficha con el aviso «No disponible en Binam Data».
    - Detección por extensión y contenido: un `.ods` o PDF recibe un mensaje claro (ver tabla de formatos).
@@ -43,7 +43,7 @@ Requisitos y avisos:
 6. **Modelo.** Vista Modelo: relaciones (arrastrar; propiedades con cardinalidad, dirección de filtro, activa/inactiva), marcar tabla de fechas, jerarquías, orden por columna, carpetas, sinónimos, categoría de datos, roles y «Ver como». Las consultas `INFO.ROLES`, `INFO.TABLEPERMISSIONS`, `INFO.COLUMNPERMISSIONS` e `INFO.ROLEMEMBERSHIPS` exponen metadatos de roles. Al guardar `.pbix` o `.pbit`, si un rol tiene miembros, Binam Data no escribe el archivo para evitar perder ese dato. Comprobado por el código y las suites `ui_model`, `ui_hier`, `ui_sortagg`, `ui_roles`, `ui_meta`, etc.; los detalles no se han comprobado aquí a mano.
 7. **Medidas y columnas.** Modelado > Nueva medida / columna / tabla / Medida rápida / Parámetro nuevo / Grupo de cálculo. Barra de fórmulas DAX con autocompletado, ayuda de firma y validación inmediata. También hay vista de consulta DAX (DEFINE/EVALUATE) con F5 o Ctrl+Intro.
 8. **Visuales.** Arrastra campos desde el panel Datos al lienzo o a los pozos; la galería de Visualizaciones cambia el tipo. Hay tarjeta, tabla, matriz (con subtotales, cálculos visuales y minigráficos), barras/columnas/apiladas/100 %, líneas, áreas, combinados, cintas, cascada, embudo, dispersión, circular, anillo, treemap, medidor, KPI, mapas (con diccionario embebido de ubicaciones, sin internet), segmentador, cuadro de texto, formas, imagen, botones. Algunos visuales de IA (elementos influyentes, esquema jerárquico, narrativa) son implementaciones propias locales, no los de Desktop. El panel Formato sigue el orden medido en Desktop 2.159 para los tipos de `notes/32`; los mapas de burbujas y de relleno no se pudieron medir.
-9. **Power Query.** Pestaña «Power Query»: editor M, pasos aplicados, vista previa, transformaciones de cinta, diálogos (Agrupar, Dividir, Combinar, Anexar, Dinamizar, Columna personalizada con validación en vivo por el motor M…), parámetros. Cargar al modelo y Actualizar. Los diálogos con datos reales se midieron en Desktop solo para una parte (ver `PARITY.md`).
+9. **Binam Queries.** Pestaña «Binam Queries»: editor M, pasos aplicados, vista previa, transformaciones de cinta, diálogos (Agrupar, Dividir, Combinar, Anexar, Dinamizar, Columna personalizada con validación en vivo por el motor M…), parámetros. Cargar al modelo y Actualizar. Los diálogos con datos reales se midieron en Desktop solo para una parte (ver `PARITY.md`).
 10. **Tema de la interfaz.** El botón **Tema** de la barra de título ofrece **Claro**, **Oscuro** y **Usar el del sistema**. El informe conserva sus colores, también al imprimir.
 11. **Opciones.** Los cambios se aplican al pulsar **Aceptar**; **Cancelar**, Esc o la × los descartan.
 12. **Cambios sin guardar.** **Informe en blanco**, **Cargar ejemplo** y **Cerrar informe** preguntan si quieres guardar, descartar o cancelar.
@@ -79,7 +79,7 @@ Se midió ODBC con controladores locales de Excel, Access y texto. Las fichas pa
 
 1. En **Archivo > Opciones y configuración > Opciones > Seguridad**, activa **Permitir conexiones de red**. Abre o ejecuta la consulta y aprueba su dirección en **Orígenes pendientes de aprobación** cuando se bloquee por primera vez. Luego vuelve a ejecutarla.
 2. Si el servidor HTTPS pide usuario y contraseña mediante autenticación básica, Binam Data abre **Credenciales web (Básica)**. Completa **Usuario** y **Contraseña**, pulsa **Guardar** y vuelve a ejecutar la consulta.
-3. Si el proveedor pide una clave como parámetro de la dirección, la consulta de Power Query debe indicar el nombre del parámetro. Por ejemplo, `Web.Contents("https://datos.example/ventas", [ApiKeyName="api_key"])`. Escribe el valor de la clave en **Clave de API > Clave**, pulsa **Guardar** y vuelve a ejecutar. `ApiKeyName` va en la consulta. El valor de la clave se guarda en Windows.
+3. Si el proveedor pide una clave como parámetro de la dirección, la consulta de Binam Queries debe indicar el nombre del parámetro. Por ejemplo, `Web.Contents("https://datos.example/ventas", [ApiKeyName="api_key"])`. Escribe el valor de la clave en **Clave de API > Clave**, pulsa **Guardar** y vuelve a ejecutar. `ApiKeyName` va en la consulta. El valor de la clave se guarda en Windows.
 
 Las credenciales quedan en el Administrador de credenciales de Windows. Para borrarlas, pulsa **Quitar** junto a la entrada en **Archivo > Opciones y configuración > Opciones > Seguridad**, bajo **Credenciales guardadas**. Este flujo cubre autenticación básica y claves por parámetro sobre HTTPS. La ficha **API web** del catálogo todavía aparece como **No disponible en Binam Data**. **Página web** admite https (con la red activada y el origen aprobado) y http en este equipo. Los pasos de autenticación de esta guía corresponden a la ejecución de una consulta. La consulta con credenciales y su actualización automática siguen pendientes de verificación con un servicio real.
 
@@ -89,7 +89,7 @@ Las credenciales quedan en el Administrador de credenciales de Windows. Para bor
 |---|---|---|
 | `.binam`, `.binam.json`, `.json` de proyecto | Sí | Abrir / arrastrar |
 | `.csv`, `.tsv`, `.txt` | Sí | Con detección de tipos por cultura (es-ES/en-US…), opciones de `Csv.Document` medidas contra Desktop |
-| `.xlsx`, `.xlsm` | Sí, desde Power Query / Obtener datos | No con «Abrir» directo |
+| `.xlsx`, `.xlsm` | Sí, desde Binam Queries / Obtener datos | No con «Abrir» directo |
 | `.xls` (97-2003) | Sí, desde Obtener datos | Lector propio; forma medida del motor de Access |
 | JSON, XML | Sí | Obtener datos |
 | Parquet | Sí, salvo compresión brotli y LZO | Con brotli da error claro (`notes/26`) |
@@ -133,7 +133,7 @@ Nota: abrir un `.pbix` no ejecuta consultas M; los datos que se muestran son la 
 ### Scripts de Python y R
 
 - **Desactivados por defecto.** Python y R se habilitan por separado en Archivo > Opciones y configuración > Opciones («Creación de scripts de Python» y «Script de R»): eliges el intérprete (o «Otros» para detectarlo) y confirmas un aviso. Un script **ejecuta código arbitrario con tus permisos**, puede abrir archivos y conexiones de red aunque «Permitir conexiones de red» esté apagado, y Binam Data **no lo aísla en un sandbox**. Ejecuta solo scripts de origen fiable.
-- **Confirmación al ejecutar.** La primera vez por sesión que una consulta con `Python.Execute`/`R.Execute` o un visual de script va a ejecutarse, Binam Data pide confirmación («Ejecutar scripts»). Abrir un proyecto o ver los pasos de una consulta no ejecuta scripts; los pasos de Power Query que dependen de un script aparecen como «no evaluados» hasta que los ejecutes.
+- **Confirmación al ejecutar.** La primera vez por sesión que una consulta con `Python.Execute`/`R.Execute` o un visual de script va a ejecutarse, Binam Data pide confirmación («Ejecutar scripts»). Abrir un proyecto o ver los pasos de una consulta no ejecuta scripts; los pasos de Binam Queries que dependen de un script aparecen como «no evaluados» hasta que los ejecutes.
 - **Caché.** El resultado de un script se reutiliza durante la sesión (60 s por defecto, configurable) para no ejecutarlo varias veces; Actualizar lo vuelve a ejecutar y cambiar los ajustes de scripting lo invalida.
 - **Visuales de script.** Son los visuales de script de Python y R de la galería de Visualizaciones; se ejecutan con «Ejecutar script» (Desktop los ejecuta al refrescar; esta diferencia es deliberada, por seguridad). Producen una imagen PNG. El script viaja en `.pbip` y `.pbit`. Al abrir un informe, los visuales de script esperan una ejecución explícita. La conservación del script al guardar `.pbix` queda sin verificar en las mediciones citadas.
 - **Qué está comprobado.** Python se midió contra Desktop 2.160. **R se probó con un R 4.6.2 real, pero no se midió contra Desktop.** La forma del script de los visuales en el formato antiguo (Layout de `.pbit`) no se midió. El texto de «Python no instalado» tampoco. Detalle en `notes/45`-`48` y `PARITY.md`.
@@ -194,7 +194,7 @@ Se puede programar con archivos locales, SQL Server, ODBC y web u OData según l
 
 Binam Data oculta datos al asistente integrado y al conector MCP. La marca puede cubrir otras columnas con el mismo nombre, columnas derivadas, medidas que usan esos datos o tablas enteras cuando no puede separar sus resultados. El conector bloquea por defecto el guardado de un informe con esos datos. Para permitirlo se requiere **Archivo > Opciones y configuración > Opciones > Seguridad > Permitir que el conector MCP guarde datos sensibles**, confirmar el aviso y que la solicitud de guardado pida incluirlos expresamente.
 
-El archivo original conserva sus datos. Un informe guardado desde la aplicación también puede contener los valores. Otra herramienta puede ignorar la marca, y abrir por separado el Excel o CSV de origen no la aplica. Evita copiar valores sensibles al chat, títulos, filtros o fórmulas. La detección de valores en títulos y nombres es parcial, y algunos cambios de nombre o cálculos en Power Query escapan al seguimiento. Marcar una columna no borra lo enviado antes.
+El archivo original conserva sus datos. Un informe guardado desde la aplicación también puede contener los valores. Otra herramienta puede ignorar la marca, y abrir por separado el Excel o CSV de origen no la aplica. Evita copiar valores sensibles al chat, títulos, filtros o fórmulas. La detección de valores en títulos y nombres es parcial, y algunos cambios de nombre o cálculos en Binam Queries escapan al seguimiento. Marcar una columna no borra lo enviado antes.
 
 ### Reutilizar fórmulas con funciones DAX de usuario
 
@@ -232,7 +232,7 @@ Lienzo del informe (con un visual seleccionado, fuera de cuadros de texto):
 | Ctrl+rueda | Zoom del lienzo |
 | Ctrl+clic, Mayús+clic, marquesina | Multiselección |
 
-Editor DAX: Ctrl+Espacio (sugerencias), flechas/Intro/Tab (aceptar), Esc, Alt+Mayús+F (formatear), Ctrl+/ (comentar), Ctrl+Intro o F5 (ejecutar la consulta). Editor M: Ctrl+Espacio, Tab (4 espacios), Intro/Tab/Esc en el autocompletado. Modelo: Supr elimina la relación seleccionada. Power Query: Supr elimina el paso seleccionado y F2 cambia el nombre de la consulta o del paso con foco.
+Editor DAX: Ctrl+Espacio (sugerencias), flechas/Intro/Tab (aceptar), Esc, Alt+Mayús+F (formatear), Ctrl+/ (comentar), Ctrl+Intro o F5 (ejecutar la consulta). Editor M: Ctrl+Espacio, Tab (4 espacios), Intro/Tab/Esc en el autocompletado. Modelo: Supr elimina la relación seleccionada. Binam Queries: Supr elimina el paso seleccionado y F2 cambia el nombre de la consulta o del paso con foco.
 
 ## 6. Límites conocidos
 

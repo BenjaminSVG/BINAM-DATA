@@ -64,7 +64,7 @@ check(rows.Sales === 3 && rows.Broken === 0, `Sales cargada con 3 filas desde el
 check(await p.evaluate(() => S.model.load.Sales.status === "ok" && S.model.load.Broken.status === "error"), "estado por tabla: Sales ok, Broken error");
 const band = await p.innerText("#loadband");
 check(/Datos no cargados en 1 tabla\(s\):/.test(band), "banda: " + band.replace(/\s+/g, " ").slice(0, 120));
-check((await p.locator("#loadband .link").innerText()) === "Abrir Power Query", "la banda tiene el enlace a Power Query");
+check((await p.locator("#loadband .link").innerText()) === "Abrir Binam Queries", "la banda tiene el enlace a Binam Queries");
 
 /* ---- datos y medidas ---- */
 const q = await p.evaluate(async () => (await api("POST", "/api/dax", { query: 'EVALUATE ROW("a", [Total Qty], "b", [Broken Total])' })).results[0].rows[0]);
@@ -79,7 +79,7 @@ check(await p.evaluate(() => !document.querySelector("#loadband").hidden), "la b
 
 /* ---- el enlace abre Power Query en la consulta afectada ---- */
 await p.click("#loadband .link"); await wait(900);
-check(await p.evaluate(() => S.view === "pq" && PQ.cur === "Broken"), "el enlace abre Power Query en la consulta «Broken»");
+check(await p.evaluate(() => S.view === "pq" && PQ.cur === "Broken"), "el enlace abre Binam Queries en la consulta «Broken»");
 
 /* ---- corregir el origen: el aviso desaparece ---- */
 fs.writeFileSync(path.join(dir, "other.csv"), "Name,Value,Price\nA,4,1\nB,6,2\n");

@@ -92,7 +92,7 @@ Aplicarlos solo cuando F6 se publique, y anotarlos en `CHANGELOG.md`.
 Asistente de IA con clave propia (F7, depende de F6 y de las decisiones abiertas de `docs/AI.md`; reutiliza interruptor, almacén y límites), servicio de Power BI y cuentas Microsoft, y cualquier telemetría (sigue prohibida).
 
 
-## 9. Scripts locales de Power Query
+## 9. Scripts locales de Binam Queries
 
 Cada lenguaje (Python y R) se inicia desactivado. Los ajustes se guardan junto al interruptor de red en `settings.json` y requieren una confirmación explícita para habilitar un lenguaje o cambiar su intérprete activo. Abrir un proyecto que use funciones de script pide una confirmación adicional. La apertura y las lecturas de metadatos se hacen sin ejecutar scripts.
 

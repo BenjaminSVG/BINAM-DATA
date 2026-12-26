@@ -20,7 +20,7 @@ Que cada usuario pueda conectar **su propia clave de API** de un proveedor de IA
 | Preparar datos para IA | Sinónimos, descripciones, esquema simplificado | Metadatos del modelo (`meta`) que el asistente usa como contexto |
 | Respuestas verificadas | Respuestas fijas aprobadas | Lista de preguntas guardadas con su consulta aprobada |
 | Q&A de lenguaje natural | Pregunta y obtén visual | El visual Q&A usa el asistente cuando hay IA y las reglas locales si no |
-| Copilot en Power Query | Pasos M a partir de texto | `suggest_m_step`, comprobado contra el motor `pq_m` antes de insertarlo |
+| Copilot en Binam Queries | Pasos M a partir de texto | `suggest_m_step`, comprobado contra el motor `pq_m` antes de insertarlo |
 
 ## Proveedores
 
@@ -60,7 +60,7 @@ Reglas:
 ## Arquitectura
 
 ```
-UI (panel IA, botones en cinta, vista DAX, Power Query)
+UI (panel IA, botones en cinta, vista DAX, Binam Queries)
         │  /api/ai/*   (SSE para streaming)
         ▼
 crates/binam_ai  ── Provider (OpenAI-compat, Anthropic, Gemini, local)
@@ -89,7 +89,7 @@ Herramientas (solo las que el motor local puede ejecutar)
 ## Experiencia de usuario
 
 - Panel «Asistente IA» como el de Copilot en Desktop: chat, sugerencias iniciales según el modelo, botones «Resumir esta página», «Crear una página sobre…», «Sugerir medidas».
-- Botones contextuales: en la vista DAX («Escribir con IA», «Explicar consulta»), en Nueva medida, en Power Query («Describir los pasos»), en propiedades de tabla y medida («Generar descripción»).
+- Botones contextuales: en la vista DAX («Escribir con IA», «Explicar consulta»), en Nueva medida, en Binam Queries («Describir los pasos»), en propiedades de tabla y medida («Generar descripción»).
 - Indicador visible del proveedor, modelo y nivel de datos activo; icono de «datos salen del equipo» cuando aplica.
 - Si no hay clave: el panel guía a configurarla y explica las opciones gratuitas y locales.
 - Textos en español como Desktop; el idioma de respuesta sigue al del usuario.

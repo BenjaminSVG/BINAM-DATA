@@ -443,6 +443,12 @@ fn measured_rows(otype: &str) -> &'static [FormatRow] {
     }
 }
 
+/// `true` si `section.key` del formato de Binam Data se escribe con una fila medida (o su fallo ya se avisa).
+pub fn has_row(otype: &str, section: &str, key: &str) -> bool {
+    let objects: &[(&str, &str, &str, &str, K)] = if OBJ_TYPES.contains(&otype) { OBJ_FMT } else { &[] };
+    FMT.iter().chain(objects).chain(measured_rows(otype)).any(|r| r.0 == section && r.1 == key)
+}
+
 fn type_ok(k: K, v: &Value) -> bool {
     matches!((k, v), (K::Str | K::Color | K::Pos, Value::String(_)) | (K::Bool, Value::Bool(_)) | (K::Num, Value::Number(_)))
 }

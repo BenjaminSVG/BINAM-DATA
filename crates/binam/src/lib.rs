@@ -1502,7 +1502,7 @@ impl App {
             .filter(|(t, st)| st["status"] == "ok" && !self.queries.iter().any(|(q, _)| q.eq_ignore_ascii_case(t)))
             .filter(|(t, _)| !self.calcs.iter().any(|c| c["kind"] == "table" && c["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(t))))
             .filter(|(t, _)| self.model.tables.iter().any(|x| x.name.eq_ignore_ascii_case(t) && x.rows() > 0))
-            .map(|(t, _)| format!("{t}: no tiene consulta de Power Query; se conservan los datos cargados"))
+            .map(|(t, _)| format!("{t}: no tiene consulta de Binam Queries; se conservan los datos cargados"))
             .collect();
         let ctx = self.table_query_context();
         let mut results = Vec::new();

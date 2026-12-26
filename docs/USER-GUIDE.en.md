@@ -4,7 +4,7 @@ This guide describes version 0.1.0 as represented in the source. The interface i
 
 ## 1. What Binam Data does
 
-Binam Data is an open-source application for preparing data and building reports. It includes charts, a data model with relationships and DAX measures, and a Power Query editor. See the [compatibility record](../PARITY.md).
+Binam Data is an open-source application for preparing data and building reports. It includes charts, a data model with relationships and DAX measures, and a Binam Queries editor. See the [compatibility record](../PARITY.md).
 
 - The Windows app runs a local HTTP server on a dynamically chosen loopback port and displays the interface in WebView2. You can also run the server and use a browser.
 - Scheduled refresh runs on your computer. The application has no cloud publishing, shared workspaces, telemetry, or Binam Data accounts. See the [privacy policy](../PRIVACY.md).
@@ -31,7 +31,7 @@ The desktop app needs Windows 10 or 11 and WebView2. To use the browser interfac
 6. **Build the model.** Open **Model view (Vista de modelo)**. Drag fields to create relationships. Use **Properties (Propiedades)** to set cardinality, filter direction, and active state. The model also supports date tables, hierarchies, sort-by columns, folders, synonyms, data categories, roles, and **View as (Ver como)**. Use `INFO.ROLES`, `INFO.TABLEPERMISSIONS`, `INFO.COLUMNPERMISSIONS`, and `INFO.ROLEMEMBERSHIPS` for role metadata. PBIX and PBIT saves are blocked if a role has members.
 7. **Write DAX.** Under **Modeling (Modelado)**, use **New measure (Nueva medida)**, **New column (Nueva columna)**, **New table (Nueva tabla)**, **New parameter (Parámetro nuevo)**, or **Calculation group (Grupo de cálculo)**. **Quick measure (Medida rápida)** is also on the **Modeling** tab and on tabs such as **Table tools (Herramientas de tablas)**. The formula bar provides suggestions, signatures, and validation. In **DAX query view (Vista de consultas DAX)**, run `DEFINE` and `EVALUATE` queries with F5 or Ctrl+Enter.
 8. **Add visuals.** Drag fields from **Data (Datos)** to the canvas or a visual's field wells. Change the visual type in **Visualizations (Visualizaciones)**. Types include cards, tables, matrices with subtotals, visual calculations and sparklines, bar and column charts, stacked and 100% stacked charts, line and area charts, combo and ribbon charts, waterfalls, funnels, scatter charts, pie and doughnut charts, treemaps, gauges, KPIs, maps, slicers, text boxes, shapes, images, and buttons. Key influencers, decomposition tree, and narrative use local implementations. The [compatibility record](../PARITY.md) describes the coverage of the **Format (Formato)** pane.
-9. **Transform data.** Open **Power Query** to edit M, inspect applied steps and previews, edit parameters, and use transformations such as grouping, splitting, merging, appending, pivoting, and custom columns with live validation. Load the queries into the model and use **Refresh (Actualizar)** to rerun them.
+9. **Transform data.** Open **Binam Queries** to edit M, inspect applied steps and previews, edit parameters, and use transformations such as grouping, splitting, merging, appending, pivoting, and custom columns with live validation. Load the queries into the model and use **Refresh (Actualizar)** to rerun them.
 10. **Save and export.**
     - **Save (Guardar)** and **Save as (Guardar como)** save a reusable `.binam` project in the desktop or browser interface.
     - **Save as PBIP… (Guardar como PBIP…)** creates `.pbip`, `.SemanticModel` (TMDL), and `.Report` (PBIR) files without data rows or overwriting existing files.
@@ -148,7 +148,7 @@ Supported sources include local files, SQL Server, ODBC, and web or OData querie
 
 The built-in assistant and MCP connector can hide same-named and derived columns, dependent measures, and entire tables when dependencies cannot be separated. To save those data through the connector, enable **Allow the MCP connector to save sensitive data (Permitir que el conector MCP guarde datos sensibles)** under **Security (Seguridad)**, confirm the prompt, and explicitly include sensitive data in the save request.
 
-Source and report files can still contain protected values. Opening the source file alone or using another application can bypass the mark. Keep sensitive values out of chat, titles, filters, and formulas. Redaction has limited coverage for values in titles and names, renamed columns, and Power Query calculations. Applying a mark has no effect on data already sent.
+Source and report files can still contain protected values. Opening the source file alone or using another application can bypass the mark. Keep sensitive values out of chat, titles, filters, and formulas. Redaction has limited coverage for values in titles and names, renamed columns, and Binam Queries calculations. Applying a mark has no effect on data already sent.
 
 ### Reuse a formula with a DAX user-defined function
 
@@ -183,7 +183,7 @@ The report canvas shortcuts apply outside text fields. Some actions require a se
 | Ctrl+mouse wheel | Zoom the canvas. |
 | Ctrl+click, Shift+click, drag a selection box | Select multiple visuals. |
 
-In the DAX editor, use Ctrl+Space for suggestions, arrows to navigate, Enter or Tab to accept, and Esc to close the list. Use Alt+Shift+F to format, Ctrl+/ to toggle comments, and Ctrl+Enter or F5 to run a query. In the M editor, Ctrl+Space opens suggestions and Tab inserts four spaces outside the suggestion list. Use Enter or Tab to accept a suggestion or Esc to close the list. In Power Query, F2 renames a focused query or step. Delete removes the selected relationship in model view or the focused step in Power Query.
+In the DAX editor, use Ctrl+Space for suggestions, arrows to navigate, Enter or Tab to accept, and Esc to close the list. Use Alt+Shift+F to format, Ctrl+/ to toggle comments, and Ctrl+Enter or F5 to run a query. In the M editor, Ctrl+Space opens suggestions and Tab inserts four spaces outside the suggestion list. Use Enter or Tab to accept a suggestion or Esc to close the list. In Binam Queries, F2 renames a focused query or step. Delete removes the selected relationship in model view or the focused step in Binam Queries.
 
 ## 6. Known limits
 

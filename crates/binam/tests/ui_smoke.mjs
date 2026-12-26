@@ -333,15 +333,15 @@ await p.screenshot({ path: `${out}/binam-data.png` });
 // Power Query editor (detalle completo en ui_pq.mjs)
 await goView("pq");
 await p.waitForSelector("#view-pq .pq-empty, #view-pq table.pq-grid");
-check(JSON.stringify(await tabs("#view-pq .pq-tabs")) === JSON.stringify(["Archivo", "Inicio", "Transformar", "Agregar columna", "Vista", "Herramientas", "Ayuda"]), "Power Query editor tabs like Desktop");
+check(JSON.stringify(await tabs("#view-pq .pq-tabs")) === JSON.stringify(["Archivo", "Inicio", "Transformar", "Agregar columna", "Vista", "Herramientas", "Ayuda"]), "Binam Queries editor tabs like Desktop");
 check(/Consultas \[\d+\]/.test(await p.locator("#view-pq #pq-qhead").innerText()), "Consultas [N] pane header");
 await p.locator('#view-pq #pq-rib .rbtn[data-l*="Especificar"]').click();
 await p.locator(".pq-enter tbody tr").nth(0).locator("input").nth(0).fill("x");
 await p.locator(".pq-dlg [data-ok]").click();
 await p.waitForSelector("#view-pq table.pq-grid tbody tr");
-check((await p.locator("#view-pq .pq-step").count()) >= 1, "Power Query lists applied steps");
+check((await p.locator("#view-pq .pq-step").count()) >= 1, "Binam Queries lists applied steps");
 await p.locator("#view-pq .pq-tabs .mt", { hasText: "Transformar" }).click();
-check((await p.locator('#view-pq #pq-rib .rbtn[data-l*="Transponer"]').count()) === 1, "Power Query Transformar ribbon is wired");
+check((await p.locator('#view-pq #pq-rib .rbtn[data-l*="Transponer"]').count()) === 1, "Binam Queries Transformar ribbon is wired");
 await p.locator("#view-pq .pq-tabs .mt", { hasText: "Inicio" }).click();
 await p.locator('#view-pq #pq-rib .rbtn[data-l*="Cerrar y"]').first().click();
 await p.waitForFunction(() => document.body.className.includes("v-report"));

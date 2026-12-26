@@ -64,8 +64,8 @@ await p.evaluate(() => setView("model")); await settle(900); await bad("vista de
 await p.evaluate(() => { const t = document.querySelector(".mtable, .mt-table, [data-table]"); t && t.click(); }); await settle(400);
 await bad("vista de modelo con seleccion");
 await p.evaluate(() => setView("report")); await settle(400);
-await p.evaluate(() => { const r = [...document.querySelectorAll(".rbtn")].find((x) => /Transformar|Editor de Power Query|Transform/i.test(x.textContent)); r && r.click(); }); await settle(1200);
-await bad("editor de Power Query");
+await p.evaluate(() => { const r = [...document.querySelectorAll(".rbtn")].find((x) => /Transformar|Editor de Binam Queries|Transform/i.test(x.textContent)); r && r.click(); }); await settle(1200);
+await bad("editor de Binam Queries");
 
 /* 3) la forma conserva sus colores validos y la imagen sus ajustes validos */
 await p.evaluate(() => setView("report")); await settle(300);

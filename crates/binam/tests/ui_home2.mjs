@@ -32,7 +32,7 @@ await p.click('#menutabs [data-tab="Inicio"]');
 await caret("getdata");
 let it = await menuItems();
 // Texto visible actualizado por el cambio de marca.
-check(it.join("|") === "✓ Nueva experiencia de Power Query|Libro de Excel|Modelos semánticos|Flujos de datos|Dataverse|SQL Server|Analysis Services|Texto o CSV|Web|Fuente OData|Consulta en blanco|Aplicaciones de plantilla de informe ↗|Más…", "Obtener datos ▾: entradas y orden medidos (" + it.join("|") + ")");
+check(it.join("|") === "✓ Nueva experiencia de Binam Queries|Libro de Excel|Modelos semánticos|Flujos de datos|Dataverse|SQL Server|Analysis Services|Texto o CSV|Web|Fuente OData|Consulta en blanco|Aplicaciones de plantilla de informe ↗|Más…", "Obtener datos ▾: entradas y orden medidos (" + it.join("|") + ")");
 check(await p.locator("#gd-go").count() === 0, "el ▾ no abre el diálogo, solo el menú");
 await p.locator(".mdl-menu button", { hasText: "Más…" }).click();
 check(await p.locator(".gd-card").count() === 8, "Más… abre el diálogo Obtener datos (Inicio)");
@@ -56,7 +56,7 @@ check(await p.locator(".pq-dlg", { hasText: "Configuración de origen de datos" 
 await p.keyboard.press("Escape"); await settle(200);
 await caret("view:pq", "Transformar datos");
 await p.locator(".mdl-menu button", { hasText: /^Transformar datos$/ }).click(); await settle(300);
-check(await p.evaluate(() => S.view) === "pq", "Transformar datos abre Power Query");
+check(await p.evaluate(() => S.view) === "pq", "Transformar datos abre Binam Queries");
 await p.click('#leftnav [data-view="report"]'); await settle(300);
 
 await p.evaluate(async () => { await api("DELETE", "/api/queries?name=ParamX"); S.model.queries = (S.model.queries || []).filter((q) => q.name !== "ParamX"); });
