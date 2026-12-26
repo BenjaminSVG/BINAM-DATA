@@ -33,7 +33,7 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { throw "No se encontró makensis.exe." }
       - name: Empaquetar Binam Data
         shell: pwsh
-        run: ./installer/build-win.ps1 -OutDir "$env:GITHUB_WORKSPACE\dist" -Build "$env:GITHUB_REF_NAME-msvc" -SkipGraphics
+        run: ./installer/build-win.ps1 -OutDir "$env:GITHUB_WORKSPACE\dist" -Build "$env:GITHUB_REF_NAME-msvc" -SkipGraphics -InstalacionAutomatica
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: binam-windows
