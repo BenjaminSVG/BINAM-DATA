@@ -662,7 +662,7 @@
     vr.insertBefore(mkPane("sel", "Panel de selección"), $("#pane-filters"));
     const pb = $("#pane-filters .pbody");
     pb.querySelectorAll(".fsec").forEach((x) => x.remove());
-    setTimeout(() => { if (S.report) { M.reset(); M.panes(); M.pane(); } }, 600);
+    setTimeout(() => { if (S.report) { if (!hist.length) M.reset(); M.panes(); M.pane(); } }, 600); // sin borrar lo hecho antes de que salte
   });
   document.addEventListener("binam:view", () => M.panes && S.report && M.panes());
   const ra = renderAll; // keep the side panes in step with page/report changes
