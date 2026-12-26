@@ -43,7 +43,9 @@ fn tmp(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("binam_sec2_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    d
+    // en GitHub TEMP llega en formato corto (RUNNER~1) y el programa lista rutas largas
+    let larga = std::fs::canonicalize(&d).unwrap();
+    PathBuf::from(larga.to_string_lossy().trim_start_matches(r"\\?\"))
 }
 
 // ---------------------------------------------------------------- 2. token de sesion

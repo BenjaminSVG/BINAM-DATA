@@ -192,6 +192,10 @@ impl Actualizador {
                 if !permitido(permiso, sin_red) || modo == "desactivadas" {
                     return fail(403, "La búsqueda de versiones está desactivada.");
                 }
+                // buscar a mano vuelve a ofrecer la versión cuyo aviso se cerró
+                if datos["manual"] == true && network.omit_update("").is_err() {
+                    return fail(500, "No se pudo volver a mostrar el aviso.");
+                }
                 if matches!(trabajo.fase, "buscando" | "descargando") {
                     return ok(json!({"fase": trabajo.fase}));
                 }
@@ -351,6 +355,21 @@ mod tests {
         assert!(probar("0.1.0").is_err());
         assert!(probar("0.1.3").unwrap().is_some());
         assert_eq!(ajustes.update_seen().as_deref(), Some("0.1.3"));
+        fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn buscar_a_mano_recupera_el_aviso_cerrado() {
+        let carpeta = std::env::temp_dir().join(format!("binam-omitida-{}", crate::pbip::temp_stamp()));
+        let ajustes = NetworkSettings::from_path(Some(carpeta.join("settings.json")));
+        ajustes.update_permission(true, None).unwrap();
+        ajustes.omit_update("0.1.1").unwrap();
+        let estado = Actualizador::default();
+        estado.trabajo.lock().unwrap().fase = "buscando"; // no abre la red
+        estado.route(&ajustes, "POST", "/api/version/buscar", br#"{"manual":false}"#);
+        assert_eq!(ajustes.update_omitted().as_deref(), Some("0.1.1"));
+        estado.route(&ajustes, "POST", "/api/version/buscar", br#"{"manual":true}"#);
+        assert_eq!(ajustes.update_omitted().as_deref(), Some(""));
         fs::remove_dir_all(carpeta).unwrap();
     }
 

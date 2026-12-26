@@ -82,11 +82,25 @@ const VERSION = (() => {
       $("#aviso-version")?.remove();
       return;
     }
+    const cerrar = boton("×", async () => {
+      cerrar.disabled = true;
+      try {
+        await enviar("omitir", { version: disponible.version });
+        presentar(await estado());
+      } catch (error) {
+        cerrar.disabled = false;
+        toast(error.message, true);
+      }
+    });
+    cerrar.setAttribute("aria-label", "Cerrar aviso de actualización");
+    cerrar.className = "version-cerrar";
+    const notas = h("a", { href: actual.descargas.replace(/latest$/, "tag/v" + disponible.version),
+      target: "_blank", rel: "noopener" }, "Notas de la versión");
     if (actual.fase === "listo") {
       const reiniciar = boton("Reiniciar para actualizar", () => instalar(actual), true);
       reiniciar.addEventListener("mousedown", (event) => event.preventDefault());
       tarjeta("Versión " + disponible.version + " descargada",
-        "Tu trabajo no se perderá: se guarda una copia y se recupera al volver.", reiniciar);
+        "Tu trabajo no se perderá: se guarda una copia y se recupera al volver.", notas, reiniciar, cerrar);
       return;
     }
     if (actual.fase === "descargando") {
@@ -106,19 +120,9 @@ const VERSION = (() => {
       errorEnTarjeta(actual, actual.error, () => descargar(actual));
       return;
     }
-    const cerrar = boton("×", async () => {
-      cerrar.disabled = true;
-      try {
-        await enviar("omitir", { version: disponible.version });
-        presentar(await estado());
-      } catch (error) {
-        cerrar.disabled = false;
-        toast(error.message, true);
-      }
-    });
-    cerrar.setAttribute("aria-label", "Cerrar aviso de actualización");
     const accion = actual.automatica ? boton("Actualizar", () => descargar(actual), true) : enlace(actual);
-    tarjeta("Hay una versión nueva: " + disponible.version, disponible.notas, accion, cerrar);
+    tarjeta("Actualización disponible", "Binam Data v" + disponible.version + " está lista.",
+      h("span", { class: "version-nota" }, "Tu trabajo no se perderá durante la actualización."), notas, accion, cerrar);
   }
 
   function descargar(actual) {
@@ -238,8 +242,7 @@ const VERSION = (() => {
             dibujar(nuevo);
             if (error && habilitado(nuevo)) errorEnTarjeta(nuevo, error, () => buscar(true));
             if (!error && nuevo.fase === "actual") mostrar("Tienes la última versión.");
-            else if (!error && nuevo.omitida && nuevo.disponible?.version === nuevo.omitida) mostrar("Omitiste la versión " + nuevo.omitida + ".");
-            else if (error || (nuevo.disponible && nuevo.disponible.version !== nuevo.omitida)) {
+            else if (error || nuevo.disponible) {
               panel.closest(".mdl-modal")?.remove();
             }
           } else {

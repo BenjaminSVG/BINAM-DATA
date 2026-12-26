@@ -33,7 +33,10 @@ async function escenario(estado, comprobar, nativo = {}) {
   await page.route("**/api/version/*", async (route) => {
     estado.descargas ??= "https://github.com/BenjaminSVG/BINAM-DATA/releases/latest";
     const accion = route.request().url().split("/").pop();
-    if (accion === "buscar") busquedas++;
+    if (accion === "buscar") {
+      busquedas++;
+      if (route.request().postDataJSON().manual) estado.omitida = "";
+    }
     if (accion === "permiso") {
       permisoGuardado = route.request().postDataJSON().check;
       estado.permiso = permisoGuardado;
@@ -123,12 +126,16 @@ try {
     await aviso.getByRole("button", { name: "Actualizar" }).waitFor();
     assert.equal(await page.locator(".mdl-modal").count(), 0);
     assert.equal(await aviso.locator("img").count(), 0);
+    assert.equal(await aviso.getByRole("link", { name: "Notas de la versión" }).getAttribute("href"),
+      "https://github.com/BenjaminSVG/BINAM-DATA/releases/tag/v0.1.1");
     await aviso.getByRole("button", { name: "Cerrar aviso de actualización" }).click();
     await aviso.waitFor({ state: "detached" });
     await page.reload();
     await page.evaluate(() => ACT.options("Actualizaciones"));
     await page.getByRole("button", buscar).waitFor();
     assert.equal(await aviso.count(), 0);
+    await page.getByRole("button", buscar).click();
+    await aviso.getByRole("button", { name: "Actualizar" }).waitFor();
   });
   await escenario({ ...activa, automatica: false }, async (page) => {
     const aviso = page.locator("#aviso-version");
