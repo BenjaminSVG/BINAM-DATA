@@ -186,7 +186,7 @@ try {
   await p.emulateMedia({ colorScheme: "dark" });
   await p.reload();
   check(await palette() === "light", "Claro persiste con sistema oscuro");
-  await choose("Usar el del sistema");
+  await choose("Valor predeterminado del sistema");
   check(await palette() === "dark", "El modo del sistema adopta oscuro");
   await p.emulateMedia({ colorScheme: "light" });
   await p.waitForFunction(() => document.documentElement.dataset.uiTheme === "light");

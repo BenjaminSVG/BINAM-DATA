@@ -27,7 +27,7 @@
 
 Pulsa el botón **Tema**, arriba a la derecha.
 
-1. Elige **Claro**, **Oscuro** o **Usar el del sistema**. La elección se recuerda.
+1. Elige **Claro**, **Oscuro** o **Valor predeterminado del sistema**. La elección se recuerda.
 
 ![La aplicación en modo oscuro](img/01-oscuro.png)
 

@@ -143,6 +143,21 @@ try {
   await p.evaluate((sh) => set(sh, { slhdr: { show: false } }), sh);
   check((await vis(sh).locator(".pbi-slicer-header").count()) === 0, "encabezado: se oculta");
 
+  // formato de un .pbix de Desktop: color por categoría con una sola serie y línea constante con selector propio
+  await fresh();
+  const pb = await p.evaluate(async () => {
+    const id = await put("column", { groups: [C("Banco", "Region")], values: [AG("Banco", "Ventas")] });
+    const lit = (Value) => ({ expr: { Literal: { Value } } });
+    visual(id).pbi = { visualType: "clusteredColumnChart", objects: {
+      dataPoint: [{ properties: { fill: { solid: { color: lit("'#ff0000'") } } }, selector: { data: [{ scopeId: { Comparison: { Right: { Literal: { Value: "'Sur'" } } } } }] } }],
+      y1AxisReferenceLine: [{ properties: { show: lit("true"), value: lit("5000D") }, selector: { id: "1" } }],
+    } };
+    redrawVisual(visual(id)); await settle(); return id;
+  });
+  const fills = await vis(pb).locator("rect.mk").evaluateAll((l) => l.map((e) => e.getAttribute("fill")));
+  check(fills.filter((f) => f === "#ff0000").length === 1 && fills.length === 4, "pbix: solo la categoría Sur en rojo", fills);
+  check((await vis(pb).textContent()).match(/5[.,]000|5 mil/) !== null, "pbix: se dibuja la línea constante", await vis(pb).textContent());
+
   check(errors.length === 0, "sin errores de página", errors.slice(0, 5));
 } finally { await b.close(); }
 console.log(`${pass} passed, ${fail} failed`);

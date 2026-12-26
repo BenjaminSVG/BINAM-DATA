@@ -483,11 +483,12 @@ function drawCart(v, body, r, token, hr) {
     const rc = rectOf(i, k, a, b);
     if (!rc) return;
     const tf = () => [bl(c), [...catRows(v, m, i, s), ...(mode === "pct" ? [["% del total", dec1(share(i, k) * 100) + " %"]] : [])]];
-    const e = mk(v, g, "rect", { ...rc, fill: grade?.(x) ?? (vary ? color(v, i, bl(c)) : s.c), ...(hlActive ? { "fill-opacity": HL_FADE } : {}) }, c, tf);
+    const own = m.series.length === 1 ? pointColor(v, bl(c)) : undefined;
+    const e = mk(v, g, "rect", { ...rc, fill: grade?.(x) ?? own ?? (vary ? color(v, i, bl(c)) : s.c),...(hlActive ? { "fill-opacity": HL_FADE } : {}) }, c, tf);
     if (!stackBars) errBar(v, f, g, s, x, hz ? rc.y + bw / 2 : rc.x + bw / 2, an);
     if (hlActive && s.hl) {
       const hv = s.hl[i], highlight = hv && rectOf(i, k, ...hlEnd(i, k, x, hv));
-      if (highlight) g.append(svg("rect", { ...highlight, fill: vary ? color(v, i, bl(c)) : s.c, class: "hl", "pointer-events": "none" }));
+      if (highlight) g.append(svg("rect", { ...highlight, fill: own ?? (vary ? color(v, i, bl(c)) : s.c),class: "hl", "pointer-events": "none" }));
     }
     if (labOn) {
       const text = mode === "pct" ? (pctFormat?.format(share(i, k)) ?? Math.round(share(i, k) * 100) + " %") : fvd(v, x, s.name, s.fmts && s.fmts[i], "lab", barPeak), w = VZ.tw(text, lfs), pos = lpos === "auto" ? (stackBars && (sBar.length > 1 || mode === "pct") ? "center" : "outside") : lpos;

@@ -418,7 +418,11 @@ function pbiFormat(v, section, key) {
     return get("header", key === "color" ? "fontColor" : key);
   }
   if (section === "gauge") return get("axis", key);
-  if (section === "a_const") return get("y1AxisReferenceLine", { color: "lineColor", label: "dataLabelShow" }[key] || key);
+  // Desktop guarda cada línea de referencia con un selector propio ({id:"1"}), que pbiProps no mira
+  if (section === "a_const") {
+    const name = { color: "lineColor", label: "dataLabelShow" }[key] || key;
+    return pbiLiteral(v.pbi.objects?.y1AxisReferenceLine?.[0]?.properties?.[name]) ?? get("y1AxisReferenceLine", name);
+  }
   if (section === "bars" && key === "gap") return get("categoryAxis", "innerPadding");
   if (section === "catlabels" && key === "show" && v.type === "funnel") return get("categoryAxis", "show");
   if (section === "tree" && key === "max") return get("tree", "effectiveBarsPerLevel");
@@ -537,6 +541,16 @@ const vname = (v) => { const a = autoTitle(v); return vtitle(v) || [a.title, a.b
 function setTitle(v, t) { norm(v); v.format.title = { ...v.format.title, text: t }; }
 const ser = (v) => (v.fields.series = v.fields.series || []);
 
+/** Color propio de una categoría guardado por Desktop (`dataPoint` con `selector.data`): manda aunque haya una sola serie. */
+function pointColor(v, name) {
+  for (const point of v.pbi?.objects?.dataPoint || []) {
+    const lit = point?.selector?.data?.[0]?.scopeId?.Comparison?.Right?.Literal;
+    if (!lit || String(pbiLiteral({ expr: { Literal: lit } })) !== String(name)) continue;
+    const fill = pbiLiteral(point.properties?.fill);
+    if (typeof fill === "string" && /^#[\da-f]{6}$/i.test(fill)) return fill;
+  }
+  return undefined;
+}
 function color(v, i, name) {
   const bn = v.format && v.format.colors && v.format.colors.byName;
   if (name != null && bn && bn[name]) return bn[name];
