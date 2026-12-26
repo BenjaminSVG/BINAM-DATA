@@ -4,6 +4,16 @@ Formato: Keep a Changelog; versionado: SemVer (una sola versión, la de `crates/
 
 Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: para eso, `PARITY.md`. Las cifras de pruebas son las de los mensajes de commit y notas, no se han reejecutado.
 
+## 2026-12-26: modo oscuro, tablas sugeridas y protección de cambios
+
+- Tema de la interfaz: Claro, Oscuro o el del sistema (nota 96). El lienzo y la impresión conservan los colores del informe.
+- «Elegir datos»: **Tablas sugeridas** en Excel y **Seleccionar tablas relacionadas** (un salto por pulsación) en SQL Server y SQLite (nota 102).
+- «Informe en blanco», «Cargar ejemplo» y «Cerrar informe» preguntan antes de descartar cambios.
+- Opciones: los cambios esperan a **Aceptar**; si falla el guardado no se anuncia éxito. Se retiraron interruptores sin efecto.
+- Correcciones de gráficos, segmentaciones, datos (calendario 1904, CSV por MCP) e interfaz.
+- Documentación y capturas de estas novedades.
+- Límites: la interfaz redondea los enteros de más de 16 cifras; Ctrl+Z no deshace una medida.
+
 ## 2026-12-26: seguridad, actualizador y tutorial
 
 - Seguridad antes de publicar (notas 90 y 94): el aviso de confianza usa el analizador de M del motor; límites al leer xlsx y XML; credenciales ODBC fuera del aviso; aviso al exponer el servidor en la red; la instalación para todos los usuarios solo admite Archivos de programa.

@@ -227,37 +227,65 @@ const GDX = (() => {
     const ix = (r, c) => r.columns.indexOf(c);
     try { const r = await run(`Table.RemoveColumns(${src}, {"Data","Table"}, MissingField.Ignore)`, 500); items = FMT.navItems(r.columns, r.rows, opt.hint).map((x) => ({ ...x, item: x.label })); if (!items.length && opt.hint === "xml") items = [{ item: "Tabla", label: "Tabla", kind: "Table", nav: "", promote: false }]; } catch (e) { if (opt.rethrow) throw e; err.textContent = e.message; }
     if (src.startsWith("Excel.Workbook(")) items.sort((a, b) => a.item.localeCompare(b.item, "es"));
-    const nav = (it) => it.skip ? `Table.Skip(${src}${it.nav}, ${it.skip})` : `${src}${it.nav}`;
+    const nav = (it) => it.block ? FMT.blockM(`${src}${it.nav}`, it.block) : `${src}${it.nav}`;
     const sheetPlan = (it) => {
       if (!src.startsWith("Excel.Workbook(") || !it.promote || it.skip) return it;
       return it.plan ??= run(nav(it), 20).then(({ rows }) => {
-        const { promote, skip } = GDX.sheetHeader(rows);
-        if (skip > 0) {
-          items.push({ item: `Tabla sugerida (${it.item})`, kind: "Table", nav: it.nav, skip, promote: true });
-          drawTree();
-        }
+        const { promote } = GDX.sheetHeader(rows);
         return { ...it, promote, detect: promote };
       });
     };
     const sync0 = { fn: () => {} };
+    /* «Tablas sugeridas» (Excel): bloques detectados dentro de las hojas (Binam.SuggestedTables) */
+    let suggested = [];
+    if (!opt.src) {
+      try {
+        const r = await run(`Binam.SuggestedTables(${mBin(st, "bin")})`, 200);
+        suggested = r.rows.map((x, i) => {
+          const [sheet, skip, , first, width] = x, base = items.find((it) => it.kind === "Sheet" && it.item === String(sheet));
+          return base && { item: "Tabla " + (i + 1), label: "Tabla " + (i + 1), sheet, kind: "Table", nav: base.nav, promote: true, suggested: true,
+            block: { skip, columns: Array.from({ length: width }, (_, k) => "Column" + (first + k + 1)) } };
+        }).filter(Boolean);
+      } catch (e) { err.textContent = e.message; }
+    }
+    const blockPlan = (it) => it.plan ??= run(nav(it), 20).then(({ rows }) => { const { promote } = GDX.sheetHeader(rows); return { ...it, promote, detect: promote }; });
+    const planOf = (it) => it.suggested ? blockPlan(it) : sheetPlan(it);
+    /* «Seleccionar tablas relacionadas» (bases de datos): vecinos por clave foránea de lo marcado, un salto por pulsación */
+    let links = null;
+    const related = async () => {
+      err.textContent = "";
+      try {
+        links ??= (await run(opt.fk, 5000)).rows;
+        const key = (schema, name) => `${schema ?? ""}\u0000${name}`, mine = new Set([...chk].map((it) => key(it.schema, it.item))), add = new Set();
+        for (const [cs, c, ps, p] of links) { if (mine.has(key(cs, c))) add.add(key(ps, p)); if (mine.has(key(ps, p))) add.add(key(cs, c)); }
+        let n = 0;
+        items.forEach((it) => { if (add.has(key(it.schema, it.item)) && !chk.has(it)) { chk.add(it); n++; } });
+        if (!n) err.textContent = "No hay más tablas relacionadas por claves foráneas.";
+        sync0.fn(); drawTree();
+      } catch (e) { err.textContent = e.message; }
+    };
+    const relBtn = opt.fk ? h("button", { class: "gdf-disp", id: "gdf-related", disabled: true, onclick: related }, "Seleccionar tablas relacionadas") : null;
     const drawPrev = async () => {
       if (!cur || !prevOn) { prev.replaceChildren(h("div", { class: "gdf-empty" }, h("div", { class: "gdf-empty-i" }), h("p", {}, "Seleccionar elementos del panel lateral para obtener una vista previa de ellos"))); return; }
       prev.replaceChildren(h("p", { class: "muted pad" }, "Cargando vista previa…"));
-      try { const selected = cur, plan = await sheetPlan(selected); const r = await run(plan.promote ? `Table.PromoteHeaders(${nav(plan)}, [PromoteAllScalars=true])` : nav(plan)); if (cur !== selected || !prevOn) return; if (src.startsWith("Excel.Workbook(")) r.rows = r.rows.map(row => row.map(x => typeof x === "string" ? x.replace(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00)?$/, "$3/$2/$1") : x));
+      try { const selected = cur, plan = await planOf(selected); const r = await run(plan.promote ? `Table.PromoteHeaders(${nav(plan)}, [PromoteAllScalars=true])` : nav(plan)); if (cur !== selected || !prevOn) return; if (src.startsWith("Excel.Workbook(")) r.rows = r.rows.map(row => row.map(x => typeof x === "string" ? x.replace(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00)?$/, "$3/$2/$1") : x));
         prev.replaceChildren(h("h3", { class: "gdf-ph" }, cur.item), gridEl(r)); } catch (e) { prev.replaceChildren(); err.textContent = e.message; }
     };
+    const leaf = (it) => h("div", { class: "gdf-leaf" + (cur === it ? " on" : ""), "data-item": it.item, role: "treeitem", title: it.sheet ? "Hoja: " + it.sheet : null, onclick: () => { cur = it; if (!multi) { chk.clear(); chk.add(it); sync0.fn(); } drawTree(); drawPrev(); } },
+      multi ? h("input", { type: "checkbox", "aria-label": it.item, checked: chk.has(it), onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? chk.add(it) : chk.delete(it); cur = it; drawTree(); drawPrev(); sync0.fn(); } }) : null, ico("table", 16), h("span", {}, it.item));
+    const node = (label, list) => [h("div", { class: "gdf-node" }, h("span", { class: "gdf-tw" }, ico("caret", 10)), ico("folder", 16), h("span", { class: "gdf-tn" }, label), h("span", { class: "gdf-tc" }, "[" + list.length + "]")), ...list.map(leaf)];
     const drawTree = () => {
-      const vis = items.filter((it) => (!filter || gdNorm0(it.item).includes(gdNorm0(filter))) && (!onlySel || chk.has(it)));
-      tree.replaceChildren(h("div", { class: "gdf-node" }, h("span", { class: "gdf-tw" }, ico("caret", 10)), ico("folder", 16), h("span", { class: "gdf-tn" }, tlabel), h("span", { class: "gdf-tc" }, "[" + vis.length + "]")),
-        ...vis.map((it) => h("div", { class: "gdf-leaf" + (cur === it ? " on" : ""), "data-item": it.item, role: "treeitem", onclick: () => { cur = it; if (!multi) { chk.clear(); chk.add(it); sync0.fn(); } drawTree(); drawPrev(); } },
-          multi ? h("input", { type: "checkbox", "aria-label": it.item, checked: chk.has(it), onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? chk.add(it) : chk.delete(it); cur = it; drawTree(); drawPrev(); sync0.fn(); } }) : null, ico(it.kind === "Table" ? "table" : "table", 16), h("span", {}, it.item))));
+      const shown = (it) => (!filter || gdNorm0(it.item).includes(gdNorm0(filter))) && (!onlySel || chk.has(it));
+      const sug = suggested.filter(shown);
+      tree.replaceChildren(...node(tlabel, items.filter(shown)), ...(suggested.length ? node("Tablas sugeridas", sug) : []));
+      if (relBtn) relBtn.disabled = !chk.size || !multi;
     };
     search.addEventListener("input", () => { filter = search.value; drawTree(); });
-    body.replaceChildren(h("h2", { class: "gdf-h" }, "Elegir datos"), h("div", { class: "gdf-nav" }, h("div", { class: "gdf-navl" }, search, h("button", { class: "gdf-disp", id: "gdf-disp", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); popMenu(e.currentTarget, "display", [{ t: "Seleccionar varios elementos", check: multi, fn: () => { multi = !multi; onlySel = false; if (!multi) { chk.clear(); if (cur) chk.add(cur); } sync0.fn(); drawTree(); } }, multi ? { t: "Solo elementos seleccionados", check: onlySel, dis: chk.size === 0 && !onlySel, fn: () => { onlySel = !onlySel; drawTree(); } } : null, { t: "Habilitar vistas previas de datos", check: prevOn, fn: () => { prevOn = !prevOn; drawPrev(); } }]); } }, "Opciones de presentación ", ico("chevD", 11)), tree), h("div", { class: "gdf-navr" }, err, prev)));
+    body.replaceChildren(h("h2", { class: "gdf-h" }, "Elegir datos"), h("div", { class: "gdf-nav" }, h("div", { class: "gdf-navl" }, search, h("button", { class: "gdf-disp", id: "gdf-disp", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); popMenu(e.currentTarget, "display", [{ t: "Seleccionar varios elementos", check: multi, fn: () => { multi = !multi; onlySel = false; if (!multi) { chk.clear(); if (cur) chk.add(cur); } sync0.fn(); drawTree(); } }, multi ? { t: "Solo elementos seleccionados", check: onlySel, dis: chk.size === 0 && !onlySel, fn: () => { onlySel = !onlySel; drawTree(); } } : null, { t: "Habilitar vistas previas de datos", check: prevOn, fn: () => { prevOn = !prevOn; drawPrev(); } }]); } }, "Opciones de presentación ", ico("chevD", 11)), tree, relBtn), h("div", { class: "gdf-navr" }, err, prev)));
     foot.replaceChildren(h("button", { id: "gdf-back", onclick: back }, "Atrás"), h("span", { class: "sp" }), h("button", { onclick: () => m.remove() }, "Cancelar"));
     sync0.fn = loadBtn(foot, async (edit) => {
       try {
-        const plans = await Promise.all([...chk].map(sheetPlan));
+        const plans = await Promise.all([...chk].map(planOf));
         await done(plans.map(it => ({ name: String(it.item), m: FMT.loadM(src, it), detect: it.detect, ...(opt.storage ? { storage: opt.storage } : {}) })), edit, tlabel + ": " + st.label);
       } catch (e) { err.textContent = e.message; }
     }, () => chk.size > 0);
@@ -269,6 +297,9 @@ const GDX = (() => {
       }
     }
   }
+  /* filas: esquema hija, tabla hija, esquema padre, tabla padre */
+  const FK_SQLSERVER = "SELECT cs.name, c.name, ps.name, p.name FROM sys.foreign_keys AS f JOIN sys.tables AS c ON c.object_id = f.parent_object_id JOIN sys.schemas AS cs ON cs.schema_id = c.schema_id JOIN sys.tables AS p ON p.object_id = f.referenced_object_id JOIN sys.schemas AS ps ON ps.schema_id = p.schema_id";
+  const FK_SQLITE = 'SELECT NULL AS cs, m.name AS c, NULL AS ps, t.name AS p FROM sqlite_master AS m JOIN pragma_foreign_key_list(m.name) AS f JOIN sqlite_master AS t ON t.name = f."table" COLLATE NOCASE WHERE m.type = \'table\'';
   const gdNorm0 = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
   /* ---------- ficha «Conectarse a un origen de datos» ---------- */
@@ -536,7 +567,7 @@ in
               foot.replaceChildren(h("button", { id: "gdf-back", onclick: () => back() }, "Atrás"), h("span", { class: "sp" }), h("button", { onclick: () => m.remove() }, "Cancelar"));
               return loadBtn(foot, (edit) => commit(m)([{ name: "Consulta", m: mm }], edit, "SQL Server: " + server));
             }
-            return await excelPage(m, { label: server + ", " + dbn }, body, foot, () => back(), live ? DQ.done(m) : commit(m), { src: `Sql.Database(${mStr(server)}, ${mStr(dbn)})`, hint: "db", label: "Base de datos de SQL Server", rethrow: true, storage: live ? "directQuery" : "" });
+            return await excelPage(m, { label: server + ", " + dbn }, body, foot, () => back(), live ? DQ.done(m) : commit(m), { src: `Sql.Database(${mStr(server)}, ${mStr(dbn)})`, fk: `Sql.Database(${mStr(server)}, ${mStr(dbn)}, [Query = ${mStr(FK_SQLSERVER)}])`, hint: "db", label: "Base de datos de SQL Server", rethrow: true, storage: live ? "directQuery" : "" });
           } catch (e) {
             stat.textContent = hint(e); next.disabled = false;
             if (/network (access|permission)|permission for local/i.test(e.message)) stat.append(" ", h("button", { type: "button", id: "gdf-allow", onclick: allow }, "Permitir y conectar…"));
@@ -587,7 +618,7 @@ in
         foot.replaceChildren(h("button", { id: "gdf-back", onclick: back }, "Atrás"), h("span", { class: "sp" }), h("button", { onclick: () => m.remove() }, "Cancelar"));
         return loadBtn(foot, (edit) => done([{ name: "Consulta", m: mm }], edit, flavor + ": " + cs));
       }
-      await excelPage(m, { label: cs }, body, foot, back, done, { src: odbc ? `Odbc.DataSource(${lit})` : `Sqlite.Database(${lit})`, hint: "db", label: flavor, rethrow: true });
+      await excelPage(m, { label: cs }, body, foot, back, done, { src: odbc ? `Odbc.DataSource(${lit})` : `Sqlite.Database(${lit})`, hint: "db", label: flavor, rethrow: true, fk: odbc ? "" : `Sqlite.Database(${lit}, [Query=${mStr(FK_SQLITE)}])` });
       await remember();
     } catch (e) { throw new Error((odbc ? "No se pudo leer el origen ODBC. " : "No se pudo leer la base de datos. ") + e.message); }
   }

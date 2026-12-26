@@ -18,10 +18,17 @@ jobs:
         with: { persist-credentials: false }
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with: { toolchain: stable }
+      - name: Comprobar etiqueta y versión
+        shell: pwsh
+        run: |
+          $m = Select-String -Path crates/binam-desktop/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $m) { throw "No se encontró la versión en Cargo.toml." }
+          $v = "v" + $m.Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -cne $v) { throw "La etiqueta $env:GITHUB_REF_NAME no coincide con la versión $v." }
       - name: Instalar NSIS
         shell: pwsh
         run: |
-          choco install nsis -y --no-progress
+          choco install nsis --version=3.13.0 -y --no-progress
           if ($LASTEXITCODE -ne 0) { throw "Falló la instalación de NSIS." }
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { throw "No se encontró makensis.exe." }
       - name: Empaquetar Binam Data

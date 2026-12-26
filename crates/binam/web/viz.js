@@ -13,7 +13,9 @@ const VZ = {
   nice(lo, hi, n = 5) {
     if (!(hi > lo)) hi = lo + (lo === 0 ? 1 : Math.abs(lo) * 0.1);
     const raw = (hi - lo) / Math.max(1, n), p = 10 ** Math.floor(Math.log10(raw)), f = raw / p, step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
-    const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step, ticks = [];
+    // la tolerancia es relativa: una fija convierte -75 en 0 cuando el paso es de 1e14
+    const snap = (q, round) => (Math.abs(q - Math.round(q)) <= Math.abs(q) * 1e-9 ? Math.round(q) : round(q));
+    const a = snap(lo / step, Math.floor) * step, b = snap(hi / step, Math.ceil) * step, ticks = [];
     for (let t = a; t <= b + step * 1e-9; t += step) ticks.push(Math.abs(t) < step * 1e-9 ? 0 : +t.toPrecision(12));
     return { lo: a, hi: b, ticks, step };
   },
@@ -118,7 +120,12 @@ function frame(v, body, o) {
   const vt = { fs: vfs, c: vcol, family: pbiFontFamily(fo(v, valSec, "fontFamily")) };
   const ct = { fs: cfs, c: ccol, family: pbiFontFamily(fo(v, catSec, "fontFamily")) };
   const scale = (lo, hi, count, sec_) => {
-    const sc = VZ.nice(lo, hi, count), a = num0(fo(v, sec_, "start")), b = num0(fo(v, sec_, "end"));
+    const sc = VZ.nice(lo, hi, count);
+    let a = num0(fo(v, sec_, "start")), b = num0(fo(v, sec_, "end"));
+    // un límite que dejaría el eje vacío o al revés se descarta (los dos, si se contradicen)
+    if (a != null && b != null && b <= a) a = b = null;
+    else if (a != null && b == null && a >= sc.hi) a = null;
+    else if (b != null && a == null && b <= sc.lo) b = null;
     if (o.tightDomain && sec_ === valSec && hi > lo) { sc.lo = lo; sc.hi = hi; }
     if (a != null) sc.lo = a;
     if (b != null) sc.hi = b;
@@ -462,8 +469,8 @@ function drawCart(v, body, r, token, hr) {
     const start = inRange(a), end = inRange(b);
     if (start === end && a !== b) return null;
     const p0 = V(start), p1 = V(end), st = f.band(i) + off + (stackBars ? 0 : k * (bw + gutter));
-    return hz ? { x: Math.min(p0, p1), y: st, width: Math.abs(p1 - p0) || 0.5, height: bw }
-      : { x: st, y: Math.min(p0, p1), width: bw, height: Math.abs(p1 - p0) || 0.5 };
+    return hz ? { x: Math.min(p0, p1), y: st, width: Math.max(Math.abs(p1 - p0), 0.5), height: bw }
+      : { x: st, y: Math.min(p0, p1), width: bw, height: Math.max(Math.abs(p1 - p0), 0.5) };
   };
   const pctFormat = mode === "pct" && importedBars ? new Intl.NumberFormat(visualCulture(), { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
   const grade = m.series.length === 1 ? pbiPointGradient(v, m.series[0].values) : null;
@@ -639,7 +646,9 @@ function drawWaterfall(v, body, r, token, hr) {
   if (!rows.length) return noData(body);
   let run = 0;
   const hlOf = hlRows(hr, 1), partial = hlOf ? (hr.rows.reduce((a, x) => a + (x[1] || 0), 0)) : 0;
-  const bars = r.breakdown ? waterfallSteps(rows, r.breakdown) : rows.map((x) => { const a = run; run += x[1]; return { c: x[0], cat: x[0], a, b: run, d: x[1], kind: x[1] >= 0 ? "up" : "down", ex: x.slice(2), hl: hlOf ? hlOf(x, x[1]) : 0 }; });
+  const shown = rows.slice(0, r.cap || rows.length); // se dibujan menos, pero la barra Total suma todas
+  const bars = r.breakdown ? waterfallSteps(shown, r.breakdown) : shown.map((x) => { const a = run; run += x[1]; return { c: x[0], cat: x[0], a, b: run, d: x[1], kind: x[1] >= 0 ? "up" : "down", ex: x.slice(2), hl: hlOf ? hlOf(x, x[1]) : 0 }; });
+  if (!r.breakdown) run = rows.reduce((a, x) => a + x[1], 0);
   if (!r.breakdown && fo(v, "colors", "showTotal")) bars.push({ c: "Total", a: 0, b: run, d: run, kind: "total", ex: [], hl: hlOf ? hlRatio(run, partial) : 0 });
   const col = { up: fo(v, "colors", "up"), down: fo(v, "colors", "down"), total: fo(v, "colors", "total") }, nm = { up: "Aumento", down: "Disminución", total: "Total" };
   v._names = [];
@@ -711,12 +720,12 @@ function pieDetails(r) {
 function drawPie(v, body, r, token, hr) {
   if (v.fields.series?.length) { r = pieDetails(r); hr = hr && pieDetails(hr); }
   const hlOf = hlRows(hr, 1), nm = (x) => (r.cats ? `${bl(x[0][0])} · ${bl(x[0][1])}` : bl(x[0]));
-  const donut = v.type === "donut", rows = r.rows.filter((x) => (x[1] || 0) > 0), total = rows.reduce((a, x) => a + x[1], 0) || 1;
+  const donut = v.type === "donut", all = r.rows.filter((x) => (x[1] || 0) > 0), rows = all.slice(0, r.cap || all.length), total = all.reduce((a, x) => a + x[1], 0) || 1; // el total es de todas, aunque se dibujen menos
   if (!rows.length) return noData(body);
   v._names = rows.map((x) => nm(x));
   const catOf = (x) => r.cats[r.rows.indexOf(x)], cats = [...new Set(r.rows.map((x, i) => (r.cats ? r.cats[i] : x[0])))], colorOf = (x, i) => { if (!r.cats) return color(v, i, nm(x)); const c = catOf(x); return color(v, cats.indexOf(c), bl(c)); }, items = rows.map((x, i) => ({ name: nm(x), color: colorOf(x, i) })), sh = shell(v, body, items), W = sh.W, H = sh.H;
   const labOn = fo(v, "labels", "show"), pos = fo(v, "labels", "position"), lfs = fo(v, "labels", "fontSize"), content = fo(v, "labels", "content"), lcol = fo(v, "labels", "color");
-  const pctOf = (x) => PBIFMT.format(x[1] / total, "0.##%", visualCulture());
+  const pctOf = (x) => PBIFMT.format(x[1] / total, "0.##%", visualCulture()).replace(/[.,](?=\s?%)/, ""); // «100 %», sin separador huérfano
   const labText = (x, inside) => { const val = hlOf && !x[1] ? "" : fvd(v, x[1], r.columns[1], null, "lab", rows.reduce((a, y) => Math.max(a, y[1]), 0)), pct = pctOf(x), cat = nm(x); const c = inside && content.startsWith("cat") ? "pct" : content; return { val, pct, cat, catpct: cat + " " + pct, catval: cat + " " + val, valpct: (val + " (" + pct + ")").trim() }[c]; };
   // resaltado: las etiquetas enseñan el valor de la parte seleccionada (Desktop, notes/68 R80)
   const shown = (x) => (hlOf ? [x[0], x[1] * hlOf(x, x[1])] : x);
@@ -727,7 +736,7 @@ function drawPie(v, body, r, token, hr) {
   const side = { l: [], r: [] };
   let a0 = 0;
   rows.forEach((x, i) => {
-    const sweep = (x[1] / total) * Math.PI * 2, a1 = a0 + sweep - (rows.length > 1 ? 0.012 : 0), large = a1 - a0 > Math.PI ? 1 : 0, c = items[i].color;
+    const sweep = (x[1] / total) * Math.PI * 2, a1 = a0 + sweep - (rows.length > 1 ? Math.min(0.012, sweep / 2) : 0), large = a1 - a0 > Math.PI ? 1 : 0, c = items[i].color;
     const slice = (R) => { // R: radio exterior del sector (menor en el tramo resaltado)
       const [x0, y0] = P(a0, R), [x1, y1] = P(a1, R), [x2, y2] = P(a1, r0), [x3, y3] = P(a0, r0);
       if (rows.length === 1) return donut ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r0} A ${r0} ${r0} 0 1 0 ${cx} ${cy - r0} Z` : `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} Z`;
@@ -818,7 +827,7 @@ function drawTreemap(v, body, r, token, hr) {
   v._names = gl.map((g) => bl(g.k));
   // reabierto: el color sigue el orden de la categoría (orden de la consulta) aunque el área vaya por valor (notes/68 R133)
   const colorKeys = v.pbi?.visualType ? [...groups.keys()] : gl.map((g) => g.k), colorOf = (k) => color(v, colorKeys.indexOf(k), bl(k));
-  const items = colorKeys.map((k) => ({ name: bl(k), color: colorOf(k) })), sh = shell(v, body, two && fo(v, "legend", "show") !== false && (v.format.legend?.show || pbiSetting(v, "legend", "show")) ? items : []), W = sh.W, H = sh.H, lfs = fo(v, "labels", "fontSize"), labOn = fo(v, "labels", "show");
+  const items = colorKeys.map((k) => ({ name: bl(k), color: colorOf(k) })), sh = shell(v, body, two && fo(v, "legend", "show") ? items : []), W = sh.W, H = sh.H, lfs = fo(v, "labels", "fontSize"), labOn = fo(v, "labels", "show");
   const s = svg("svg", { width: W, height: H, class: "vz" }), total = gl.reduce((a, g) => a + g.total, 0), mcol = r.columns[two ? 2 : 1];
   squarify(gl.map((g) => g.total), 0, 0, W, H).forEach(([x, y, w, h, gi]) => {
     const g = gl[gi], c = colorOf(g.k), names = fo(v, "catlabels", "show") !== false, head = 0;
@@ -1208,6 +1217,14 @@ async function cardFieldStyle(v, body, r, names, o, token) {
     colors.forEach(([, n], k) => { const c = vals?.[k]; if (typeof c === "string" && /^#[\da-f]{3,8}$/i.test(c)) body.querySelectorAll(".mrc-card")[j]?.querySelector(`.mrc-v[data-f="${CSS.escape(n)}"]`)?.style.setProperty("color", c); });
   });
 }
+/* «Llamada» elegida en el panel de una tarjeta con categorías: manda sobre el diseño */
+function multiCallout(v, list) {
+  const c = v.format.callout; if (!c) return;
+  const put = (sel, key, value) => value && list.querySelectorAll(sel).forEach((e) => (e.style[key] = value));
+  put(".mrc-v", "fontSize", c.size && c.size + "px"); put(".mrc-v", "color", c.color);
+  put(".mrc-l", "fontSize", c.labelSize && c.labelSize + "px"); put(".mrc-l", "color", c.labelColor);
+  if (c.label !== undefined) list.querySelectorAll(".mrc-l").forEach((e) => (e.style.display = c.label ? "" : "none"));
+}
 async function drawMulti(v, body, r, token) {
   const hasG = v.fields.groups.length > 0, o = hasG ? 1 : 0, names = r.columns.slice(o);
   if (!r.rows.length) return v.pbi?.visualType ? undefined : noData(body); // importada y vacía: en blanco, como Desktop (notes/68 R93)
@@ -1225,6 +1242,7 @@ async function drawMulti(v, body, r, token) {
   if (displayed.length < r.rows.length) list.append(h("p", { class: "muted" }, `… ${r.rows.length - displayed.length} tarjetas más (aumenta «Máximo de tarjetas»)`));
   const gap = v.format.cardlayout?.cellPadding;
   if (Number.isFinite(gap)) list.style.gap = gap + "px";
+  multiCallout(v, list);
   if (!modern) return;
   const saved = pbiLiteral(layout?.cellPadding), tileGap = hasG && saved !== undefined && gap === pbiSetting(v, "layout", "cellPadding") ? saved : gap ?? saved, fieldGap = gap ?? pbiSetting(v, "layout", "cellPadding");
   const background = pbiSetting(v, "layout", "backgroundShow"), radius = pbiSetting(v, "layout", "rectangleRoundedCurve");
@@ -1262,6 +1280,7 @@ async function drawMulti(v, body, r, token) {
     if (typeof fieldGap === "number") vals.style.columnGap = fieldGap + "px";
     tip(v, card, () => [title?.textContent || "", names.map((n, j) => [n, fv(v, r.rows[i][o + j], n, v.fields.values[j])])]);
   }
+  multiCallout(v, list);
   await cardFieldStyle(v, body, r, names, o, token);
   if (token !== S.tick) return;
   const imageObjects = v.pbi.objects?.image;
@@ -1724,6 +1743,9 @@ function drawSlicerDate(v, body, vals, style, st, commit) {
   body.append(h("div", { class: "slicer nolist sl-date " + style, style: st }, ctl));
   if (!isPbiSlicer(v) && ((v.selected || []).length || v.range)) body.append(clearLink(v));
 }
+/* lista y desplegable propios llevan siempre buscador («Cuadro de búsqueda» solo cambia su aspecto): filtra sobre todos los valores, no sobre los pintados */
+const slSearch = (v, refill, force) => (force || fo(v, "slicer", "search") || !isPbiSlicer(v) ? h("input", { type: "search", class: fo(v, "slicer", "search") ? "sl-q" : "ix-ss", placeholder: "Buscar", "aria-label": "Buscar en el segmentador", value: v._q || "",
+  onkeydown: (e) => e.stopPropagation(), oninput: (e) => { v._q = e.target.value; refill(e.target); } }) : null);
 /* segmentador de jerarquía (2+ campos): Lista vertical o Menú desplegable con sangría escalonada (Desktop 2.159: 15 px) */
 /* La lista de una segmentación desplegable se abre por encima del lienzo, no dentro del marco del visual (Desktop, notes/68 R87).
    Fuera del lienzo (impresión, miniaturas) no hay ventana: la lista queda en su sitio. */
@@ -1745,8 +1767,9 @@ function drawSlicerHier(v, body, r, style) {
   const n = (v.fields.groups || []).length, rows = r.rows, indent = +fo(v, "slhier", "indent") || 0, lab = (x) => slFmt(x) || "(En blanco)";
   const st = `font-size:${fo(v, "slicer", "fontSize")}px;color:${fo(v, "slicer", "color")}`, nodes = new Set(((v.range && v.range.h && v.range.h.nodes) || []).map((p) => JSON.stringify(p)));
   v._exp = v._exp || new Set([...nodes].flatMap((k) => { const p = JSON.parse(k); return p.slice(1).map((_, i) => JSON.stringify(p.slice(0, i + 1))); })); // lo elegido se ve al abrir
-  const under = (pre) => rows.filter((t) => pre.every((x, i) => t[i] === x));
-  const kids = (pre) => [...new Set(under(pre).map((t) => t[pre.length]))];
+  const trie = new Map(); // árbol valor → hijos, de TODAS las filas
+  for (const t of rows) { let m = trie; for (let i = 0; i < n; i++) { if (!m.has(t[i])) m.set(t[i], new Map()); m = m.get(t[i]); } }
+  const kids = (pre) => [...pre.reduce((m, x) => m.get(x), trie).keys()];
   const on = (p) => p.some((_, i) => nodes.has(JSON.stringify(p.slice(0, i + 1))));
   const save = () => {
     const list = [...nodes].map((k) => JSON.parse(k));
@@ -1760,20 +1783,43 @@ function drawSlicerHier(v, body, r, style) {
   let ctrl = false;
   const some = (p) => !on(p) && [...nodes].some((k) => { const q = JSON.parse(k); return q.length > p.length && p.every((x, i) => q[i] === x); });
   const only = isPbiSlicer(v) && pbiSetting(v, "selection", "singleSelect") !== false; // selección única salvo Ctrl; singleSelect=false acumula (aae85bd)
-  const toggle = (p, c) => { const k = JSON.stringify(p); if (only && !ctrl) { const was = nodes.has(k) && nodes.size === 1; nodes.clear(); if (!was) nodes.add(k); return save(); } if (c) nodes.add(k); else { nodes.delete(k); for (let i = 1; i < p.length; i++) nodes.delete(JSON.stringify(p.slice(0, i))); } save(); };
-  const tree = (pre, depth) => kids(pre).flatMap((x) => {
-    const p = [...pre, x], k = JSON.stringify(p), leaf = depth >= n - 1, open = v._exp.has(k);
-    return [h("div", { class: "slh-row", "data-lv": depth, style: `padding-left:${depth * indent}px` },
-      leaf ? h("span", { class: "slh-sp" }) : h("button", { class: "slh-car" + (open ? " open" : ""), "aria-label": (open ? "Contraer " : "Expandir ") + lab(x), "aria-expanded": open ? "true" : "false", onclick: () => { open ? v._exp.delete(k) : v._exp.add(k); redrawVisual(v); } }, ico("caret", 11)),
-      h("label", { class: on(p) ? "on" : "" }, Object.assign(h("input", { type: "checkbox", checked: on(p), onclick: (e) => { ctrl = e.ctrlKey || e.metaKey; }, onchange: (e) => toggle(p, e.target.checked) }), { indeterminate: some(p) }), lab(x))), ...(!leaf && open ? tree(p, depth + 1) : [])];
-  });
-  const list = () => h("div", { class: "sl-items slh" }, tree([], 0));
+  const toggle = (p, c) => { const k = JSON.stringify(p); if (only && !ctrl) { const was = nodes.has(k) && nodes.size === 1; nodes.clear(); if (!was) nodes.add(k); return save(); } const at = p.findIndex((_, i) => nodes.has(JSON.stringify(p.slice(0, i + 1)))); // el nodo marcado que cubre a p (él mismo o un ancestro)
+    for (const q of [...nodes]) { const n_ = JSON.parse(q); if (n_.length > p.length && p.every((x, i) => n_[i] === x)) nodes.delete(q); }
+    if (c) nodes.add(k); else if (at >= 0) { // desmarcar un hijo de un padre marcado: quedan marcados sus hermanos
+      nodes.delete(JSON.stringify(p.slice(0, at + 1)));
+      for (let i = at + 1; i < p.length; i++) for (const x of kids(p.slice(0, i))) if (x !== p[i]) nodes.add(JSON.stringify([...p.slice(0, i), x]));
+    }
+    save(); };
+  /* se buscan todos los niveles; `cap` limita solo las filas pintadas (y se avisa) */
+  const cap = r.cap || Infinity;
+  const tree = () => {
+    const q = String(v._q || "").toLowerCase(), out = [];
+    const match = (x) => lab(x).toLowerCase().includes(q), hit = (x, m) => match(x) || [...m].some(([y, c]) => hit(y, c));
+    let count = 0, more = false;
+    const walk = (m, pre, all) => {
+      for (const [x, sub] of m) {
+        if (q && !all && !hit(x, sub)) continue;
+        if (count >= cap) { more = true; return; }
+        count++;
+        const depth = pre.length, p = [...pre, x], k = JSON.stringify(p), leaf = depth >= n - 1, below = !!q && [...sub].some(([y, c]) => hit(y, c)), open = below || v._exp.has(k);
+        out.push(h("div", { class: "slh-row", "data-lv": depth, style: `padding-left:${depth * indent}px` },
+          leaf ? h("span", { class: "slh-sp" }) : h("button", { class: "slh-car" + (open ? " open" : ""), "aria-label": (open ? "Contraer " : "Expandir ") + lab(x), "aria-expanded": open ? "true" : "false", onclick: () => { v._exp.has(k) ? v._exp.delete(k) : v._exp.add(k); redrawVisual(v); } }, ico("caret", 11)),
+          h("label", { class: on(p) ? "on" : "" }, Object.assign(h("input", { type: "checkbox", checked: on(p), onclick: (e) => { ctrl = e.ctrlKey || e.metaKey; }, onchange: (e) => toggle(p, e.target.checked) }), { indeterminate: some(p) }), lab(x))));
+        if (!leaf && open) walk(sub, p, all || (!!q && match(x)));
+      }
+    };
+    walk(trie, [], false);
+    if (more) out.push(h("p", { class: "muted sl-more", role: "status" }, "Demasiados valores: no se muestran todos. Usa la búsqueda o filtra los datos."));
+    return out;
+  };
+  const list = () => h("div", { class: "sl-items slh" }, tree());
+  const search = (box) => slSearch(v, () => box.replaceChildren(...tree()), trie.size > cap || rows.length > cap);
   const cnt = (v.range && v.range.h ? v.range.h.nodes.length : 0);
   if (style === "dropdown") {
     const box = h("div", { class: "slicer dd nolist hier", style: st }, h("button", { class: "sl-dd", "aria-expanded": v._open ? "true" : "false", onclick: () => { v._open = !v._open; redrawVisual(v); } }, h("span", {}, cnt === 0 ? (isPbiSlicer(v) ? "Todas" : "Todo") : cnt === 1 ? (isPbiSlicer(v) ? v.range.h.nodes[0].map((x, i) => `${lab(x)} (${v.fields.groups[i]?.column ?? ""})`).join(" + ") : lab(v.range.h.nodes[0][v.range.h.nodes[0].length - 1])) : isPbiSlicer(v) ? "Selección múltiple" : `${cnt} seleccionados`), ico(v._open ? "caretUp" : "caret", 12)));
-    body.append(box); slicerPop(v, box, list());
+    body.append(box); const items = list(); slicerPop(v, box, [search(items), items].filter(Boolean));
   }
-  else body.append(h("div", { class: "slicer nolist hier", style: st }, list()));
+  else { const items = list(); body.append(h("div", { class: "slicer nolist hier", style: st }, search(items), items)); }
   if (cnt && !isPbiSlicer(v)) body.append(clearLink(v));
 }
 
@@ -1840,7 +1886,7 @@ async function drawSlicer(v, body, r, token) {
   if (isPbiSlicer(v)) body.classList.add("pbi-slicer-vb");
   const imported = isPbiSlicer(v) ? pbiSlicerHeader(v, v.fields.groups.map((x) => x.column).join(", ")) : null;
   if (imported) { body.append(imported); slicerEraser(v, imported); }
-  else if (!isPbiSlicer(v) && (v.format?.slhdr?.show ?? (fo(v, "slhdr", "show") || ((!v.pbi?.visualType || v.pbi.visualType === "advancedSlicerVisual") && !vtitle(v))))) { // sin título propio, Desktop encabeza con el nombre del campo
+  else if (!isPbiSlicer(v) && fo(v, "slhdr", "show")) {
     const label = h("div", { class: "pbi-slicer-header" }, fo(v, "slhdr", "text") || g.column);
     label.style.fontSize = fo(v, "slhdr", "size") + "px";
     label.style.color = fo(v, "slhdr", "color");
@@ -1861,8 +1907,10 @@ async function drawSlicer(v, body, r, token) {
   const numberFmt = ty === "number" && isPbiSlicer(v) && (modelFmtString(g.column, g) ||
     (S.model.meta?.cols?.[`${g.table}[${g.column}]`]?.dtype === "decimal" ? "#,##0.00" : null));
   const lab = (x) => (dateFmt ? isoLabel(x, dateFmt) : null) ?? (typeof x === "number" && numberFmt ? PBIFMT.format(x, numberFmt, visualCulture()) : slFmt(x) || "(En blanco)"), qf = (x) => !v._q || lab(x).toLowerCase().includes(String(v._q).toLowerCase()), single = !!fo(v, "slicer", "single");
+  const cap = r.cap || vals.length, more = (n) => (n > cap ? h("p", { class: "muted sl-more", role: "status" }, "Demasiados valores: no se muestran todos. Usa la búsqueda o filtra los datos.") : null);
+  const searchBox = (refill) => slSearch(v, refill);
   const items = () => [fo(v, "slicer", "selectAll") ? h("label", { class: "all" }, h("input", { type: "checkbox", checked: sel.size === vals.length && vals.length > 0, onchange: (e) => commit(e.target.checked ? [...vals] : []) }), "Seleccionar todo") : null,
-    ...vals.filter(qf).map((x) => h("label", {
+    ...vals.filter(qf).slice(0, cap).map((x) => h("label", {
       class: sel.has(x) ? "on" : "",
       onclick: (e) => {
         if (isPbiSlicer(v)) {
@@ -1876,15 +1924,16 @@ async function drawSlicer(v, body, r, token) {
         e.preventDefault();
         commit(sel.size === 1 && sel.has(x) ? [] : [x]);
       },
-    }, h("input", { type: single ? "radio" : "checkbox", checked: sel.has(x), onchange: (e) => toggle(x, e.target.checked) }), h("span", { class: "sl-t", title: tipText(x) || lab(x) }, lab(x))))];
+    }, h("input", { type: single ? "radio" : "checkbox", checked: sel.has(x), onchange: (e) => toggle(x, e.target.checked) }), h("span", { class: "sl-t", title: tipText(x) || lab(x) }, lab(x)))), more(vals.filter(qf).length)].filter(Boolean);
   if (["datepicker", "before", "after", "relDate", "relTime"].includes(style)) drawSlicerDate(v, body, vals, style, st, commit);
   else if (style === "dropdown") {
     const summary = sel.size === 0 ? (isPbiSlicer(v) ? "Todas" : "Todo") : sel.size === 1 ? lab([...sel][0]) : isPbiSlicer(v) ? "Selección múltiple" : `${sel.size} seleccionados`;
     const box = h("div", { class: "slicer dd", style: st }, h("button", { class: "sl-dd", "aria-expanded": v._open ? "true" : "false", onclick: () => { v._open = !v._open; redrawVisual(v); } }, h("span", {}, summary), ico(v._open ? "caretUp" : "caret", 12)));
-    body.append(box); slicerPop(v, box, items());
+    const sb = searchBox((inp) => { while (inp.nextSibling) inp.nextSibling.remove(); inp.parentNode.append(...items()); });
+    body.append(box); slicerPop(v, box, [sb, ...items()].filter(Boolean));
   } else if (style === "tiles") {
     const advanced = v.pbi?.visualType === "advancedSlicerVisual";
-    const tiles = vals.map((x) => {
+    const tiles = vals.slice(0, cap).map((x) => {
       const on = sel.has(x);
       const tile = h("button", { type: "button", class: "tile" + (on ? " on" : ""), "aria-pressed": String(on), onclick: () => toggle(x, !on) }, lab(x));
       if (tipText(x)) tile.title = tipText(x);
@@ -1895,7 +1944,7 @@ async function drawSlicer(v, body, r, token) {
       if (highlight(x) != null) tile.append(h("small", { class: "tile-hl", style: "display:block;font-weight:600" }, highlight(x)));
       return tile;
     });
-    body.append(h("div", { class: "slicer tiles" + (advanced ? " pbi-advanced-slicer" : ""), style: st }, tiles));
+    body.append(h("div", { class: "slicer tiles" + (advanced ? " pbi-advanced-slicer" : ""), style: st }, tiles, more(vals.length)));
     if (advanced && pbiSetting(v, "image", "show") !== false) {
       const props = pbiProps(v, "image"), prop = props?.image ?? props?.imageUrl;
       if (prop) {
@@ -1944,10 +1993,10 @@ async function drawSlicer(v, body, r, token) {
   } else if (style === "input") {
     const dl = "dl" + String(v.id).replace(/\W/g, ""), inp = h("input", { type: "text", class: "sl-in", list: dl, placeholder: "Escribe un valor", "aria-label": "Valor del segmentador", value: sel.size === 1 ? lab([...sel][0]) : "" });
     inp.onchange = () => { const t = inp.value.trim().toLowerCase(), hit = vals.find((x) => lab(x).toLowerCase() === t); commit(!t ? [] : hit !== undefined ? [hit] : vals.filter((x) => lab(x).toLowerCase().includes(t))); };
-    body.append(h("div", { class: "slicer input", style: st }, inp, h("datalist", { id: dl }, vals.map((x) => h("option", { value: lab(x) })))));
+    body.append(h("div", { class: "slicer input", style: st }, inp, h("datalist", { id: dl }, vals.slice(0, cap).map((x) => h("option", { value: lab(x) })))));
   } else {
     const list = h("div", { class: "sl-items" + (fo(v, "slicer", "orient") === "h" ? " hz" : "") }, items());
-    const sb = fo(v, "slicer", "search") ? h("input", { type: "search", class: "sl-q", placeholder: "Buscar", "aria-label": "Buscar en el segmentador", value: v._q || "", oninput: (e) => { v._q = e.target.value; list.replaceChildren(...items()); } }) : null;
+    const sb = searchBox(() => list.replaceChildren(...items()));
     body.append(h("div", { class: "slicer", style: st }, sb, list));
   }
   if (!isPbiSlicer(v) && sel.size) body.append(clearLink(v));

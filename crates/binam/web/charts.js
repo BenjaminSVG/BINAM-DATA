@@ -164,7 +164,7 @@ function visualSections(t) {
     case "gauge": return [sec("gauge", "Eje del medidor", [P.n("min", "Mínimo", "", null, null, "any"), P.n("max", "Máximo", "", null, null, "any"), P.n("target", "Destino fijo", "", null, null, "any")]), sec("colors", "Colores", [P.c("fill", "Relleno", "#2f80ed"), P.c("track", "Pista", "#e1dfdd"), P.c("targetColor", "Destino", DARK)]), sec("labels", "Etiquetas de datos", [P.b("show", "Mostrar", true), P.n("fontSize", "Tamaño de texto", 12, 8, 36), P.c("color", "Color", DARK)]), sNum(), sTip()];
     case "kpi": return [sec("kpi", "Indicador", [P.s("good", "Dirección buena", "high", [["high", "Alta es buena"], ["low", "Baja es buena"]]), P.b("trend", "Gráfico de tendencia", true), P.s("trendStyle", "Estilo del gráfico de tendencia", "area", [["area", "Área"], ["line", "Línea"], ["bars", "Columnas"]]), P.b("goal", "Mostrar objetivo", true), P.b("variance", "Mostrar variación respecto al objetivo", true), P.b("axisLbl", "Mostrar el eje de tendencia (primer y último valor)", false), P.c("goodColor", "Color bueno", "#3da35d"), P.c("badColor", "Color malo", "#d64550")]), sCallout(), sNum()];
     case "card": return [sCallout(), sNum()];
-    case "multicard": return [sec("cards", "Tarjetas", [P.n("titleSize", "Tamaño del título", 14, 8, 32), P.n("labelSize", "Tamaño de la etiqueta", 11, 8, 24), P.n("valueSize", "Tamaño del valor", 14, 8, 32), P.c("color", "Color del valor", DARK)]), sNum()];
+    case "multicard": return [sec("cards", "Tarjetas", [P.n("titleSize", "Tamaño del título", 14, 8, 32), P.n("labelSize", "Tamaño de la etiqueta", 11, 8, 24), P.n("valueSize", "Tamaño del valor", 14, 8, 32), P.c("color", "Color del valor", DARK)]), sCallout(), sNum()];
     case "table": return [sTable("Cuadrícula"), sNum()];
     case "matrix": return [sTable("Cuadrícula"), sNum()];
   case "slicer": return [sec("slicer", "Configuración del segmentador", [P.s("style", "Estilo", "list", [["list", "Lista"], ["dropdown", "Desplegable"], ["between", "Entre (intervalo)"], ["slider", "Control deslizante"], ["tiles", "Mosaicos"], ["input", "Entrada (cuadro de texto)"]]), P.s("orient", "Orientación", "v", [["v", "Vertical"], ["h", "Horizontal"]]), P.b("search", "Cuadro de búsqueda", false), P.b("single", "Selección única", false), P.b("selectAll", "Seleccionar todo", false), P.n("fontSize", "Tamaño de texto", 12, 8, 24), P.c("color", "Color", DARK)]),
@@ -219,7 +219,7 @@ MEASURED.map = MEASURED.azuremap = MEASURED.filledmap = MEASURED.shapemap = MEAS
 MEASURED.kpi = (by) => [sPresets(), fmtSub(by("callout"), "callout", "Valor de globo", ["size", "color", "label", "labelSize", "labelColor"]), fmtSub(by("kpi"), "kicons", "Iconos", ["good", "goodColor", "badColor"]), fmtSub(by("kpi"), "ktrend", "Eje de tendencia", ["trend", "trendStyle", "axisLbl"]),
   fmtSub(by("kpi"), "kgoal", "Etiqueta objetivo", ["goal", "variance"]), fmtDis("kdate", "Fecha")];
 MEASURED.card = (by) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), fmtDis("multilayout", "Diseño de múltiples tarjetas"), fmtDis("cards", "Tarjetas"), { ...by("callout"), label: "Llamada" }, fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
-MEASURED.multicard = (by) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), sCardLayout(), by("cards"), fmtDis("callout", "Llamada"), fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
+MEASURED.multicard = (by, t, v) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), sCardLayout(), by("cards"), v?.pbi?.visualType === "cardVisual" ? { ...by("callout"), label: "Llamada" } : fmtDis("callout", "Llamada"), fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
 const sCardLayout = () => sec("cardlayout", "Diseño de múltiples tarjetas", [P.n("cellPadding", "Espaciado", 0, 0, 60), P.n("maxTiles", "Máximo de tarjetas", 12, 1, 100)]);
 const sMatrixGrid = () => sec("matrixgrid", "Cuadrícula", [
   ...["Horizontal", "Vertical"].flatMap((axis) => [
@@ -479,6 +479,8 @@ function fo(v, s, k) {
   if (o && o[k] !== undefined) return o[k];
   const imported = pbiFormat(v, s, k);
   if (imported !== undefined) return imported;
+  if (s === "slhdr" && k === "show") { const t = v.pbi?.visualType; return t === "slicer" || ((!t || t === "advancedSlicerVisual") && !vtitle(v)); } // sin título propio, Desktop encabeza con el nombre del campo
+  if (k === "show" && s === "legend" && v.type === "treemap") return false; // Desktop no la dibuja por defecto (notes/68 R135): el interruptor dice lo mismo
   if (v.pbi?.visualType && k === "show" && (s === "border" || s === "shadow")) return false; // Desktop no los dibuja si el informe no los activa
   if (v.pbi?.visualType && S.report?.pbi?.legacyLayout && !S.report.pbi.legacyLayout.baseTheme) {
     if (k === "show" && ["background", "border", "shadow"].includes(s)) return false;
@@ -607,7 +609,11 @@ function fv(v, x, label = "", field) {
   }
   const o = (k) => fo(v, "numbers", k), u = UNIT[o("units")], dec = o("decimals") === "auto" || o("decimals") == null ? null : +o("decimals");
   const loc = (n, d, mx) => nloc(n, { useGrouping: "always", ...(d == null ? { maximumFractionDigits: mx ?? (Number.isInteger(n) ? 0 : 2) } : { minimumFractionDigits: d, maximumFractionDigits: d }) });
-  if (u) return loc(x / u[0], dec ?? 1) + u[1];
+  if (u && o("num") !== "pct" && o("num") !== "compact") { // la unidad escala la cifra sin quitar el formato elegido (un porcentaje no se escala)
+    const n = x / u[0];
+    if (o("num") === "eur") return nloc(n, { style: "currency", currency: "EUR", maximumFractionDigits: dec ?? 1, minimumFractionDigits: dec ?? 1 }) + u[1];
+    return loc(o("num") === "int" ? Math.round(n) : n, o("num") === "int" ? 0 : dec ?? (o("num") === "dec2" ? 2 : 1)) + u[1];
+  }
   switch (o("num")) {
     case "int": return loc(Math.round(x), 0);
     case "dec2": return loc(x, dec ?? 2);
@@ -779,6 +785,9 @@ async function drawVisual(v, body, token, order) {
   const hl = hlOn(v) && S.cross && S.cross.page === S.page && S.cross.vid !== v.id;
   try {
     const request = queryFor(v, order, hl);
+    // porcentajes y totales salen de TODAS las filas: el tope del tipo solo limita lo que se dibuja
+    const cap = ["pie", "donut", "waterfall", "slicer"].includes(v.type) ? request.limit : 0;
+    if (cap) request.limit = 0;
     const comboSeries = dualAxis(v) && v.fields.series.length && v.fields.values.length;
     const comboBars = (base) => { const f = v.fields.series[0]; return api("POST", "/api/query", { ...base, groups: [...base.groups, [f.table, f.column]], measures: specOf(v.fields.values.slice(0, 1)), order: undefined, limit: GRID_ROWS }); };
     const data = api("POST", "/api/query", request);
@@ -801,10 +810,12 @@ async function drawVisual(v, body, token, order) {
     if (isGrid(v, request.groups) && r.truncated) { cut = r.truncated; if (!request.order) r = wholeCategories(r); }
     if (hl) {
       const crossed = queryFor(v, order);
+      if (cap) crossed.limit = 0;
       hr = await api("POST", "/api/query", crossed);
       if (comboSeries) hr.comboBars = (await comboBars(crossed)).rows;
     }
     if (window.M5) { r = M5.merge(v, r); if (hr) hr = M5.merge(v, hr); }
+    if (cap) { r = { ...r, cap }; if (r.rows.length > cap && v.type !== "slicer") cut = r.rows.length - cap; }
   } catch (e) { if (token === S.tick) body.replaceChildren(h("div", { class: "err" }, e.message)); return; }
   if (token !== S.tick) return;
   body.replaceChildren();
@@ -813,7 +824,7 @@ async function drawVisual(v, body, token, order) {
     const top = h("div", { class: body.className + " astable-v" }), low = h("div", { class: "astable-t" });
     body.className = "vb astable";
     body.append(top, low);
-    M5.plain(v, low, r);
+    M5.plain(v, low, r.cap ? { ...r, rows: r.rows.slice(0, r.cap) } : r);
     body = top;
   }
   try { await f(v, body, r, token, hr); if (window.M5) M5.after(v, body, r); trimPad(body); if (cut) body.append(h("p", { class: "muted cutnote", role: "status" }, "Demasiados valores: no se muestran todos. Filtra los datos para verlos completos.")); } catch (e) { console.warn(e); body.replaceChildren(h("div", { class: "err" }, e.message)); }

@@ -236,15 +236,19 @@ const DQ = (() => {
     pane.append(sec);
     const msg = h("p", { id: "dq-opt-msg", class: "muted" });
     const ttl = h("input", { id: "dq-ttl", type: "number", min: "0", max: "300", step: "1", value: "0", "aria-label": "Duración de la caché en segundos" });
+    const box = pane.closest(".mdl-modal"); // box.dqTtl: valor escrito y aún sin guardar (sobrevive al cambiar de categoría)
     const limits = h("ul", { id: "dq-limits" });
     const origins = h("ul", { id: "dq-origins" });
-    const save = async () => {
-      const n = Math.floor(Number(ttl.value));
-      if (!(n >= 0 && n <= 300)) { msg.textContent = "La caché debe estar entre 0 y 300 segundos."; msg.className = "md-err"; return; }
-      try { const r = await api0("PUT", "/api/dq/settings", { dq_cache_ttl_secs: n }); ttl.value = String(r.dq_cache_ttl_secs); msg.textContent = n ? "Caché de " + n + " s guardada." : "Sin caché (cada visual consulta el origen)."; msg.className = "muted"; }
-      catch (e) { msg.textContent = e.message; msg.className = "md-err"; }
-    };
-    ttl.addEventListener("change", save);
+    const invalid = "La caché debe estar entre 0 y 300 segundos.";
+    const valid = (v) => v !== "" && Number(v) >= 0 && Number(v) <= 300;
+    ttl.addEventListener("input", () => {
+      const v = (box.dqTtl = ttl.value);
+      msg.textContent = valid(v) ? "Se guardará al pulsar Aceptar." : invalid; msg.className = valid(v) ? "muted" : "md-err";
+      box.pending.set("dqTtl", async () => {
+        if (!valid(v)) throw new Error(invalid);
+        await api0("PUT", "/api/dq/settings", { dq_cache_ttl_secs: Math.floor(Number(v)) });
+      });
+    });
     sec.append(h("h3", { style: "margin:14px 0 2px" }, "Consultas en vivo"),
       h("label", { class: "op-row" }, "Duración de la caché de resultados (s, 0–300; 0 = sin caché)", ttl), msg,
       h("h3", { style: "margin:14px 0 2px" }, "Límites por consulta (solo lectura)"), limits,
@@ -253,7 +257,7 @@ const DQ = (() => {
     const li = (t) => { const e = h("li", {}); e.textContent = t; return e; };
     try {
       const s = await api0("GET", "/api/dq/settings"), st = await api0("GET", "/api/dq/status");
-      ttl.value = String(s.dq_cache_ttl_secs || 0);
+      ttl.value = box.dqTtl ?? String(s.dq_cache_ttl_secs || 0);
       const L = s.limits || {}, f = (n) => nloc(Number(n));
       limits.replaceChildren(li("Filas: " + f(L.rows)), li("Celdas: " + f(L.cells)), li("Tamaño: " + f(Math.round(L.bytes / 1048576)) + " MiB"), li("Columnas: " + f(L.columns)), li("Tiempo máximo: " + f(L.timeout_secs) + " s"));
       const dqs = st.directquery || [];

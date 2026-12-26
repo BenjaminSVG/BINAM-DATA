@@ -87,7 +87,7 @@ in
     if (ix("Item") >= 0 && ix("Kind") >= 0) {
       // base de datos (SQLite, ODBC: tienen Schema): Item + Schema como en Desktop, y los encabezados ya son los de las columnas
       const db = kindHint === "db" || ix("Schema") >= 0, sc = (r) => (r[ix("Schema")] === null || r[ix("Schema")] === undefined ? "null" : q(r[ix("Schema")]));
-      return rows.map((r) => ({ label: String(r[ix("Item")]), kind: r[ix("Kind")], nav: db && ix("Schema") >= 0 ? `{[Item=${q(r[ix("Item")])},Schema=${sc(r)}]}[Data]` : `{[Item=${q(r[ix("Item")])},Kind=${q(r[ix("Kind")])}]}[Data]`, promote: !db && r[ix("Kind")] !== "Table" }));
+      return rows.map((r) => ({ label: String(r[ix("Item")]), schema: ix("Schema") >= 0 ? r[ix("Schema")] : null, kind: r[ix("Kind")], nav: db && ix("Schema") >= 0 ? `{[Item=${q(r[ix("Item")])},Schema=${sc(r)}]}[Data]` : `{[Item=${q(r[ix("Item")])},Kind=${q(r[ix("Kind")])}]}[Data]`, promote: !db && r[ix("Kind")] !== "Table" }));
     }
     if (kindHint === "html" || ix("Caption") >= 0) {
       return rows.map((r, i) => ({ label: r[ix("Source")] === "Service" ? "Document" : (r[ix("Caption")] || "Table " + i) + (r[ix("Id")] ? " [" + r[ix("Id")] + "]" : ""), kind: r[ix("Source")], nav: `{${i}}[Data]`, promote: false }));
@@ -98,7 +98,9 @@ in
     }
     return [];
   }
-  const loadM = (src, it) => `let\n    Origen = ${src},\n    Navegación = ${it.skip ? `Table.Skip(Origen${it.nav}, ${it.skip})` : `Origen${it.nav}`}${it.promote ? `,\n    #"Encabezados promovidos" = Table.PromoteHeaders(Navegación, [PromoteAllScalars=true])\nin\n    #"Encabezados promovidos"` : "\nin\n    Navegación"}`;
+  /* bloque sugerido dentro de una hoja: quita las filas de encima, se queda con sus columnas y corta en la primera fila vacía (así crece con filas nuevas) */
+  const blockM = (sheet, b) => `Table.FirstN(Table.SelectColumns(Table.Skip(${sheet}, ${b.skip}), {${b.columns.map(q).join(", ")}}), each List.NonNullCount(Record.ToList(_)) > 0)`;
+  const loadM = (src, it) => `let\n    Origen = ${src},\n    Navegación = ${it.block ? blockM(`Origen${it.nav}`, it.block) : `Origen${it.nav}`}${it.promote ? `,\n    #"Encabezados promovidos" = Table.PromoteHeaders(Navegación, [PromoteAllScalars=true])\nin\n    #"Encabezados promovidos"` : "\nin\n    Navegación"}`;
   const isNavTable = (cols, kindHint) => (cols.includes("Name") && (cols.includes("Data") || cols.includes("Table"))) || (kindHint === "html" && cols.includes("Caption"));
   const isBin = (srcName) => ["Libro de Excel", "Parquet", "PDF"].includes(srcName);
 
@@ -177,5 +179,5 @@ in
   }
   const delimOfPath = async (path) => guessDelim(String((await api("POST", "/api/m/run", { m: `#table({"t"}, {{Text.Start(Text.FromBinary(File.Contents(${q(path)})), 4000)}})`, limit: 1 })).rows[0][0]));
 
-  return { pickNative, delimOfPath, copyNote, COPY_NOTE, ENCS, ACCEPT, SRC_OF, LABEL, NO, EXT_KIND, extOf, sniff, route, M, navItems, loadM, isNavTable, isBin, head, b64, pickAny, importSource, q };
+  return { pickNative, delimOfPath, copyNote, COPY_NOTE, ENCS, ACCEPT, SRC_OF, LABEL, NO, EXT_KIND, extOf, sniff, route, M, navItems, loadM, blockM, isNavTable, isBin, head, b64, pickAny, importSource, q };
 })();

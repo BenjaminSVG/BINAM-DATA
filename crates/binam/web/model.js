@@ -352,7 +352,8 @@ const MDL = (() => {
   const previews = {};
   async function preview(name) { return (previews[name] ||= await api("GET", "/api/table?limit=5&name=" + encodeURIComponent(name))); }
   // spec: { i } to edit, or { from:[t,c], to:[t,c] } to create
-  async function relDialog(spec) {
+  async function relDialog(spec, back) {
+    let kept = false; // aceptado o eliminado: no se vuelve al administrador
     const rel = spec.i != null ? S.model.relationships[spec.i] : null;
     const st = { t: [rel ? rel.from[0] : spec.from[0], rel ? rel.to[0] : spec.to[0]], c: [rel ? rel.from[1] : spec.from[1], rel ? rel.to[1] : spec.to[1]] };
     const card0 = rel ? cardOf(rel) : "many-one";
@@ -376,12 +377,20 @@ const MDL = (() => {
       if (from[0] === to[0]) { err.textContent = "Elige dos tablas distintas."; return; }
       try {
         const nr = await commitRel(rel, from, to, cardSel.value, act.checked, dirSel.value === "both", rel && (bucket("rels")[relKey(rel)] || {}).sec);
-        m.remove(); sel = { k: "rel", i: nr.i }; renderAll(); toast(rel ? "Relación actualizada" : "Relación creada");
+        kept = true; m.remove(); sel = { k: "rel", i: nr.i }; renderAll(); toast(rel ? "Relación actualizada" : "Relación creada");
       } catch (e) { err.textContent = e.message; }
     } }, "Aceptar");
     const m = modal(rel ? "Editar relación" : "Crear relación", [h("p", { class: "muted" }, "Elige las tablas y haz clic en el encabezado de la columna que las relaciona."), h("div", { class: "rd-ps" }, panels),
       h("div", { class: "rd-o" }, field("Cardinalidad", cardSel), field("Dirección del filtro cruzado", dirSel), h("label", { class: "rd-a" }, act, "Activar esta relación")), err],
-    [rel ? h("button", { class: "danger", id: "rel-del2", onclick: async () => { m.remove(); await delRel(rel.i); } }, "Eliminar") : null, h("span", { class: "sp" }), ok, h("button", { id: "rel-cancel", onclick: () => m.remove() }, "Cancelar")], "wide");
+    [rel ? h("button", { class: "danger", id: "rel-del2", onclick: async () => { kept = true; m.remove(); await delRel(rel.i); } }, "Eliminar") : null, h("span", { class: "sp" }), ok, h("button", { id: "rel-cancel", onclick: () => m.remove() }, "Cancelar")], "wide");
+    if (back) { // Cancelar, Escape o ✕ vuelven a quien abrió el diálogo
+      const mo = new MutationObserver(() => {
+        if (m.isConnected) return;
+        mo.disconnect();
+        if (!kept) setTimeout(() => { if (!document.querySelector(".mdl-modal")) back(); }, 0); // tras el Escape global
+      });
+      mo.observe(document.body, { childList: true });
+    }
     return m;
   }
   function manage() {
@@ -390,11 +399,11 @@ const MDL = (() => {
     const draw = () => {
       const rs = S.model.relationships;
       list.replaceChildren(h("table", { class: "grid rd-tab" }, h("thead", {}, h("tr", {}, ["Activa", "De: tabla (columna)", "Hacia: tabla (columna)", "Cardinalidad", "Filtro"].map((x) => h("th", {}, x)))),
-        h("tbody", {}, rs.length ? rs.map((r) => h("tr", { "data-i": r.i, class: pick === r.i ? "on" : "", onclick: () => { pick = r.i; draw(); }, ondblclick: () => { m.remove(); relDialog({ i: r.i }); } },
+        h("tbody", {}, rs.length ? rs.map((r) => h("tr", { "data-i": r.i, class: pick === r.i ? "on" : "", onclick: () => { pick = r.i; draw(); }, ondblclick: () => { m.remove(); relDialog({ i: r.i }, manage); } },
           h("td", {}, r.active ? ico("chk", 12) : ""), h("td", {}, `${r.from[0]} (${r.from[1]})`), h("td", {}, `${r.to[0]} (${r.to[1]})`), h("td", {}, { "many-one": "*:1", "one-one": "1:1", "many-many": "*:*" }[cardOf(r)]), h("td", {}, r.both ? "Ambas" : "Única"))) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "Sin relaciones."))])));
     };
-    const m = modal("Administrar relaciones", list, [h("button", { class: "primary", id: "rel-new", onclick: () => { m.remove(); const [a, b] = S.model.tables; if (a && b) relDialog({ from: [a.name, a.columns[0] && a.columns[0].name], to: [b.name, b.columns[0] && b.columns[0].name] }); } }, "Nueva relación…"),
-      h("button", { id: "rel-edit", onclick: () => { if (pick != null) { m.remove(); relDialog({ i: pick }); } } }, "Editar…"), h("button", { id: "rel-del", onclick: async () => { if (pick != null) { m.remove(); await delRel(pick); } } }, "Eliminar"), h("span", { class: "sp" }), h("button", { id: "rel-close", onclick: () => m.remove() }, "Cerrar")], "wide");
+    const m = modal("Administrar relaciones", list, [h("button", { class: "primary", id: "rel-new", onclick: () => { m.remove(); const [a, b] = S.model.tables; if (a && b) relDialog({ from: [a.name, a.columns[0] && a.columns[0].name], to: [b.name, b.columns[0] && b.columns[0].name] }, manage); } }, "Nueva relación…"),
+      h("button", { id: "rel-edit", onclick: () => { if (pick != null) { m.remove(); relDialog({ i: pick }, manage); } } }, "Editar…"), h("button", { id: "rel-del", onclick: async () => { if (pick != null) { m.remove(); await delRel(pick); } } }, "Eliminar"), h("span", { class: "sp" }), h("button", { id: "rel-close", onclick: () => m.remove() }, "Cerrar")], "wide");
     draw();
   }
 

@@ -72,8 +72,24 @@ function xlsx(cols, rows, sheet = "Datos") {
 
 const LIMIT = 150000; // extension propia (xlsx/subyacentes): filas por exportacion
 const DESK_LINES = 30000; // medido en Desktop 2.160 (notes/41 A): 30 000 lineas del CSV, cabecera incluida
+/* combinado con leyenda: el lienzo pide las columnas en otra consulta (por serie); el archivo junta las dos como se dibujan,
+   y el valor de línea (de la categoría) se repite en cada serie */
+async function comboData(v, q, base, s) {
+  const bars = await api("POST", "/api/query", { ...q, groups: [...q.groups, [s.table, s.column]], measures: specOf(v.fields.values.slice(0, 1)), order: undefined, limit: 0 });
+  const n = q.groups.length, rest = n + Math.min(v.fields.values.length, 8), bySeries = new Map();
+  for (const row of bars.rows) { const k = JSON.stringify(row.slice(0, n)); if (!bySeries.has(k)) bySeries.set(k, []); bySeries.get(k).push(row.slice(n)); }
+  return {
+    columns: [...base.columns.slice(0, n), ...bars.columns.slice(n), ...base.columns.slice(rest)],
+    rows: base.rows.flatMap((row) => (bySeries.get(JSON.stringify(row.slice(0, n))) || [[null, null]]).map((x) => [...row.slice(0, n), ...x, ...row.slice(rest)])),
+  };
+}
 async function dataFor(v, underlying, limit = LIMIT) {
-  if (!underlying) { const r = await api("POST", "/api/query", { ...queryFor(v), limit }); return { columns: r.columns, rows: r.rows }; }
+  if (!underlying) {
+    const q = { ...queryFor(v), limit }, s = v.fields.series?.[0];
+    const r = await api("POST", "/api/query", q);
+    if (s && dualAxis(v) && v.fields.values.length) return comboData(v, q, r, s);
+    return { columns: r.columns, rows: r.rows };
+  }
   const f = v.fields || {}, any = Object.values(f).flat().find((x) => x && x.table && S.model.tables.some((t) => t.name === x.table));
   const t = any && S.model.tables.find((x) => x.name === any.table);
   if (!t) throw new Error("Este objeto visual no tiene una tabla con datos subyacentes");

@@ -4,7 +4,9 @@ use super::config::Config;
 use super::paths::{self, Refused};
 use super::protocol::Server;
 use crate::limites::{vigilar, Motivo, Presupuesto, LOAD_MEMORY, LOAD_TIMEOUT};
+use crate::infer::ColType;
 use crate::{ai, ai_tools, App};
+use dax_eval::Value;
 use serde_json::{json, Value as Json};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -402,14 +404,65 @@ fn load_csv(app: &mut App, path: &Path, warnings: &mut Vec<String>) -> Result<()
     let name = free_table(app, stem);
     let locale = crate::system_locale();
     let culture = if locale.is_empty() { "es-ES" } else { &locale };
-    let typed = crate::parse_csv_typed(&crate::decode_csv_bytes(&bytes), culture)
-        .map_err(|_| Fail::new("No se pudo leer el CSV.", "Revisa que el archivo tenga una fila de encabezados."))?;
+    let unreadable = |_: String| Fail::new("No se pudo leer el CSV.", "Revisa que el archivo tenga una fila de encabezados.");
+    let text = crate::decode_csv_bytes(&bytes);
+    let mut typed = crate::parse_csv_typed(&text, culture).map_err(unreadable)?;
+    let ambiguous = keep_bad_grouping_as_text(&mut typed, crate::csv_text_columns(&text).map_err(unreadable)?, culture);
+    if ambiguous > 0 {
+        // sin nombres de columna ni valores: pueden estar marcados como sensibles
+        warnings.push(format!("«{name}»: {ambiguous} columna(s) quedan como texto porque tienen separadores de millares que no forman grupos de 3 dígitos en la cultura {culture} (¿usa el archivo otro separador decimal?)."));
+    }
     let types: Vec<_> = typed.iter().map(|(n, t, _)| (n.clone(), *t)).collect();
     app.model.set_table(&name, typed.into_iter().map(|(n, _, v)| (n, v)).collect());
     app.set_dtypes(&name, &types);
     app.recalc().map_err(|_| Fail::new("No se pudieron recalcular los cálculos.", "Revisa los cálculos del proyecto."))?;
     warnings.push(format!("«{name}»: los datos del CSV quedan dentro del informe; no se actualizarán si cambia el archivo."));
     Ok(())
+}
+
+/// El motor de Desktop lee «1,25» como 125 con coma de millares (las funciones M lo conservan así);
+/// al abrir un CSV por MCP esa columna numérica se deja como texto. Devuelve cuántas.
+fn keep_bad_grouping_as_text(typed: &mut [(String, ColType, Vec<Value>)], raw: Vec<(String, Vec<String>)>, culture: &str) -> usize {
+    let c = pq_m::culture::get(culture);
+    let mut changed = 0;
+    for ((_, ty, values), (_, cells)) in typed.iter_mut().zip(raw) {
+        if !matches!(ty, ColType::Int64 | ColType::Decimal | ColType::Currency | ColType::Percentage) {
+            continue;
+        }
+        if cells.iter().all(|s| grouped_in_threes(s, c.dec, c.grp)) {
+            continue;
+        }
+        *ty = ColType::Text;
+        *values = cells.into_iter().map(|s| if s.is_empty() { Value::Blank } else { Value::Str(s) }).collect();
+        changed += 1;
+    }
+    changed
+}
+
+/// Sin separador de millares, o con 1 a 3 dígitos seguidos de grupos de exactamente 3.
+fn grouped_in_threes(s: &str, dec: &str, grp: &str) -> bool {
+    let whole = s.split(|ch: char| dec.contains(ch) || ch == 'e' || ch == 'E').next().unwrap_or_default();
+    let whole = whole
+        .trim_start_matches(|ch: char| !ch.is_ascii_digit())
+        .trim_end_matches(|ch: char| !ch.is_ascii_digit() && !grp.contains(ch));
+    let mut groups = whole.split(grp);
+    let first = groups.next().unwrap_or_default();
+    let mut rest = groups.peekable();
+    rest.peek().is_none() || (first.len() <= 3 && rest.all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit())))
+}
+
+#[test]
+fn thousands_groups_must_have_three_digits() {
+    for ok in ["125", "1,250", "-12,345,678.9", "$1,000", "(1,000)", "1,000%", "1.25", ""] {
+        assert!(grouped_in_threes(ok, ".", ","), "es-MX {ok}");
+    }
+    for bad in ["1,25", "2,50", "12,5%", "1,2,3", "1234,567"] {
+        assert!(!grouped_in_threes(bad, ".", ","), "es-MX {bad}");
+    }
+    for ok in ["1,25", "1.250", "1.234,56", "5,00 €"] {
+        assert!(grouped_in_threes(ok, ",", "."), "es-ES {ok}");
+    }
+    assert!(!grouped_in_threes("1.25", ",", "."));
 }
 
 fn load_binam(app: &mut App, path: &Path) -> Result<(), Fail> {

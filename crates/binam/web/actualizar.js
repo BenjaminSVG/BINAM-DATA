@@ -30,7 +30,7 @@
     document.getElementById("act-dialog")?.remove();
     const cerrar = () => dialog.remove();
     const msg = h("p", { id: "act-msg", role: "status" });
-    const decir = (t, mal) => { msg.textContent = t; msg.style.color = mal ? "#a4262c" : ""; };
+    const decir = (t, mal) => { msg.textContent = t; msg.style.color = mal ? "light-dark(#a4262c, var(--error-ink))" : ""; };
     const archivo = h("input", { id: "act-ruta", type: "text", size: 52, value: S.file || "", placeholder: "C:\\…\\informe.binam" });
     const tipo = h("select", { id: "act-tipo" }, [["diario", "Todos los días"], ["laborables", "Días laborables"], ["horas", "Cada varias horas"]].map(([v, t]) => h("option", { value: v }, t)));
     const hora = h("input", { id: "act-hora", type: "time", value: "07:00" });

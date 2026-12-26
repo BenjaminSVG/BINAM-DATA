@@ -257,7 +257,7 @@
           body.password = "";
           save.disabled = false;
           msg.textContent = error.message;
-          msg.style.color = "#a4262c";
+          msg.style.color = "light-dark(#a4262c, var(--error-ink))";
         }
       },
     }, "Guardar");

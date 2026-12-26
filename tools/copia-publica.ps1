@@ -2,6 +2,7 @@
 param([string]$Destino = 'D:\BINAM-publico')
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path $PSScriptRoot -Parent
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destino)
@@ -45,8 +46,7 @@ $rules = [ordered]@{
 }
 # Los píxeles comprimidos (IDAT) son bytes al azar que a veces "coinciden" con una regla: se revisa todo lo demás,
 # incluidos los bloques de texto y metadatos.
-function Read-PngSinPixeles([string]$Ruta) {
-    $b = [IO.File]::ReadAllBytes($Ruta)
+function Read-PngSinPixeles([byte[]]$b) {
     $texto = New-Object Text.StringBuilder
     $i = 8
     while ($i + 8 -le $b.Length) {
@@ -63,20 +63,64 @@ function Read-PngSinPixeles([string]$Ruta) {
     $texto.ToString()
 }
 
-$linkPattern = [regex]'\]\(\s*(?:<(?<path>[^>]+)>|(?<path>[^)\s]+))'
-$findings = 0
-foreach ($file in Get-ChildItem -LiteralPath $destination -File -Recurse -Force) {
-    $relative = $file.FullName.Substring($destination.TrimEnd('\', '/').Length + 1).Replace('\', '/')
-    $content = if ($file.Extension -eq '.png') { Read-PngSinPixeles $file.FullName } else { [IO.File]::ReadAllText($file.FullName) }
-    $search = $content.Replace([string][char]0, '')
+function Test-Reglas([string]$Nombre, [string]$Texto) {
+    $search = $Texto.Replace([string][char]0, '')
     foreach ($rule in $rules.GetEnumerator()) {
         # los textos de licencias de terceros incluyen los correos de sus autores: atribucion que no se puede quitar
-        if ($rule.Key -eq 'correo' -and $relative -eq 'THIRD_PARTY_NOTICES.md') { continue }
-        if ($relative -match $rule.Value -or $search -match $rule.Value) {
-            Write-Warning "$relative | $($rule.Key)"
-            $findings++
+        if ($rule.Key -eq 'correo' -and $Nombre -eq 'THIRD_PARTY_NOTICES.md') { continue }
+        if ($Nombre -match $rule.Value -or $search -match $rule.Value) {
+            Write-Warning "$Nombre | $($rule.Key)"
+            $findings.n++
         }
     }
+}
+
+# Revisa las entradas de cualquier ZIP (xlsx, pbix, .binam...), tambien anidados. Lo que no se puede abrir se rechaza.
+function Test-Comprimido([string]$Nombre, [byte[]]$b) {
+    if ($b.Length -lt 4) { return }
+    $magic = [BitConverter]::ToString($b, 0, 4)
+    if ($magic -match '^(?:1F-8B|37-7A-BC-AF|52-61-72-21|FD-37-7A-58)') {
+        Write-Warning "$Nombre | comprimido no revisable"
+        $findings.n++
+        return
+    }
+    # DataMashup de un .pbix: cabecera de 8 bytes y despues el ZIP
+    $start = 0
+    if ($b.Length -gt 12 -and [BitConverter]::ToString($b, 8, 4) -eq '50-4B-03-04') { $start = 8 }
+    elseif ($magic -notmatch '^50-4B-(?:03-04|05-06)') {
+        if ($Nombre -match '\.(?:zip|xlsx|xlsm|docx|pptx|pbix|pbit|nupkg|jar)$') {
+            Write-Warning "$Nombre | ZIP no legible"
+            $findings.n++
+        }
+        return
+    }
+    try {
+        $memory = New-Object IO.MemoryStream($b, $start, ($b.Length - $start))
+        $zip = New-Object IO.Compression.ZipArchive($memory, [IO.Compression.ZipArchiveMode]::Read)
+        foreach ($entry in $zip.Entries) {
+            $inner = "$Nombre!$($entry.FullName)"
+            $out = New-Object IO.MemoryStream
+            $stream = $entry.Open()
+            try { $stream.CopyTo($out) } finally { $stream.Dispose() }
+            $bytes = $out.ToArray()
+            $text = if ($entry.Name -like '*.png') { Read-PngSinPixeles $bytes } else { [Text.Encoding]::UTF8.GetString($bytes) }
+            Test-Reglas $inner $text
+            Test-Comprimido $inner $bytes
+        }
+    } catch {
+        Write-Warning "$Nombre | ZIP no legible"
+        $findings.n++
+    }
+}
+
+$linkPattern = [regex]'\]\(\s*(?:<(?<path>[^>]+)>|(?<path>[^)\s]+))'
+$findings = @{ n = 0 }
+foreach ($file in Get-ChildItem -LiteralPath $destination -File -Recurse -Force) {
+    $relative = $file.FullName.Substring($destination.TrimEnd('\', '/').Length + 1).Replace('\', '/')
+    $bytes = [IO.File]::ReadAllBytes($file.FullName)
+    $content = if ($file.Extension -eq '.png') { Read-PngSinPixeles $bytes } else { [IO.File]::ReadAllText($file.FullName) }
+    Test-Reglas $relative $content
+    Test-Comprimido $relative $bytes
     if ($file.Extension -eq '.md') {
         foreach ($link in $linkPattern.Matches($content)) {
             $path = $link.Groups['path'].Value
@@ -89,7 +133,7 @@ foreach ($file in Get-ChildItem -LiteralPath $destination -File -Recurse -Force)
             }
             if (-not (Test-Path -LiteralPath $target -ErrorAction SilentlyContinue)) {
                 Write-Warning "$relative | enlace local roto: $path"
-                $findings++
+                $findings.n++
             }
         }
     }
@@ -100,7 +144,7 @@ foreach ($file in Get-ChildItem -LiteralPath $destination -File -Recurse -Force)
         }
     }
 }
-if ($findings) {
-    throw "La auditoría encontró $findings coincidencias. Revisa la copia en $destination."
+if ($findings.n) {
+    throw "La auditoría encontró $($findings.n) coincidencias. Revisa la copia en $destination."
 }
 Write-Output "Copia verificada en $destination"

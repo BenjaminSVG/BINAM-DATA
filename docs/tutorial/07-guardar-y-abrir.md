@@ -15,6 +15,16 @@ El archivo `.binam` contiene el modelo, las consultas y el informe, **con tus da
 
 En el navegador, el archivo se descarga (normalmente en la carpeta Descargas). En la app de escritorio se abren los cuadros de Windows para elegir la carpeta, y **Ctrl+S** guarda.
 
+## Antes de perder cambios
+
+Si el informe tiene cambios sin guardar y eliges **Informe en blanco**, **Cargar ejemplo** o **Cerrar informe**, Binam Data pregunta primero.
+
+![Pregunta antes de cerrar un informe con cambios](img/07-confirmar.png)
+
+1. **Guardar** conserva tu trabajo y continúa.
+2. **No guardar** continúa sin los cambios.
+3. **Cancelar** (o Esc) te deja donde estabas.
+
 ---
 
 [← Hacer gráficos y filtros](06-graficos-y-filtros.md) · [Índice](README.md) · [Exportar →](08-exportar.md)

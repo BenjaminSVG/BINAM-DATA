@@ -265,7 +265,7 @@ async function exercise() {
   check(/Tabla Ventas/.test(await page.locator("#ai-ctx2-text").innerText()), "el chat también ofrece ver el contexto enviado");
 
   // --- Fase C: tarjetas de propuesta con vista previa, aplicar, descartar y deshacer ---
-  await page.evaluate(() => ACT.sample());
+  await page.evaluate(() => { GDX.dirty.on = PQ.dirty = false; return ACT.sample(); }); // descarta lo anterior sin diálogo
   await page.waitForFunction(() => S.model && S.model.tables.length >= 4);
   await page.evaluate(() => window.M5 && M5.reset()); // ACT.sample no recarga el historial de deshacer
   await page.waitForTimeout(400);

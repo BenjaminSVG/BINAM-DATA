@@ -58,13 +58,15 @@ Puedes añadir estas opciones al final del comando de Claude Code o dentro de `"
 | `--solo-esquema` | Impide que la IA consulte cifras (`run_dax`) o reciba recuentos de filas, valores de ejemplo y vacíos. Solo ve la estructura. |
 | `--ocultar "Tabla[Columna]"` | Oculta una columna como sensible en archivos que no llevan marca (como CSV o Excel). Puede repetirse. No se aplica en la ventana abierta. |
 
-### Skill opcional (`binam-data`)
+### Skill opcional para Claude Code
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Binam Data\binam-data-mcp.exe" --instalar-skill
 ```
 
-Copia la guía corta de uso (`skills/binam-data/SKILL.md`) en `$CLAUDE_CONFIG_DIR\skills\binam-data\SKILL.md` o, si esa variable no existe, en `~\.claude\skills\binam-data\SKILL.md`. Si ya tienes una skill distinta en esa ruta, no la reemplaza. El conector funciona también sin ella.
+Sustituye la ruta por la de `%ProgramFiles%` si instalaste para todos los usuarios. El comando copia la versión de la skill incluida en el ejecutable a `$CLAUDE_CONFIG_DIR\skills\binam-data\SKILL.md` o, si esa variable no está definida, a `~\.claude\skills\binam-data\SKILL.md`. Claude Code puede usarla cuando le pidas consultar cifras o crear informes con el conector.
+
+Si quieres usar la versión más reciente del repositorio con un ejecutable anterior, copia [`SKILL.md`](../skills/binam-data/SKILL.md) a esa ubicación. Si ya tienes una versión distinta, el instalador la conserva. Revisa las diferencias antes de actualizarla a mano. Claude Desktop puede usar el conector con su configuración MCP. Este comando instala la skill en la ruta de Claude Code.
 
 ## 3. Carpetas permitidas (y OneDrive)
 
@@ -162,8 +164,9 @@ Binam Data no tiene cuentas ni telemetría, y `binam-data-mcp.exe` no levanta un
 | «El archivo es demasiado grande» | Límites: 512 MiB en disco, 1 GiB descomprimido y 20 millones de celdas en CSV o Excel. Usa un archivo más pequeño. |
 | Los datos del CSV no se actualizan | Al abrir un CSV por el conector, sus datos quedan guardados dentro del informe; no se refrescan si cambia el archivo original. |
 
-## 9. Qué está sin probar
+## 9. Verificación y pendientes
 
+Se ejecutaron por stdio las herramientas en un cliente JSON-RPC propio con datos sintéticos. Se verificaron cifras al reabrir `.binam` y `.pbix`, y la apertura de una plantilla `.pbit` sin orígenes externos.
 - **Sin prueba real con un modelo de IA:** la instalación y el uso real en Claude Code y Claude Desktop, así como las 10 peticiones de ejemplo, aún no se han ejecutado con un usuario y un modelo real.
 - **Ventana abierta:** el flujo (activar, aplicar, Ctrl+Z, apagar) se ha probado en un navegador automatizado, no en la ventana de escritorio. Lo que queda abierto está en `docs/notes/85-revision-mcp-fase2.md`.
 - **Permiso de reemplazo en interfaz:** la prueba automática `crates/binam/tests/ui_network.mjs` comprueba el permiso para guardar datos sensibles, no el permiso para reemplazar archivos.

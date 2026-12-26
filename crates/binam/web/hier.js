@@ -187,9 +187,12 @@ window.HU = (() => {
     const r = opt0.apply(this, arguments), box = document.querySelector(".mdl-modal"); if (!box || !S.model) return r;
     let pending = null;
     const sync = () => { const c = box.querySelector('input[data-k="autoDateFile"]'); if (c) c.checked = pending === null ? effective() : pending; };
-    box.addEventListener("change", (e) => { if (e.target.dataset && e.target.dataset.k === "autoDateFile") pending = e.target.checked; });
+    box.addEventListener("change", (e) => {
+      if (!e.target.dataset || e.target.dataset.k !== "autoDateFile") return;
+      pending = e.target.checked;
+      box.pending.set("autodate", async () => { if (pending !== effective() && !(await setAuto(pending))) throw new Error("No se pudo cambiar la fecha y hora automáticas."); });
+    });
     box.addEventListener("click", (e) => { if (e.target.closest(".op-c")) setTimeout(sync, 0); });
-    const ok = box.querySelector("#op-ok"); if (ok) ok.addEventListener("click", () => { if (pending !== null && pending !== effective()) setAuto(pending); });
     sync(); return r;
   };
 

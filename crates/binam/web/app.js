@@ -116,7 +116,9 @@ function filtersFor(v, noCross) {
 
 /* ---------- title bar / ribbon actions (dispatched by shell.js) ---------- */
 ACT.sample = async () => {
-  try { S.model = await api("POST", "/api/import/sample", ""); S.report = await api("GET", "/api/report"); S.page = 0; S.sel = S.cross = null; $("#projname").value = S.model.name; renderAll(); toast("Proyecto de ejemplo cargado"); } catch (e) { toast(e.message, true); }
+  if (!(await confirmReplace())) return;
+  clearTimeout(saveTimer);
+  try { S.model = await api("POST", "/api/import/sample", ""); PQ.dirty = false; window.PEND?.sync(); S.report = await api("GET", "/api/report"); S.page = 0; S.sel = S.cross = null; $("#projname").value = S.model.name; renderAll(); toast("Proyecto de ejemplo cargado"); } catch (e) { toast(e.message, true); }
 };
 /* Desktop app: window.__BINAM_NATIVE__ (injected by binam-desktop) gives native Open/Save dialogs; in a browser/Docker it is absent and the <input type=file> / download fallbacks below are used. */
 const NAT = () => window.__BINAM_NATIVE__;
@@ -852,12 +854,12 @@ document.addEventListener("DOMContentLoaded", () => {
   try { seen = seen || localStorage.getItem(key) === "1"; } catch { /* storage blocked */ }
   if (seen) return;
   const d = h("div", { id: "aviso-privacidad", style: "position:fixed;inset:0;z-index:99999;background:#0009;display:flex;align-items:center;justify-content:center" },
-    h("div", { style: "background:#fff;max-width:520px;padding:22px 26px;box-shadow:0 8px 40px #0006;font-size:14px;line-height:1.5" },
+    h("div", { style: "background:var(--panel);max-width:520px;padding:22px 26px;box-shadow:0 8px 40px #0006;font-size:14px;line-height:1.5" },
       h("h2", { style: "margin:0 0 8px" }, "Privacidad / Privacy"),
       h("p", {}, "Binam Data no envía telemetría, no usa cuentas y guarda tus datos solo en este equipo. Puedes autorizar por separado las conexiones de los informes y la búsqueda de versiones."),
       h("p", {}, "Binam Data sends no telemetry, has no accounts and keeps your data on this computer. You can authorize report connections and update checks separately."),
       h("div", { style: "text-align:right;margin-top:14px" },
         h("button", { onclick: () => ACT.privacy(), style: "padding:5px 14px;margin-right:8px" }, "Leer política / Read policy"),
-        h("button", { onclick: () => { try { localStorage.setItem(key, "1"); } catch { /* ignore */ } if (NAT()) { NAT().privacy = true; NAT().call("privacy", {}); } d.remove(); document.dispatchEvent(new Event("binam:privacy")); }, style: "padding:5px 18px;background:#117865;color:#fff;border:0" }, "Aceptar / Accept"))));
+        h("button", { onclick: () => { try { localStorage.setItem(key, "1"); } catch { /* ignore */ } if (NAT()) { NAT().privacy = true; NAT().call("privacy", {}); } d.remove(); document.dispatchEvent(new Event("binam:privacy")); }, style: "padding:5px 18px;background:var(--accent);color:var(--accent-ink);border:0" }, "Aceptar / Accept"))));
   document.body.append(d);
 });

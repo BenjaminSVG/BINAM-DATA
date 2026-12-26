@@ -190,7 +190,7 @@ try {
       await p.evaluate(() => ACT.getdata());
       await layout("obtener-datos", ".mdl-modal");
       await close(modal);
-      await p.evaluate(() => ACT.sample());
+      await p.evaluate(() => { GDX.dirty.on = PQ.dirty = false; return ACT.sample(); });
       await p.locator("#toast.on").waitFor({ state: "hidden" });
       await p.locator('#leftnav [data-view="data"]').click();
       await layout("datos-formula", ".dv-fbar");

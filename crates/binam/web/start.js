@@ -48,9 +48,13 @@
   const BLANK = { calc_groups: {}, calcs: [], load: {}, measures: {}, meta: { culture: "es-ES" }, name: "Sin título", openbi: 1, queries: [], relationships: [], report: { pages: [{ id: "p1", name: "Página 1", visuals: [], size: { type: "16:9", w: 1920, h: 1080, va: "mid" }, pbi: { width: 1920, height: 1080 } }] }, tables: {} }; // Desktop 2.160: un informe nuevo y vacío nace en 16:9 de 1920x1080 (notes/41 §C)
   async function blank() {
     try {
-      const vacio = !(S.model && S.model.tables && S.model.tables.length) && !(S.report && S.report.pages || []).some((p) => p.visuals && p.visuals.length);
-      if (!vacio) { S0.pending = true; await api("POST", "/api/project", JSON.stringify(BLANK)); S.page = 0; S.sel = S.cross = null; await loadAll(); }
-      else if (window.PGF) { let ch = false; (S.report.pages || []).forEach((pg) => { if (!pg.size && !(pg.pbi && pg.pbi.width) && !(pg.visuals || []).length) { Object.assign(pg, PGF.newPage()); ch = true; } }); if (ch) { saveReport(); renderCanvas(); } } // ya vacío: las páginas vacías sin tamaño pasan a 1920x1080
+      const pgs = (S.report && S.report.pages) || [];
+      const vacio = !GDX.dirty.on && !PQ.dirty && !S.model?.tables?.length && !S.model?.queries?.length && pgs.length <= 1 && !pgs.some((p) => p.visuals && p.visuals.length);
+      if (!vacio) {
+        if (!(await confirmReplace())) { S0.pending = false; return; }
+        clearTimeout(saveTimer); S0.pending = true; await api("POST", "/api/project", JSON.stringify(BLANK)); PQ.dirty = false; window.PEND?.sync(); S.page = 0; S.sel = S.cross = null; await loadAll();
+      }
+      else if (window.PGF) { let ch = false; (S.report.pages || []).forEach((pg) => { if (!pg.size && !(pg.pbi && pg.pbi.width) && !(pg.visuals || []).length) { Object.assign(pg, PGF.newPage()); ch = true; } }); if (ch) { saveReport(); GDX.dirty.on = false; renderCanvas(); } } // ya vacío: las páginas vacías sin tamaño pasan a 1920x1080
       document.querySelector("#savedat").textContent = "";
       done();
     } catch (e) { toast(e.message, true); }
@@ -162,10 +166,17 @@
     const ip = window.importPbip;
     if (typeof ip === "function") window.importPbip = async (path) => { const b = S.model; S0.pending = true; const ok = await ip(path); S0.pending = false; if (S.model !== b) remember({ name: String(path).split(/[\\/]/).pop() || path, kind: "project", path, loc: String(path).replace(/[\\/][^\\/]*$/, "") || "Este equipo" }); return ok; };
     const sa = ACT.sample;
-    if (typeof sa === "function") ACT.sample = async () => { const b = S.model; await sa(); if (S.model !== b) { remember({ name: "Ejemplo de Binam Data", kind: "sample", loc: "Binam Data" }); S.opened = true; } };
+    if (typeof sa === "function") ACT.sample = async () => { const b = S.model; await sa(); S0.pending = false; if (S.model !== b) { remember({ name: "Ejemplo de Binam Data", kind: "sample", loc: "Binam Data" }); S.opened = true; } };
     // Archivo > Inicio / Cerrar informe devuelven a la pantalla de inicio
     ACT.startscreen = () => show();
-    ACT.closereport = () => show();
+    ACT.closereport = async () => {
+      if (!(await confirmReplace())) return;
+      clearTimeout(saveTimer);
+      try {
+        await api("POST", "/api/project", JSON.stringify(BLANK)); PQ.dirty = false; window.PEND?.sync(); await loadAll();
+        document.querySelector("#savedat").textContent = ""; S.opened = false; show();
+      } catch (e) { toast(e.message, true); }
+    };
     // abrir un informe (cualquier vía) deja de mostrar Inicio; Esc vuelve al informe si hay uno abierto
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S0.shown && S.opened && !document.querySelector(".mdl-modal")) hide(); });
     let auto = false;

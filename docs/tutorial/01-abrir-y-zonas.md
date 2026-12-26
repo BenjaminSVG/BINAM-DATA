@@ -21,6 +21,25 @@
 5. **Panel Datos**: tus tablas y columnas. Aquí puedes buscarlas.
 6. **Visualizaciones**: los tipos de gráfico.
 
+## Tema claro u oscuro
+
+![Botón Tema abierto con las tres opciones](img/01-tema.png)
+
+Pulsa el botón **Tema**, arriba a la derecha.
+
+1. Elige **Claro**, **Oscuro** o **Usar el del sistema**. La elección se recuerda.
+
+![La aplicación en modo oscuro](img/01-oscuro.png)
+
+El modo oscuro cambia la interfaz. El informe conserva sus colores, también al imprimir.
+
+## Opciones: Aceptar o Cancelar
+
+![Ventana Opciones con los botones Aceptar y Cancelar](img/01-opciones.png)
+
+1. Pulsa **Aceptar** para aplicar y guardar los cambios.
+2. Pulsa **Cancelar** (o Esc, o la ×) para descartarlos.
+
 ---
 
 [Índice](README.md) · [Importar Excel o CSV →](02-importar.md)

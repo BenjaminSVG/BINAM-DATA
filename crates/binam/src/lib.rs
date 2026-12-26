@@ -1741,6 +1741,10 @@ impl App {
                 ctype: "text/html; charset=utf-8",
                 body: INDEX.replace("{{BINAM_VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{BINAM_LOCALE}}", &system_locale()).into_bytes(),
             },
+            ("GET", "/ui-theme.js") => stat(
+                "text/javascript; charset=utf-8",
+                include_str!("../web/ui-theme.js"),
+            ),
             ("GET", "/version.js") => stat("text/javascript; charset=utf-8", include_str!("../web/version.js")),
             ("GET", "/app.js") => stat("text/javascript; charset=utf-8", APP_JS),
             ("GET", "/charts.js") => stat("text/javascript; charset=utf-8", CHARTS_JS),
@@ -2799,6 +2803,18 @@ fn locale_goes_into_the_page() {
 
 /// `parse_csv` with the load culture (decimal/group separators, day/month order) and the Desktop column type of each column.
 pub fn parse_csv_typed(text: &str, culture: &str) -> Result<Vec<(String, infer::ColType, Vec<Value>)>, String> {
+    Ok(csv_text_columns(text)?
+        .into_iter()
+        .map(|(name, raw)| {
+            let raw: Vec<&str> = raw.iter().map(String::as_str).collect();
+            let (ty, values) = infer::infer_typed(&raw, culture);
+            (name, ty, values)
+        })
+        .collect())
+}
+
+/// Columnas de un CSV tal como están escritas, sin inferir tipos.
+pub(crate) fn csv_text_columns(text: &str) -> Result<Vec<(String, Vec<String>)>, String> {
     let text = text.trim_start_matches('\u{feff}');
     let first = text.lines().next().ok_or("el CSV está vacío")?;
     let delim = [',', ';', '\t'].into_iter().max_by_key(|d| first.matches(*d).count()).unwrap();
@@ -2845,9 +2861,7 @@ pub fn parse_csv_typed(text: &str, culture: &str) -> Result<Vec<(String, infer::
     let mut cols = vec![];
     for (k, name) in names.into_iter().enumerate() {
         // Csv.Document keeps the text as written (no trimming); the conversion to a number/date trims
-        let raw: Vec<&str> = body.iter().map(|r| r.get(k).map_or("", |s| s.as_str())).collect();
-        let (ty, values) = infer::infer_typed(&raw, culture);
-        cols.push((name, ty, values));
+        cols.push((name, body.iter().map(|r| r.get(k).cloned().unwrap_or_default()).collect()));
     }
     Ok(cols)
 }

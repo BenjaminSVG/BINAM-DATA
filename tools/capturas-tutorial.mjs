@@ -6,7 +6,7 @@
 // Las marcas salen de la posición real de cada elemento en el DOM; si la interfaz cambia, el script falla en vez de marcar mal.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -85,6 +85,50 @@ async function run(p) {
   };
   const openTable = async (t) => { await p.locator("[data-f]").filter({ visible: true }).first().waitFor({ timeout: 1500 }).catch(() => txt(t).click()); await wait(400); };
   const field = (name) => p.locator(".field", { hasText: name }).filter({ visible: true }).first();
+
+
+  // ---------- novedades de la 0.1.0 (TUTORIAL_SOLO=novedades) ----------
+  async function novedades() {
+    await load();
+    const theme = $("#ui-theme-button"), radio = (v) => $(`input[name=ui-theme][value=${v}]`);
+    await theme.click();
+    await shot(p, "01-tema", [[p.locator("#ui-theme-options"), "l"]]);
+    await radio("dark").check(); await p.keyboard.press("Escape");
+    await p.evaluate(() => ACT.sample()); await p.waitForSelector(".visual .card-val"); await wait(1500);
+    await shot(p, "01-oscuro", [[theme, "b"]]);
+    await theme.click(); await radio("light").check(); await p.keyboard.press("Escape");
+
+    await $("[data-act=options]").click(); await wait();
+    await shot(p, "01-opciones", [[$("#op-ok"), "t"], [p.locator(".md-f button", { hasText: "Cancelar" }), "t"]]);
+    await p.keyboard.press("Escape");
+
+    // Excel con dos bloques en una hoja
+    await pick("Libro de Excel", "bloques.xlsx"); await $("#gdf-next").click();
+    const leaf = (n) => p.locator(`.gdf-leaf[data-item="${n}"]`);
+    await leaf("Tabla 2").waitFor(); await leaf("Tabla 1").locator("input").check(); await wait(1200);
+    await shot(p, "02-sugeridas", [[p.locator(".gdf-tn", { hasText: "Tablas sugeridas" }), "r"], [leaf("Tabla 1"), "r"], [$("#gdf-load"), "t"]]);
+    await reload();
+
+    // SQLite con claves foráneas; la ruta se escribe a mano, así que se usa una copia en TMP.
+    copyFileSync(join(DATA, "tienda.db"), join(TMP, "tienda.db"));
+    await $("[data-act=getdata]").click(); await txt("Más…").click(); await wait();
+    await p.fill("#gd-q", "SQLite"); await p.locator('.gd-it[data-n="SQLite"]').click();
+    await p.fill("#gdf-path", join(TMP, "tienda.db")); await p.click("#gdf-next");
+    await leaf("pedidos").locator("input").check(); await wait(1200);
+    const rel = $("#gdf-related");
+    await shot(p, "02-relacionadas-1", [[leaf("pedidos"), "r"], [rel, "r"]]);
+    await rel.click(); await p.waitForFunction(() => document.querySelector('.gdf-leaf[data-item="lineas"] input').checked);
+    await shot(p, "02-relacionadas-2", [[leaf("clientes"), "r"], [leaf("lineas"), "r"], [$("#gdf-load"), "t"]]);
+
+    // Confirmación antes de perder cambios
+    await reload(); await p.evaluate(() => ACT.sample()); await p.waitForSelector(".visual .card-val"); await wait();
+    await p.evaluate(() => { S.report.pages.push({ id: "pn", name: "Nueva", visuals: [] }); saveReport(); renderPages(); }); await wait();
+    await tab("Archivo").click(); await wait();
+    await p.evaluate(() => { ACT.closereport(); }); await $("#close-cancel").waitFor();
+    await shot(p, "07-confirmar", [[p.locator("#close-discard").locator("xpath=..").locator("button", { hasText: "Guardar" }).first(), "b"], [$("#close-discard"), "b"], [$("#close-cancel"), "b"]]);
+  }
+
+  if (process.env.TUTORIAL_SOLO === "novedades") return novedades();
 
   // ---------- 01 zonas ----------
   await load();

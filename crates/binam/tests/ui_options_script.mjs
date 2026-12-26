@@ -1,5 +1,5 @@
 // Opciones medidas en Desktop 2.160 (notes/46 §1): categorías renombradas, página «Editor de Power Query»
-// con sus seis casillas, «DirectQuery» y las páginas de scripts con el contrato /api/scripting/* (notes/45).
+// con sus cinco casillas, «DirectQuery» y las páginas de scripts con el contrato /api/scripting/* (notes/45).
 // Parte 1: servidor falso por page.route. Parte 2: servidor real (la suite corre con APPDATA aislado).
 //     node ui_options_script.mjs <url> <outdir>
 import { createRequire } from "node:module";
@@ -59,32 +59,30 @@ async function openOptions(p, cat) {
     check(cats.includes(c), "categoría «" + c + "» presente");
   check(!cats.some((c) => /Scripting de|Power Query Editor/.test(c)), "los nombres antiguos («Scripting de R/Python», «Power Query Editor») ya no aparecen");
 
-  // Editor de Power Query: seis casillas, cuatro marcadas y dos desmarcadas (medido)
+  // Editor de Power Query: cinco casillas (la de parametrización se retira hasta que tenga efecto)
   await p.locator('.opbox .op-c[data-c="Editor de Power Query"]').click(); await settle(p, 200);
-  const pqState = await p.evaluate(() => Object.fromEntries(["pqQueryPanel", "pqFormulaBar", "pqMonoPreview", "pqWhitespace", "pqAllowParam", "pqIntellisense"].map((k) => [k, !!document.querySelector(`input[data-k="${k}"]`)?.checked])));
-  check(pqState.pqQueryPanel && pqState.pqFormulaBar && pqState.pqWhitespace && pqState.pqIntellisense && !pqState.pqMonoPreview && !pqState.pqAllowParam, "Editor de Power Query: 4 marcadas y 2 desmarcadas por defecto");
-  check(await p.locator('.opbox .op-r').innerText().then((t) => t.includes("Habilite M Intellisense") && t.includes("parametrización")), "Editor de Power Query: textos medidos de Intellisense y parametrización");
+  const pqState = await p.evaluate(() => Object.fromEntries(["pqQueryPanel", "pqFormulaBar", "pqMonoPreview", "pqWhitespace", "pqIntellisense"].map((k) => [k, !!document.querySelector(`input[data-k="${k}"]`)?.checked])));
+  check(pqState.pqQueryPanel && pqState.pqFormulaBar && pqState.pqWhitespace && pqState.pqIntellisense && !pqState.pqMonoPreview, "Editor de Power Query: 4 marcadas y 1 desmarcada por defecto");
+  check(await p.locator('.opbox .op-r').innerText().then((t) => t.includes("Habilite M Intellisense") && !t.includes("parametrización")), "Editor de Power Query: texto medido de Intellisense y sin parametrización");
   await p.locator('input[data-k="pqFormulaBar"]').uncheck(); await p.locator("#op-ok").click(); await settle(p, 400);
   check(await p.evaluate(() => PQ.opts.formula === false && document.querySelector("#pq-fbar").hidden === true), "casilla «barra de fórmulas» oculta la barra en el editor");
   check(await p.evaluate(() => JSON.parse(localStorage.getItem("binam.options")).pqFormulaBar === false), "la casilla queda persistida en binam.options");
   await p.evaluate(() => localStorage.removeItem("binam.options"));
 
-  // DirectQuery: una casilla y la nota honesta
+  // DirectQuery: sin casilla de SAP HANA y con la nota honesta
   await openOptions(p, "DirectQuery");
-  check(await p.locator('input[data-k="dqSapHana"]').isVisible() && !(await p.locator('input[data-k="dqSapHana"]').isChecked()), "DirectQuery: «Tratar SAP HANA como origen relacional» desmarcada");
+  check(await p.locator('input[data-k="dqSapHana"]').count() === 0, "DirectQuery: sin casilla de SAP HANA");
   check((await p.locator(".opbox .op-r").innerText()).includes("Binam Data recupera en vivo las tablas DirectQuery de SQL Server con topes (no es el motor de Desktop)."), "DirectQuery: nota honesta visible (T6: ya hay consulta en vivo, con topes)");
-  await p.locator('input[data-k="dqSapHana"]').check(); await p.locator("#op-ok").click(); await settle(p, 200);
-  check(await p.evaluate(() => JSON.parse(localStorage.getItem("binam.options")).dqSapHana === true), "DirectQuery: la casilla se persiste");
-  await p.evaluate(() => localStorage.removeItem("binam.options"));
+  await p.keyboard.press("Escape");
 
   // Script de R: textos medidos, detectados y «Otros»
   await openOptions(p, "Script de R");
   await p.waitForSelector("#optscript-r #os-root-r", { timeout: 10000 });
   await p.waitForFunction(() => !document.querySelector("#os-state-r").textContent, null, { timeout: 10000 });
   const rTxt = await p.locator("#optscript-r").innerText();
-  check(rTxt.includes("Para elegir un directorio raíz para R") && rTxt.includes("Directorios detectados de inicio R:") && rTxt.includes("Establezca un directorio raíz para R:") && rTxt.includes("Programa predeterminado del SO para archivos .R") && rTxt.includes("Cómo instalar R") && rTxt.includes("IDE de R detectados:") && rTxt.includes("Cambiar la ubicación de almacenamiento temporal"), "Script de R: textos medidos presentes");
+  check(rTxt.includes("Para elegir un directorio raíz para R") && rTxt.includes("Directorios detectados de inicio R:") && rTxt.includes("Establezca un directorio raíz para R:") && rTxt.includes("Cómo instalar R"), "Script de R: textos medidos presentes");
   check(await p.locator("#os-rootrow-r").isVisible() && (await p.locator("#os-root-r option").allInnerTexts()).join() === "Otros", "Script de R sin detectados: solo «Otros» y campo + Examinar visibles");
-  check((await p.locator("#os-ide-r option").allInnerTexts()).join() === "Programa predeterminado del SO para archivos .R,Otros", "IDE de R: programa del SO y Otros");
+  check(await p.locator("#os-ide-r").count() === 0 && !/IDE de R|almacenamiento temporal/.test(rTxt), "Script de R: sin IDE ni ubicación temporal (no tienen efecto)");
 
   // la página solo muestra las rutas del contrato (detect/settings), nada más
   const leaked = await p.evaluate(() => /[A-Za-z]:\\(Windows|Users|Program Files)/i.test(document.querySelector("#optscript-r").innerText));
@@ -125,7 +123,7 @@ async function openOptions(p, cat) {
   const pySel = (await p.locator("#os-root-python option").allInnerTexts()).join("|");
   check(pySel.includes("D:\\Py\\Python312") && pySel.includes("Otros"), "Python: los detectados se listan con «Otros»");
   const pyTxt = await p.locator("#optscript-python").innerText();
-  check(pyTxt.includes("Habilitar la ejecución de scripts de Python") && pyTxt.includes("Programa predeterminado del SO para archivos .PY") && pyTxt.includes("Cómo instalar Python"), "Python: interruptor de seguridad y textos");
+  check(pyTxt.includes("Habilitar la ejecución de scripts de Python") && pyTxt.includes("Cómo instalar Python"), "Python: interruptor de seguridad y textos");
   await p.locator("#os-root-python").selectOption("D:\\Py\\Python312"); await settle(p, 400);
   check(puts.length === 4 && puts[3].python && puts[3].python.home === "D:\\Py\\Python312" && !puts[3].confirm_script_exec, "elegir un Python detectado envía su home");
   await ctx.close();

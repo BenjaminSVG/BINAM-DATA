@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::rc::Rc;
 
-pub const NAMES: &[&str] = &["Excel.Workbook", "Folder.Files", "Folder.Contents", "Web.Contents", "Web.Headers", "Sqlite.Database", "Sqlite.Tables", "Parquet.Document", "Web.Page", "Html.Table", "Pdf.Tables"];
+pub const NAMES: &[&str] = &["Excel.Workbook", "Folder.Files", "Folder.Contents", "Web.Contents", "Web.Headers", "Sqlite.Database", "Sqlite.Tables", "Parquet.Document", "Web.Page", "Html.Table", "Pdf.Tables", "Binam.SuggestedTables"];
 
 pub fn call(name: &str, a: &[Value]) -> Option<R<Value>> {
     if !NAMES.contains(&name) {
@@ -18,6 +18,7 @@ pub fn call(name: &str, a: &[Value]) -> Option<R<Value>> {
     let a: Vec<Value> = a.iter().map(|v| v.strip().clone()).collect();
     Some(match name {
         "Excel.Workbook" => excel(&a),
+        "Binam.SuggestedTables" => suggested_tables(&a),
         "Folder.Files" => folder(&a, true),
         "Folder.Contents" => folder(&a, false),
         "Web.Contents" => web(&a, false),
@@ -383,8 +384,9 @@ pub(crate) fn is_date_fmt(id: usize, code: Option<&str>) -> bool {
 }
 
 /// Excel serial to date (whole days) or datetime. The 1900 system counts serial 60 as the non-existent 1900-02-29, so serials below 60 sit one day later.
-fn serial(x: f64) -> Value {
-    let base = if x < 60.0 { days_from_civil(1899, 12, 31) } else { days_from_civil(1899, 12, 30) };
+/// The 1904 system (`workbookPr date1904`) counts from 1904-01-01 and has no such gap.
+fn serial(x: f64, date1904: bool) -> Value {
+    let base = if date1904 { days_from_civil(1904, 1, 1) } else if x < 60.0 { days_from_civil(1899, 12, 31) } else { days_from_civil(1899, 12, 30) };
     let days = x.floor();
     let frac = x - days;
     if frac == 0.0 {
@@ -401,7 +403,7 @@ struct Sheet {
     tables: Vec<(String, String)>, // name, ref
 }
 
-fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool]) -> R<Grid> {
+fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool], date1904: bool) -> R<Grid> {
     let mut g = Grid::new();
     let Some(sd) = x.child("sheetData") else { return Ok(g) };
     for row in sd.all("row") {
@@ -424,7 +426,7 @@ fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool]) -> R<Grid> {
                     let st = c.attr("s").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
                     // measured: a number cell with an explicit t="n" is never read as a date (files written by openpyxl / LibreOffice)
                     if c.attr("t").is_none() && xf_date.get(st).copied().unwrap_or(false) {
-                        serial(f)
+                        serial(f, date1904)
                     } else {
                         Value::Num(f)
                     }
@@ -527,6 +529,7 @@ fn excel(a: &[Value]) -> R<Value> {
     let mut xml = |p: &str| -> R<Option<Node>> { z.read(p).map(|b| parse_xml_within(&String::from_utf8_lossy(&b), &mut budget)).transpose() };
     let wb = xml("xl/workbook.xml")?.ok_or_else(bad)?;
     let wb = wb.kids.into_iter().next().ok_or_else(bad)?;
+    let date1904 = wb.child("workbookPr").and_then(|p| p.attr("date1904")).is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
     let rels: HashMap<String, String> = xml("xl/_rels/workbook.xml.rels")?
         .map(|r| r.kids.iter().flat_map(|x| x.all("Relationship")).filter_map(|x| Some((x.attr("Id")?.to_string(), x.attr("Target")?.to_string()))).collect())
         .unwrap_or_default();
@@ -570,7 +573,7 @@ fn excel(a: &[Value]) -> R<Value> {
         let (name, rid) = (s.attr("name").unwrap_or(""), s.attr("id").unwrap_or(""));
         let path = rels.get(rid).map(|t| resolve(t, "xl/workbook.xml")).ok_or_else(bad)?;
         let grid = match xml(&path)? {
-            Some(x) => parse_sheet(x.kids.first().ok_or_else(bad)?, &sst, &xf_date)?,
+            Some(x) => parse_sheet(x.kids.first().ok_or_else(bad)?, &sst, &xf_date, date1904)?,
             None => Grid::new(),
         };
         let mut tables = vec![];
@@ -615,6 +618,88 @@ fn excel(a: &[Value]) -> R<Value> {
         rows.push(row(n, make_table(rect(&s.grid, rg)?, use_headers), "DefinedName", false));
     }
     Ok(nav(rows, &["Name", "Data", "Item", "Kind", "Hidden"], &["text", "table", "text", "text", "logical"]))
+}
+
+// ---------------------------------------------------------------- tablas sugeridas
+
+/// Bloques rectangulares (r0, c0, r1, c1) de celdas con dato, separados por filas o columnas vacías. Las filas de título (una sola celda
+/// sobre un bloque más ancho) se quitan; solo quedan bloques de 2x2 o más.
+fn data_blocks(filled: &[Vec<bool>]) -> Vec<(usize, usize, usize, usize)> {
+    let (h, w) = (filled.len(), filled.first().map_or(0, Vec::len));
+    if h == 0 || w == 0 {
+        return vec![];
+    }
+    // tramos consecutivos ocupados de 0..n
+    fn runs(n: usize, used: impl Fn(usize) -> bool) -> Vec<(usize, usize)> {
+        let mut out: Vec<(usize, usize)> = vec![];
+        for i in (0..n).filter(|&i| used(i)) {
+            match out.last_mut() {
+                Some(l) if l.1 + 1 == i => l.1 = i,
+                _ => out.push((i, i)),
+            }
+        }
+        out
+    }
+    let mut out = vec![];
+    let mut todo = vec![(0, 0, h - 1, w - 1)];
+    while let Some((r0, c0, r1, c1)) = todo.pop() {
+        let row_used = |r: usize| filled[r][c0..=c1].iter().any(|&x| x);
+        let rows = runs(r1 - r0 + 1, |i| row_used(r0 + i));
+        if rows != [(0, r1 - r0)] {
+            todo.extend(rows.into_iter().map(|(a, b)| (r0 + a, c0, r0 + b, c1)));
+            continue;
+        }
+        let cols = runs(c1 - c0 + 1, |j| (r0..=r1).any(|r| filled[r][c0 + j]));
+        if cols != [(0, c1 - c0)] {
+            todo.extend(cols.into_iter().map(|(a, b)| (r0, c0 + a, r1, c0 + b)));
+            continue;
+        }
+        let count = |r: usize| filled[r][c0..=c1].iter().filter(|&&x| x).count();
+        if r1 > r0 && c1 > c0 && count(r0) == 1 {
+            todo.push((r0 + 1, c0, r1, c1));
+        } else if r1 > r0 && c1 > c0 {
+            out.push((r0, c0, r1, c1));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Binam.SuggestedTables(libro) (extensión de Binam Data): una fila por bloque detectado en las hojas visibles. `Skip` y `First` son la fila
+/// y la columna (desde 0) dentro de la tabla de la hoja que da Excel.Workbook. No se sugiere el bloque que ocupa la hoja entera.
+fn suggested_tables(a: &[Value]) -> R<Value> {
+    let Some(book @ Value::Binary(_)) = a.first() else { return err("Expression.Error", "We cannot convert the value to type Binary.") };
+    let Value::Table(nav_table) = excel(std::slice::from_ref(book))? else { return err("Expression.Error", "Not a workbook.") };
+    let mut out = vec![];
+    for row in &nav_table.rows {
+        let (Value::Text(name), Value::Table(data), Value::Text(kind), Value::Bool(hidden)) = (&row[0], &row[1], &row[3], &row[4]) else { continue };
+        if &**kind != "Sheet" || *hidden {
+            continue;
+        }
+        let filled: Vec<Vec<bool>> = data.rows.iter().map(|r| r.iter().map(|v| !matches!(v, Value::Null)).collect()).collect();
+        let (h, w) = (filled.len(), filled.first().map_or(0, Vec::len));
+        for (r0, c0, r1, c1) in data_blocks(&filled) {
+            if (r0, c0, r1 + 1, c1 + 1) == (0, 0, h, w) || out.len() >= 200 {
+                continue;
+            }
+            let n = |x: usize| Value::Num(x as f64);
+            out.push(vec![Value::text(name.to_string()), n(r0), n(r1 - r0 + 1), n(c0), n(c1 - c0 + 1)]);
+        }
+    }
+    Ok(nav(out, &["Sheet", "Skip", "Height", "First", "Width"], &["text", "number", "number", "number", "number"]))
+}
+
+#[test]
+fn suggested_blocks_split_on_blank_rows_and_columns_and_drop_titles() {
+    let grid = |rows: &[&str]| rows.iter().map(|r| r.chars().map(|c| c == 'x').collect()).collect::<Vec<Vec<bool>>>();
+    // título pegado, dos bloques separados por fila vacía y uno al lado
+    let g = grid(&["x.....", "xx....", "xx....", "......", "xx..xx", "xx..xx", "....xx", "......", "x....."]);
+    assert_eq!(data_blocks(&g), vec![(1, 0, 2, 1), (4, 0, 5, 1), (4, 4, 6, 5)]);
+    // una hoja limpia es un solo bloque; una columna suelta o una fila suelta no son tablas
+    assert_eq!(data_blocks(&grid(&["xx", "x.", "xx"])), vec![(0, 0, 2, 1)]);
+    assert!(data_blocks(&grid(&["x", "x", "x"])).is_empty());
+    assert!(data_blocks(&grid(&["xxx"])).is_empty());
+    assert!(data_blocks(&[]).is_empty());
 }
 
 // ---------------------------------------------------------------- folder
@@ -1007,9 +1092,65 @@ mod cap_tests {
         cancel.cancel();
         crate::with_cancel(&cancel, || {
             assert!(parse_xml("<a/>").is_err());
-            assert!(parse_sheet(&doc.kids[0], &[], &[]).is_err());
+            assert!(parse_sheet(&doc.kids[0], &[], &[], false).is_err());
         });
-        assert!(parse_sheet(&doc.kids[0], &[], &[]).is_ok());
+        assert!(parse_sheet(&doc.kids[0], &[], &[], false).is_ok());
+    }
+
+    /// Zip sin comprimir; el lector no comprueba el CRC.
+    fn stored_zip(files: &[(&str, &str)]) -> Vec<u8> {
+        let (mut d, mut dir) = (vec![], vec![]);
+        for (name, body) in files {
+            let off = d.len() as u32;
+            let (n, len) = (name.len() as u16, body.len() as u32);
+            d.extend(0x04034b50u32.to_le_bytes());
+            d.extend([0; 14]);
+            d.extend(len.to_le_bytes());
+            d.extend(len.to_le_bytes());
+            d.extend(n.to_le_bytes());
+            d.extend([0; 2]);
+            d.extend(name.bytes());
+            d.extend(body.bytes());
+            dir.extend(0x02014b50u32.to_le_bytes());
+            dir.extend([0; 16]);
+            dir.extend(len.to_le_bytes());
+            dir.extend(len.to_le_bytes());
+            dir.extend(n.to_le_bytes());
+            dir.extend([0; 12]);
+            dir.extend(off.to_le_bytes());
+            dir.extend(name.bytes());
+        }
+        let (off, len) = (d.len() as u32, dir.len() as u32);
+        d.extend(dir);
+        d.extend(0x06054b50u32.to_le_bytes());
+        d.extend([0; 4]);
+        d.extend((files.len() as u16).to_le_bytes());
+        d.extend((files.len() as u16).to_le_bytes());
+        d.extend(len.to_le_bytes());
+        d.extend(off.to_le_bytes());
+        d.extend([0; 2]);
+        d
+    }
+
+    #[test]
+    fn date1904_workbooks_use_their_own_epoch() {
+        let first_column = |pr: &str, serials: [&str; 2]| -> Vec<Value> {
+            let sheet = format!("<worksheet><sheetData><row><c r=\"A1\" s=\"0\"><v>{}</v></c></row><row><c r=\"A2\" s=\"0\"><v>{}</v></c></row></sheetData></worksheet>", serials[0], serials[1]);
+            let book = stored_zip(&[
+                ("xl/workbook.xml", &format!("<workbook>{pr}<sheets><sheet name=\"S\" r:id=\"r1\"/></sheets></workbook>")),
+                ("xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"r1\" Target=\"worksheets/s.xml\"/></Relationships>"),
+                ("xl/styles.xml", "<styleSheet><cellXfs><xf numFmtId=\"14\"/></cellXfs></styleSheet>"),
+                ("xl/worksheets/s.xml", &sheet),
+            ]);
+            let Ok(Value::Table(nav)) = excel(&[Value::Binary(book.into())]) else { panic!("navigation table") };
+            let Value::Table(data) = &nav.rows[0][1] else { panic!("sheet data") };
+            data.rows.iter().map(|r| r[0].clone()).collect()
+        };
+        let day = |y, m, d| Value::Date(days_from_civil(y, m, d));
+        // the same day, 1462 serials apart
+        assert_eq!(first_column("", ["45748", "59"]), [day(2025, 4, 1), day(1900, 2, 28)]);
+        assert_eq!(first_column("<workbookPr date1904=\"1\"/>", ["44286", "0"]), [day(2025, 4, 1), day(1904, 1, 1)]);
+        assert_eq!(first_column("<workbookPr date1904=\"true\"/>", ["44286", "59"]), [day(2025, 4, 1), day(1904, 2, 29)]);
     }
 
     #[test]

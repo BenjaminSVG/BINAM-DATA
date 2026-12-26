@@ -25,6 +25,6 @@ Binam Data es una aplicación de escritorio local.
   - `%APPDATA%\Binam Data\privacy-accepted`: marca de que aceptaste este aviso.
   - `%LOCALAPPDATA%\Binam Data\webview\`: caché/perfil de WebView2 (local).
   - El instalador escribe en `%LOCALAPPDATA%\Programs\Binam Data` y en claves `HKCU` (entrada de desinstalación, asociación `.binam`).
-- **Borrar tus datos.** Si lo pides, el desinstalador borra los archivos de ajustes de `%APPDATA%\Binam Data` y el perfil de WebView2. No borra `copias` (copias de informes, con sus datos), `registros` ni el resto de `%LOCALAPPDATA%\Binam Data`: borra esa carpeta a mano para eliminarlos. Tus proyectos guardados nunca se borran. Puedes eliminar las entradas `Binam Data/…` desde el Administrador de credenciales de Windows.
+- **Borrar tus datos.** Si lo pides, el desinstalador borra los archivos de ajustes de `%APPDATA%\Binam Data` y, en `%LOCALAPPDATA%\Binam Data`, el perfil de WebView2 y las carpetas `recuperacion` y `actualizador`. No borra `copias` (copias de informes, con sus datos), `registros` ni el resto de `%LOCALAPPDATA%\Binam Data`: borra esa carpeta a mano para eliminarlos. Tus proyectos guardados nunca se borran. Puedes eliminar las entradas `Binam Data/…` desde el Administrador de credenciales de Windows.
 
 Consulta el [canal privado de seguridad](SECURITY.md) para informar de una vulnerabilidad.

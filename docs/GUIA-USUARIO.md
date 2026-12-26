@@ -1,6 +1,6 @@
 # Binam Data: guía de usuario
 
-Guía revisada el 26 de diciembre de 2026 para la versión 0.1.0, en preparación. Los pasos nuevos se comprobaron por lectura del código. Esta revisión no incluyó compilación, ejecución de pruebas ni uso de la aplicación.
+Guía revisada el 26 de diciembre de 2026 para la versión 0.1.0, en preparación. Los apartados de tema, tablas sugeridas, tablas relacionadas y confirmaciones tienen capturas en el tutorial hechas con la aplicación; el resto de pasos nuevos se comprobó por lectura del código.
 
 Para empezar con datos de ejemplo, sigue el [tutorial ilustrado Cómo se usa Binam Data](tutorial/README.md).
 
@@ -36,6 +36,7 @@ Requisitos y avisos:
 4. **Importar datos** (Inicio > Obtener datos). La ventana imita la de Desktop 2.159 (`notes/27`). Orígenes que funcionan:
    - Texto o CSV, JSON, XML, Libro de Excel (`.xlsx`/`.xlsm`; `.xls` 97-2003 también), Parquet, carpeta (con «Combinar»), página/tabla HTML local, tabla en blanco, consulta en blanco, SQLite y ODBC locales (cadena de conexión o DSN, SQL opcional de solo lectura).
    - Excel y CSV abren «Elegir datos» / vista previa; después «Cargar» o, en el desplegable del botón, «Transformar datos» (abre Power Query).
+   - En Excel, la carpeta **Tablas sugeridas** ofrece los bloques de datos hallados dentro de las hojas. En SQL Server y SQLite, **Seleccionar tablas relacionadas** marca, un salto por pulsación, las tablas unidas por claves foráneas.
    - SQL Server tiene ficha operativa (Importar o DirectQuery; ver «DirectQuery», probado solo con un servidor falso, sin SQL Server real). También tienen ficha operativa las bases guiadas por ODBC (ver más abajo), ODBC, «Página web» y OData. Orígenes como Dataverse, SharePoint o Azure muestran su ficha con el aviso «No disponible en Binam Data».
    - Detección por extensión y contenido: un `.ods` o PDF recibe un mensaje claro (ver tabla de formatos).
 5. **Abrir un `.pbip`.** Archivo > «Abrir proyecto de informe…»: pide la ruta de un `.pbip`, una carpeta de proyecto, una carpeta TMDL o un `model.bim`. Se importan modelo, medidas, relaciones, consultas M y el primer informe PBIR (visuales, posiciones, campos, filtros básicos, formato básico, marcadores, interacciones, tema). Lo que no se sabe representar se informa como diagnóstico (`OBCxxx`) y se conserva para reescribirlo. **Seguridad:** ejecuta las consultas M del proyecto (ver sección 8).
@@ -43,7 +44,10 @@ Requisitos y avisos:
 7. **Medidas y columnas.** Modelado > Nueva medida / columna / tabla / Medida rápida / Parámetro nuevo / Grupo de cálculo. Barra de fórmulas DAX con autocompletado, ayuda de firma y validación inmediata. También hay vista de consulta DAX (DEFINE/EVALUATE) con F5 o Ctrl+Intro.
 8. **Visuales.** Arrastra campos desde el panel Datos al lienzo o a los pozos; la galería de Visualizaciones cambia el tipo. Hay tarjeta, tabla, matriz (con subtotales, cálculos visuales y minigráficos), barras/columnas/apiladas/100 %, líneas, áreas, combinados, cintas, cascada, embudo, dispersión, circular, anillo, treemap, medidor, KPI, mapas (con diccionario embebido de ubicaciones, sin internet), segmentador, cuadro de texto, formas, imagen, botones. Algunos visuales de IA (elementos influyentes, esquema jerárquico, narrativa) son implementaciones propias locales, no los de Desktop. El panel Formato sigue el orden medido en Desktop 2.159 para los tipos de `notes/32`; los mapas de burbujas y de relleno no se pudieron medir.
 9. **Power Query.** Pestaña «Power Query»: editor M, pasos aplicados, vista previa, transformaciones de cinta, diálogos (Agrupar, Dividir, Combinar, Anexar, Dinamizar, Columna personalizada con validación en vivo por el motor M…), parámetros. Cargar al modelo y Actualizar. Los diálogos con datos reales se midieron en Desktop solo para una parte (ver `PARITY.md`).
-10. **Guardar y exportar.**
+10. **Tema de la interfaz.** El botón **Tema** de la barra de título ofrece **Claro**, **Oscuro** y **Usar el del sistema**. El informe conserva sus colores, también al imprimir.
+11. **Opciones.** Los cambios se aplican al pulsar **Aceptar**; **Cancelar**, Esc o la × los descartan.
+12. **Cambios sin guardar.** **Informe en blanco**, **Cargar ejemplo** y **Cerrar informe** preguntan si quieres guardar, descartar o cancelar.
+13. **Guardar y exportar.**
     - Guardar / Guardar como: `.binam` en escritorio y navegador. Se reabre.
     - Guardar como PBIP…: crea `.pbip`, `.SemanticModel` (TMDL) y `.Report` (PBIR). No sobrescribe y **no incluye datos**.
     - Exportar modelo: BIM o TMDL. «Exportar datos», en el menú «…» del visual, descarga un CSV. Para `.xlsx` y datos «subyacentes» (aproximados) usa **Archivo > Extensiones de BinamData > Datos de un objeto visual (.xlsx, datos subyacentes)…**. Ese menú ofrece además PNG de la página actual o de todas las páginas, `.pptx` (una imagen por página; no probado en PowerPoint), PDF por impresión (Ctrl+P, «Guardar como PDF» de WebView2).
@@ -233,6 +237,9 @@ Editor DAX: Ctrl+Espacio (sugerencias), flechas/Intro/Tab (aceptar), Esc, Alt+Ma
 ## 6. Límites conocidos
 
 Del estado real (detalle y cifras en `PARITY.md`):
+- La interfaz redondea los enteros de más de 16 cifras.
+- **Ctrl+Z** no deshace una medida creada.
+- **Seleccionar tablas relacionadas** solo está en SQL Server y SQLite.
 - DAX: la compatibilidad depende de la función y del modelo. Las funciones de semana basada en calendario (`STARTOFWEEK`, `TOTALWTD`…) reproducen el error medido cuando falta una referencia de calendario. Los casos pendientes están en `notes/38-dax-pendientes.md`.
 - M: 668 de 675 funciones, según el último recuento documentado (`notes/39`, `PARITY.md`), con implementaciones parciales. Las 7 restantes son conectores sin sondas. Las que existen como conector externo no se conectan.
 - Un solo hilo atiende en serie las peticiones al modelo, así que una consulta M lenta puede retrasar las demás (límite por defecto: 60 s, variable `BINAM_M_TIMEOUT_SECS`). Un despachador aparte atiende la cancelación de DirectQuery y devuelve 503 si la cola está llena.

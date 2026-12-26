@@ -278,14 +278,14 @@ for (const [op, needle] of [["Mín.", "List.Min"], ["Todas las filas", "each _"]
 const groupsOf = async () => (await p.locator(V + "#pq-rib .rgroup:visible .rg-name").allInnerTexts()).map((t) => t.trim());
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 for (const [t, g] of [["Transformar", ["Tabla", "Cualquier columna", "Columna de texto", "Columna de número", "Columna de fecha y hora", "Scripts"]], ["Agregar columna", ["General", "De texto", "De número", "De fecha y hora"]],
-  ["Vista", ["Diseño", "Vista previa de datos", "Columnas", "Parámetros", "Uso avanzado", "Dependencias"]], ["Herramientas", ["Diagnóstico del paso", "Diagnósticos de la sesión", "Opciones de diagnóstico"]], ["Ayuda", ["Ayuda", "Comunidad"]]]) {
+  ["Vista", ["Diseño", "Vista previa de datos", "Columnas", "Uso avanzado", "Dependencias"]], ["Herramientas", ["Diagnóstico del paso", "Diagnósticos de la sesión", "Opciones de diagnóstico"]], ["Ayuda", ["Ayuda", "Comunidad"]]]) {
   await tab(t); const got = await groupsOf(); check(eq(got, g), `grupos de ${t} como Desktop (${got.join(" | ")})`);
 }
 await tab("Ayuda");
 // Texto visible actualizado por el cambio de marca.
 check(eq((await p.locator(V + "#pq-rib .rbtn .lb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Aprendizaje guiado", "Documentación", "Vídeos de aprendizaje", "Soporte técnico", "Acerca de", "Blog de Microsoft Fabric", "Comunidad", "Guía para desarrolladores", "Ejemplos", "Galerías de la comunidad", "Enviar una idea"]), "botones de Ayuda como Desktop");
 await tab("Vista");
-check(eq((await p.locator(V + "#pq-rib .rbtn .lb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Configuración de la consulta", "Barra de fórmulas", "Monoespaciada", "Mostrar espacio en blanco", "Calidad de columnas", "Distribución de columnas", "Perfil de columna", "Ir a columna", "Permitir siempre", "Editor avanzado", "Dependencias de la consulta"]), "botones de Vista como Desktop");
+check(eq((await p.locator(V + "#pq-rib .rbtn .lb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Configuración de la consulta", "Barra de fórmulas", "Monoespaciada", "Mostrar espacio en blanco", "Calidad de columnas", "Distribución de columnas", "Perfil de columna", "Ir a columna", "Editor avanzado", "Dependencias de la consulta"]), "botones de Vista como Desktop");
 await tab("Herramientas");
 check(eq((await p.locator(V + "#pq-rib .rbtn .lb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Paso del diagnóstico", "Iniciar diagnósticos", "Detener diagnósticos", "Opciones de diagnóstico"]), "botones de Herramientas como Desktop");
 check((await rb("Detener diagnósticos").getAttribute("class")).includes("dis"), "Detener diagnósticos deshabilitado sin sesión");

@@ -102,8 +102,8 @@ await p.click('.tbi[data-act="options"]'); await modal().waitFor();
 const oc = await p.locator(".op-c").allInnerTexts();
 // notas/46 §1 (Desktop 2.160): las categorías medidas son «Editor de Power Query», «DirectQuery», «Script de R» y «Creación de scripts de Python»
 check(["General", "Carga de datos", "Editor de Power Query", "DirectQuery", "Script de R", "Creación de scripts de Python", "Seguridad", "Privacidad", "Configuración regional", "Configuración de página"].every((c) => oc.includes(c)), "Opciones: categorías de Desktop");
-await p.locator('.op-c[data-c="Configuración de página"]').click(); await p.locator('input[data-k="grid"]').check();
-await p.locator('.op-c[data-c="General"]').click(); await p.locator('input[data-k="statusbar"]').uncheck(); await p.click("#op-ok"); await settle(300);
+await p.locator('.op-c[data-c="General"]').click(); await p.locator('input[data-k="grid"]').check();
+await p.locator('input[data-k="statusbar"]').uncheck(); await p.click("#op-ok"); await settle(300);
 check(await p.locator(".statusbar").isHidden() && await p.evaluate(() => S.grid), "Opciones aplican barra de estado y cuadrícula");
 await p.reload(); await p.waitForSelector(".visual", { timeout: 20000 }); await settle(600);
 check(await p.locator(".statusbar").isHidden() && await p.locator("#canvas.grid").count() === 1, "Opciones persisten tras recargar");

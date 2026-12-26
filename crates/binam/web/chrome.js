@@ -20,14 +20,12 @@ ACT.dlg = (...a) => dlg(...a);
 function info(title, ...paras) { const m = dlg(title, paras.map((p) => h("p", {}, p)), []); m.querySelector(".md-f").append(h("span", { class: "sp" }), closeBtn(m, "Aceptar")); return m; }
 
 /* ---------- persisted options ---------- */
-const OPT_DEF = { grid: false, statusbar: true, ribbonMin: false, ribbonCompact: false, csvSep: ",", autosave: true, theme: 0,
+const OPT_DEF = { grid: false, statusbar: true, ribbonMin: false, ribbonCompact: false, csvSep: ",", theme: 0,
   // Opciones > Editor de Power Query (Desktop 2.160, notes/46 §1): cuatro marcadas, dos desmarcadas
-  pqQueryPanel: true, pqFormulaBar: true, pqMonoPreview: false, pqWhitespace: true, pqAllowParam: false, pqIntellisense: true,
-  // Opciones > DirectQuery (Desktop 2.160): se guarda aquí; Binam Data no ejecuta DirectQuery en vivo
-  dqSapHana: false };
+  pqQueryPanel: true, pqFormulaBar: true, pqMonoPreview: false, pqWhitespace: true, pqIntellisense: true };
 const OPT = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("binam.options") || "{}"); } catch { /* storage blocked */ } return { ...OPT_DEF, ...o }; })();
 window.OPT = OPT;
-function saveOpt() { try { localStorage.setItem("binam.options", JSON.stringify(OPT)); } catch { /* storage blocked */ } }
+function saveOpt(o = OPT) { try { localStorage.setItem("binam.options", JSON.stringify(o)); return true; } catch { return false; } }
 window.saveOpt = saveOpt; window.applyOpt = (...a) => applyOpt(...a);
 function applyOpt() {
   $(".statusbar").hidden = !OPT.statusbar;
@@ -37,7 +35,7 @@ function applyOpt() {
   try {
     if (typeof PQ !== "undefined" && PQ.opts) {
       PQ.opts.settings = !!OPT.pqQueryPanel; PQ.opts.formula = !!OPT.pqFormulaBar; PQ.opts.mono = !!OPT.pqMonoPreview;
-      PQ.opts.ws = !!OPT.pqWhitespace; PQ.opts.allowParam = !!OPT.pqAllowParam; PQ.opts.intellisense = OPT.pqIntellisense !== false;
+      PQ.opts.ws = !!OPT.pqWhitespace; PQ.opts.intellisense = OPT.pqIntellisense !== false;
       if (typeof layout === "function") layout();
       if (typeof pqRender === "function") pqRender();
     }
@@ -211,7 +209,7 @@ ACT.csv = () => getData("Todo");
 const NOTE = (t) => ({ t: "note", label: t });
 const OPTS = {
   GLOBAL: {
-    General: [{ t: "check", k: "ribbonMin", label: "Iniciar con la cinta de opciones contraída" }, { t: "check", k: "ribbonCompact", label: "Usar la cinta de opciones simplificada (una sola línea)" }, { t: "check", k: "statusbar", label: "Mostrar la barra de estado" }, { t: "check", k: "autosave", label: "Guardar el informe en el servidor local al editar" }, NOTE("Idioma de la interfaz: español (fijo en Binam Data).")],
+    General: [{ t: "check", k: "ribbonMin", label: "Iniciar con la cinta de opciones contraída" }, { t: "check", k: "ribbonCompact", label: "Usar la cinta de opciones simplificada (una sola línea)" }, { t: "check", k: "statusbar", label: "Mostrar la barra de estado" }, { t: "check", k: "grid", label: "Mostrar líneas de cuadrícula al abrir" }, NOTE("Idioma de la interfaz: español (fijo en Binam Data).")],
     "Carga de datos": [{ t: "check", k: "autoDate", label: "Fecha y hora automáticas: habilitar para los archivos nuevos" }, { t: "select", k: "csvSep", label: "Delimitador predeterminado al introducir datos", opts: [[",", "Coma"], [";", "Punto y coma"], ["\t", "Tabulación"]] }, NOTE("Los tipos de columna se detectan siempre a partir de los valores cargados.")],
     // Opciones medidas en Desktop 2.160 (notes/46 §1): «Editor de Power Query», «DirectQuery», «Script de R», «Creación de scripts de Python»
     "Editor de Power Query": [
@@ -221,14 +219,10 @@ const OPTS = {
       { t: "h", label: "Vista previa de datos" },
       { t: "check", k: "pqMonoPreview", label: "Mostrar el contenido de la vista previa con una fuente monoespaciada" },
       { t: "check", k: "pqWhitespace", label: "Mostrar los caracteres de espacio en blanco y nueva línea" },
-      { t: "h", label: "Parámetros" },
-      { t: "check", k: "pqAllowParam", label: "Permitir siempre la parametrización en los cuadros de diálogo de transformación y origen de datos" },
-      NOTE("La parametrización en cuadros de diálogo aún no está aplicada en Binam Data."),
       { t: "h", label: "Fórmula" },
       { t: "check", k: "pqIntellisense", label: "Habilite M Intellisense en la barra de fórmulas, el editor avanzado y el cuadro de diálogo de columna personalizada. (Editor de Power Query heredado)" },
     ],
     DirectQuery: [
-      { t: "check", k: "dqSapHana", label: "Tratar SAP HANA como origen relacional" },
       NOTE("Binam Data recupera en vivo las tablas DirectQuery de SQL Server con topes (no es el motor de Desktop). Los ajustes de abajo se guardan en el servidor local."),
     ],
     // Las páginas de scripts las dibuja options_script.js (contrato /api/scripting/*); aquí solo va el botón de la lista
@@ -242,13 +236,15 @@ const OPTS = {
   },
   "ARCHIVO ACTUAL": {
     "Carga de datos ": [{ t: "check", k: "autoDateFile", label: "Fecha y hora automáticas para el archivo actual (tablas LocalDateTable ocultas)" }, NOTE("Las consultas se actualizan al pulsar Actualizar o Cerrar y aplicar.")],
-    "Configuración de página": [{ t: "check", k: "grid", label: "Mostrar líneas de cuadrícula al abrir" }, NOTE("Tamaño de página: 16:9 (1280 × 720 px).")],
+    "Configuración de página": [NOTE("Tamaño de página: 16:9 (1280 × 720 px).")],
     "Configuración de informes": [NOTE("Las interacciones entre visuales se configuran por visual (Formato > Editar interacciones).")],
     "Seguridad ": [NOTE("Los roles de seguridad a nivel de fila se definen en Modelado > Administrar roles y se prueban con Ver como.")],
   },
 };
 function optionsDialog(first = "General") {
   let cur = first;
+  // Borrador: las casillas no tocan OPT hasta Aceptar; Cancelar, Escape y × lo descartan.
+  const draft = { ...OPT };
   const left = h("div", { class: "op-l" }), right = h("div", { class: "op-r" });
   const draw = () => {
     left.replaceChildren(...Object.entries(OPTS).flatMap(([g, cs]) => [h("div", { class: "op-g" }, g), ...Object.keys(cs).map((c) => h("button", {
@@ -256,14 +252,33 @@ function optionsDialog(first = "General") {
       onclick: () => { cur = c; draw(); left.querySelector(".op-c.on").focus(); },
     }, c.trim()))]));
     const spec = Object.values(OPTS).map((cs) => cs[cur]).find(Boolean) || [];
-    right.replaceChildren(h("h2", {}, cur.trim()), ...spec.map((s) => s.t === "check" ? optionSwitch(s.label, h("input", { type: "checkbox", "data-k": s.k, checked: !!OPT[s.k], onchange: (e) => (OPT[s.k] = e.target.checked) }))
-      : s.t === "select" ? h("label", { class: "op-row" }, s.label, h("select", { "data-k": s.k, onchange: (e) => (OPT[s.k] = e.target.value) }, s.opts.map(([v, t]) => h("option", { value: v, selected: OPT[s.k] === v }, t))))
+    right.replaceChildren(h("h2", {}, cur.trim()), ...spec.map((s) => s.t === "check" ? optionSwitch(s.label, h("input", { type: "checkbox", "data-k": s.k, checked: !!draft[s.k], onchange: (e) => (draft[s.k] = e.target.checked) }))
+      : s.t === "select" ? h("label", { class: "op-row" }, s.label, h("select", { "data-k": s.k, onchange: (e) => (draft[s.k] = e.target.value) }, s.opts.map(([v, t]) => h("option", { value: v, selected: draft[s.k] === v }, t))))
         : s.t === "h" ? h("h3", { style: "margin:14px 0 2px" }, s.label)
           : s.t === "btn" ? h("button", { onclick: s.act }, s.label) : h("p", { class: "muted" }, s.label)));
     if (cur === "Actualizaciones") VERSION.opciones(right);
   };
   const m = dlg("Opciones", [h("div", { class: "op" }, left, right)], [], "wide opbox");
-  m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "op-ok", onclick: () => { saveOpt(); applyOpt(); $("#canvas").classList.toggle("grid", S.grid = !!OPT.grid); m.remove(); toast("Opciones guardadas"); } }, "Aceptar"), h("button", { onclick: () => m.remove() }, "Cancelar"));
+  m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "op-ok", onclick: (e) => accept(e.currentTarget) }, "Aceptar"), h("button", { onclick: () => m.remove() }, "Cancelar"));
+  // Ajustes del servidor o del modelo que también esperan a Aceptar (hier.js, dq.js): clave -> función que guarda y lanza si falla.
+  m.pending = new Map();
+  async function accept(ok) {
+    ok.disabled = true;
+    try {
+      for (const commit of m.pending.values()) await commit();
+      const next = { ...OPT, ...draft };
+      delete next.autoDateFile; // vive en el modelo, no en las preferencias
+      const gridChanged = !!next.grid !== !!OPT.grid;
+      if (!saveOpt(next)) throw new Error("No se pudieron guardar las opciones en este equipo.");
+      Object.assign(OPT, next);
+      applyOpt();
+      if (gridChanged) {
+        $("#canvas").classList.toggle("grid", S.grid = !!OPT.grid);
+        document.querySelectorAll('.rbtn[data-act="grid"] .cbx').forEach((c) => c.classList.toggle("on", S.grid));
+      }
+      m.remove(); toast("Opciones guardadas");
+    } catch (err) { ok.disabled = false; toast(err.message, true); }
+  }
   draw();
 }
 ACT.options = (c) => optionsDialog(c || "General");

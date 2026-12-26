@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::window::{Icon, WindowBuilder};
+use tao::window::{Icon, Theme, WindowBuilder};
 use webview2_com::{take_pwstr, NavigationStartingEventHandler};
 use wry::{http::Uri, NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
@@ -44,6 +44,14 @@ enum Ev {
 
 fn dir(var: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Binam Data")
+}
+
+fn interface_theme(preference: &str) -> Option<Theme> {
+    match preference {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
 }
 
 fn error_box(msg: &str) {
@@ -226,7 +234,16 @@ pub fn run() {
     let mut st: Value = std::fs::read_to_string(&state_file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}));
     let num = |k: &str| st[k].as_i64();
     let (w, h) = (num("w").unwrap_or(1440).clamp(800, 10000) as u32, num("h").unwrap_or(900).clamp(500, 10000) as u32);
+    let theme_file = dir("APPDATA").join("ui-theme");
+    let theme = std::fs::read_to_string(&theme_file).unwrap_or_default();
+    let preference = match theme.as_str() {
+        "dark" => "dark",
+        "light" => "light",
+        _ => "system",
+    };
     let mut wb = WindowBuilder::new()
+        .with_theme(interface_theme(preference))
+        .with_visible(false)
         .with_title("Binam Data")
         .with_inner_size(PhysicalSize::new(w, h))
         .with_min_inner_size(LogicalSize::new(900, 600))
@@ -244,6 +261,11 @@ pub fn run() {
     }
     let window = std::sync::Arc::new(wb.build(&event_loop).expect("window"));
 
+    let background = if window.theme() == Theme::Dark {
+        (23, 27, 32, 255)
+    } else {
+        (230, 230, 230, 255)
+    };
     let mut ctx = WebContext::new(Some(dir("LOCALAPPDATA").join("webview")));
     let ipc_proxy = proxy.clone();
     let ipc_window = window.clone();
@@ -254,8 +276,8 @@ pub fn run() {
     if let Some(path) = project { allow_project(path); }
     let built = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(&start_url)
-        .with_background_color((230, 230, 230, 255))
-        .with_initialization_script(format!("if (window === window.top) {{\n{BRIDGE}\n{token_script}\nwindow.__BINAM_NATIVE__.privacy = {}; if (location.origin === {origin_json}) {{ window.__BINAM_NATIVE__.recuperacion = {recuperacion}; window.__BINAM_NATIVE__.recent = {recent}; window.__BINAM_NATIVE__.project = {project_json}; if (!sessionStorage.getItem('startupConsumed')) window.__BINAM_NATIVE__.startup = {startup_json}; }}\n}}", privacy_file.exists(), origin_json = json!(origin), startup_json = json!(startup), project_json = json!(project)))
+        .with_background_color(background)
+        .with_initialization_script(format!("if (window === window.top) {{\n{BRIDGE}\n{token_script}\nwindow.__BINAM_NATIVE__.privacy = {}; if (location.origin === {origin_json}) {{ window.__BINAM_NATIVE__.uiTheme = {theme_json}; window.__BINAM_NATIVE__.recuperacion = {recuperacion}; window.__BINAM_NATIVE__.recent = {recent}; window.__BINAM_NATIVE__.project = {project_json}; if (!sessionStorage.getItem('startupConsumed')) window.__BINAM_NATIVE__.startup = {startup_json}; }}\n}}", privacy_file.exists(), origin_json = json!(origin), theme_json = json!(preference), startup_json = json!(startup), project_json = json!(project)))
         .with_devtools(cfg!(debug_assertions))
         .with_browser_accelerator_keys(false)
         .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeOnRamp --disable-background-networking --disable-sync --no-first-run --force-webrtc-ip-handling-policy=disable_non_proxied_udp")
@@ -273,6 +295,13 @@ pub fn run() {
             }
             let m: Value = serde_json::from_str(req.body()).unwrap_or_default();
             match m["op"].as_str() {
+                Some("uiTheme") => {
+                    if let Some(value @ ("light" | "dark" | "system")) = m["value"].as_str() {
+                        ipc_window.set_theme(interface_theme(value));
+                        let _ = std::fs::create_dir_all(dir("APPDATA"));
+                        let _ = std::fs::write(&theme_file, value);
+                    }
+                }
                 Some("privacy") => {
                     let _ = std::fs::create_dir_all(privacy_file2.parent().unwrap());
                     let _ = std::fs::write(&privacy_file2, "accepted");
@@ -366,6 +395,7 @@ pub fn run() {
         return;
     }
 
+    window.set_visible(true);
     let mut server = Some(server);
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;

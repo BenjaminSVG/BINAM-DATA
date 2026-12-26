@@ -147,6 +147,21 @@ fn a_csv_is_opened_and_queried_without_sensitive_columns() {
 }
 
 #[test]
+fn a_csv_with_bad_thousands_groups_stays_text_and_warns() {
+    let mut c = Client::start(temp("millares"), &[]);
+    std::fs::write(c.dir.join("importes.csv"), "Malo;Bueno\n1.25;1.250\n2.50;3.000\n").unwrap();
+    let schema = c.ok("open_file", json!({"path": c.path("importes.csv")}));
+    let warnings = schema["avisos"].to_string();
+    assert!(warnings.contains("1 columna(s) quedan como texto"), "{schema}");
+    // 1.250 + 3.000; la otra columna no se puede sumar
+    let out = c.ok("run_dax", json!({"query": "EVALUATE ROW(\"t\", SUM(importes[Bueno]))"}));
+    assert!(out.to_string().contains("4250"), "{out}");
+    let grouped = c.ok("run_dax", json!({"query": "EVALUATE SUMMARIZECOLUMNS(importes[Malo], \"n\", COUNTROWS(importes))"}));
+    assert!(grouped.to_string().contains("1.25") && grouped.to_string().contains("2.50"), "{grouped}");
+    std::fs::remove_dir_all(c.close()).unwrap();
+}
+
+#[test]
 fn the_sensitive_mark_is_saved_with_the_project() {
     let mut c = Client::start(temp("marca"), &["--ocultar", "ventas[DNI]"]);
     c.ok("open_file", json!({"path": c.path("ventas.csv")}));

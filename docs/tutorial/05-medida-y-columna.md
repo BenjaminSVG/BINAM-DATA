@@ -40,6 +40,8 @@ Sigue en la pestaña **Modelado** y usa la tabla **ventas**.
 1. Abre la **Vista de tabla**. Si se muestra otra tabla, elige **ventas** en el panel **Datos**.
 2. La columna **Precio unitario** tiene un valor en cada fila.
 
+**Ojo:** Ctrl+Z no deshace una medida creada. Si no la quieres, elimínala desde el panel **Datos**.
+
 ---
 
 [← Relacionar tablas](04-relacionar.md) · [Índice](README.md) · [Hacer gráficos y filtros →](06-graficos-y-filtros.md)
