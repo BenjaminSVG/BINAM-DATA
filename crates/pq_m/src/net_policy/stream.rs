@@ -22,12 +22,94 @@ impl OutboundCancel {
     }
 }
 
+/// How the credential travels.
+#[derive(Clone, Copy)]
+pub enum Auth {
+    Bearer,
+    /// `x-api-key` más la versión de la Messages API.
+    Anthropic,
+}
+
 /// The host has explicitly configured this destination. Loopback uses the same port
 /// restrictions as M. Remote connections require the network switch and public IPs.
 /// No redirects, proxy, compression or response-body logging.
 pub fn fixed_json_post<T>(
     policy: &NetworkPolicy,
     destination: &str,
+    auth: Auth,
+    key: Option<&[u8]>,
+    body: &[u8],
+    timeout: Duration,
+    cancel: &OutboundCancel,
+    consume: impl FnOnce(u16, &mut dyn Read) -> T,
+) -> R<T> {
+    fixed_request(
+        policy,
+        destination,
+        "POST",
+        "application/json",
+        "text/event-stream, application/json",
+        MAX_STREAM,
+        auth,
+        key,
+        body,
+        timeout,
+        cancel,
+        consume,
+    )
+}
+
+/// Host-only GitHub transport. The caller supplies a path relative to a fixed origin.
+pub fn github_request<T>(
+    oauth: bool,
+    method: &str,
+    path: &str,
+    key: Option<&[u8]>,
+    body: &[u8],
+    consume: impl FnOnce(u16, &mut dyn Read) -> T,
+) -> R<T> {
+    if !path.starts_with('/')
+        || path.starts_with("//")
+        || path.contains(['\\', '#'])
+        || !matches!(method, "GET" | "POST" | "PUT" | "PATCH" | "DELETE")
+    {
+        return Err(fail("Invalid GitHub path."));
+    }
+    let (origin, content_type, limit) = if oauth {
+        (
+            "https://github.com",
+            "application/x-www-form-urlencoded",
+            MAX_STREAM,
+        )
+    } else {
+        ("https://api.github.com", "application/json", 160 << 20)
+    };
+    let mut policy = NetworkPolicy::default();
+    policy.allow = true;
+    fixed_request(
+        &policy,
+        &format!("{origin}{path}"),
+        method,
+        content_type,
+        "application/json",
+        limit,
+        Auth::Bearer,
+        key,
+        body,
+        Duration::from_secs(15),
+        &OutboundCancel::default(),
+        consume,
+    )
+}
+
+fn fixed_request<T>(
+    policy: &NetworkPolicy,
+    destination: &str,
+    method: &str,
+    content_type: &str,
+    accept: &str,
+    request_limit: usize,
+    auth: Auth,
     key: Option<&[u8]>,
     body: &[u8],
     timeout: Duration,
@@ -45,7 +127,7 @@ pub fn fixed_json_post<T>(
     }
     if key.is_some_and(|key| {
         key.is_empty() || key.len() > 2560 || !key.iter().all(u8::is_ascii_graphic)
-    }) || body.len() > MAX_STREAM
+    }) || body.len() > request_limit
     {
         return Err(fail("Invalid HTTP request."));
     }
@@ -60,11 +142,18 @@ pub fn fixed_json_post<T>(
     let mut socket = connect(config.as_ref(), &url, &addresses, deadline, Some(cancel))?;
     let target = &url[url::Position::BeforePath..];
     let host = &url[url::Position::BeforeHost..url::Position::AfterPort];
-    write!(socket, "POST {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nAccept-Encoding: identity\r\nAccept: text/event-stream, application/json\r\nContent-Type: application/json\r\nContent-Length: {}\r\n", body.len()).map_err(io_error)?;
-    if let Some(key) = key {
+    write!(socket, "{method} {target} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Binam-Data\r\nConnection: close\r\nAccept-Encoding: identity\r\nAccept: {accept}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n", body.len()).map_err(io_error)?;
+    if matches!(auth, Auth::Anthropic) {
         socket
-            .write_all(b"Authorization: Bearer ")
+            .write_all(b"anthropic-version: 2026-10-21\r\n")
             .map_err(io_error)?;
+    }
+    if let Some(key) = key {
+        let name: &[u8] = match auth {
+            Auth::Bearer => b"Authorization: Bearer ",
+            Auth::Anthropic => b"x-api-key: ",
+        };
+        socket.write_all(name).map_err(io_error)?;
         socket.write_all(key).map_err(io_error)?;
         socket.write_all(b"\r\n").map_err(io_error)?;
     }
@@ -74,6 +163,9 @@ pub fn fixed_json_post<T>(
     let mut socket = BufReader::new(socket);
     let (status, headers) = read_head(&mut socket)?;
     if !(200..=299).contains(&status) {
+        return Ok(consume(status, &mut io::empty()));
+    }
+    if status == 204 {
         return Ok(consume(status, &mut io::empty()));
     }
     if header(&headers, "content-encoding")?.is_some_and(|v| !v.eq_ignore_ascii_case("identity")) {

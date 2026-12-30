@@ -251,7 +251,7 @@ Del estado real (detalle y cifras en `PARITY.md`):
 - Los ejecutables carecen de firma de código.
 - Mapas: las ubicaciones se resuelven con un diccionario embebido. Puedes usar latitud y longitud para las que falten.
 - La seguridad de filas con «filtro de seguridad en ambas direcciones» de una relación solo se guarda; el motor no lo aplica.
-- Hay botones de cinta sin función: aparecen desactivados o con el aviso «función local que Binam Data aún no ha implementado» / «servicio en la nube» (informe paginado, Power Apps, Power Automate, Copilot…).
+- Hay botones de cinta sin función: aparecen desactivados o con el aviso «función local que Binam Data aún no ha implementado» / «servicio en la nube» (informe paginado, Power Apps, Power Automate…). El botón «AI Chat» abre el asistente, apagado de fábrica: se configura en Opciones > Asistente IA.
 
 ### Mapas en línea (Windows)
 

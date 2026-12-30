@@ -112,6 +112,7 @@ try {
   await lightColor("#view-pq", "background-color", "rgb(255, 255, 255)");
   await p.locator('#leftnav [data-view="report"]').click();
   const canvas = await background("#canvas");
+  check(await background("#canvaswrap") === "rgb(230, 230, 230)", "El margen conserva el fondo gris en claro");
   await choose("Oscuro");
   check(await palette() === "dark", "Oscuro se aplica desde la barra de título");
   await p.reload();
@@ -125,6 +126,7 @@ try {
   await p.waitForFunction(() => typeof S !== "undefined" && S.report);
   await p.locator("#canvas .visual").first().waitFor();
   check(await background("#canvas") === canvas, "El fondo del informe conserva su color");
+  check(await background("#canvaswrap") === "rgb(255, 255, 255)", "El margen del informe es blanco en oscuro");
   check(await p.locator("#canvas").evaluate((el) => getComputedStyle(el).colorScheme) === "light", "Los controles del lienzo conservan el esquema claro");
   await contrast("#projname");
   await contrast("#menutabs .mt.on");
@@ -181,6 +183,20 @@ try {
   check(await p.locator("#printroot").evaluate((el) => getComputedStyle(el).colorScheme) === "light", "Impresión conserva el esquema claro");
   await p.emulateMedia({ media: "screen" });
   await p.evaluate(() => M5.endPdf());
+
+  // Texto guía del lienzo vacío sobre un fondo de página configurado (oscuro y claro), con la interfaz oscura.
+  await p.locator('#leftnav [data-view="report"]').click();
+  await p.evaluate(() => addPage());
+  for (const color of ["#101010", "#fde2ca"]) {
+    await p.evaluate((c) => { page().bg = { color: c }; renderAll(); }, color);
+    await p.locator("#emptypage h2").waitFor();
+    const ratio = await p.evaluate(() => {
+      const lum = (css) => css.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const a = lum(getComputedStyle(document.querySelector("#emptypage h2")).color), b = lum(getComputedStyle(document.querySelector("#canvas")).backgroundColor);
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    });
+    check(ratio >= 4.5, `texto guía sobre ${color}: contraste ${ratio.toFixed(2)}:1`);
+  }
 
   await choose("Claro");
   await p.emulateMedia({ colorScheme: "dark" });

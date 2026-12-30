@@ -94,6 +94,18 @@ await p.locator('#vizpane .fhead[data-sec="effects"]').click();
 check((await p.locator('#vizpane .fhead[data-sec="shadow"]').count()) === 1, "Efectos contiene Fondo, Borde, Sombra");
 await p.locator('#vizpane .fhead[data-sec="title"]').click();
 await p.locator('#vizpane [data-fmt="title.text"]').fill("Título guardado");
+await p.locator('#vizpane [data-fmt="title.subtitle"]').fill("Subtítulo propio");
+await settle(400);
+check((await p.locator(`.visual[data-id="${col}"] .pbi-subtitle`).innerText()) === "Subtítulo propio", "Subtítulo del formato de Título se ve al momento");
+// escribir de seguido en un campo de formato es un solo paso de Deshacer
+const sub = p.locator('#vizpane [data-fmt="title.subtitle"]');
+await sub.fill(""); await sub.pressSequentially("Escrito", { delay: 30 });
+await settle(400);
+await p.locator("#btn-undo").click(); await settle(900);
+check(await p.evaluate((id) => !visual(id).format.title?.subtitle, col), "lo escrito se deshace de una vez");
+await p.locator("#btn-redo").click(); await settle(900);
+check(await p.evaluate((id) => visual(id).format.title.subtitle === "Escrito", col), "y Rehacer lo recupera");
+await p.evaluate((id) => { IX.select([id], id); renderViz(); }, col);
 
 // guardar y cargar conserva valores
 await p.evaluate(() => { const v = visual(S.sel); v.format.grid = { ...v.format.grid, color: "#123456" }; saveReport(); });

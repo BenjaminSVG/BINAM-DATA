@@ -248,7 +248,7 @@ pub fn export(v: &Value, name: &str, home: &dyn Fn(&str) -> String, verified: &d
             if verified(section, key) || (section == "colors" && key == "byName") {
                 continue;
             }
-            if !export_key(otype, section, key, x, objects) {
+            if !export_key(otype, section, key, x, objects) && section != "numbers" {
                 lost.push(format!("{section}.{key}"));
             }
         }

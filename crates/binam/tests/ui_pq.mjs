@@ -224,7 +224,7 @@ await p.locator(".pq-enter thead th.add").click(); await p.locator(".pq-enter tb
 await dlgOk();
 check(/#table\(/.test(await qtext()) && (await p.locator(V + ".pq-item").count()) === 4, "Especificar datos crea una consulta con #table");
 await p.locator(V + '#pq-rib .rbtn[data-l*="Nuevo"]').first().click(); await p.locator(".pq-pop .pq-mi", { hasText: "Más..." }).click();
-check((await p.locator(".pq-tile").count()) >= 10 && (await p.locator(".pq-tile.dis").count()) >= 3, "Obtener datos lista conectores (algunos deshabilitados: SQL Server, PostgreSQL y MySQL; ODBC, SQLite, XML, PDF y Parquet ya se pueden elegir)");
+check((await p.locator(".pq-tile").count()) >= 10 && (await p.locator(".pq-tile.dis").count()) === 0, "Obtener datos lista conectores y ninguno está deshabilitado (SQL Server, PostgreSQL y MySQL abren su ficha)");
 await p.screenshot({ path: `${out}/pq-7-origen.png` });
 await p.locator(".pq-tile", { hasText: "Consulta en blanco" }).click(); await dlgOk();
 check((await p.locator(V + ".pq-item").count()) === 5, "Consulta en blanco");

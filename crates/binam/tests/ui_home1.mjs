@@ -12,6 +12,7 @@ const errors = [];
 p.on("console", (m) => m.type() === "error" && !/Executing inline event handler violates the following Content Security Policy/.test(m.text()) && errors.push(m.text()));
 p.on("pageerror", (e) => errors.push(String(e)));
 p.on("dialog", (d) => d.accept(d.type() === "prompt" ? "https://example.com/x" : undefined));
+await (await import("./aceptar.mjs")).aceptar(p, "https://example.com/x");
 let pass = 0, fail = 0;
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const wait = (ms = 400) => p.waitForTimeout(ms);
@@ -147,7 +148,7 @@ check((await p.locator('#ribbon .rbtn[data-act="copy"]').getAttribute("aria-labe
 check((await p.locator('#ribbon [data-g="Portapapeles"] .rbtn').allInnerTexts()).map((t) => t.trim()).join("|") === "Pegar|Cortar|Copia|Copiar formato", "Portapapeles: Pegar | Cortar | Copia | Copiar formato");
 check((await p.locator('#ribbon .rbtn[data-act="paste"] .lb svg').count()) === 0, "Pegar sin menú ni flecha");
 await p.evaluate(() => IX.select([page().visuals.find((x) => x.type === "textbox").id])); await p.locator("#canvas .visual .tbx").first().click(); await wait(300);
-check((await p.locator('.tbx-bar [aria-label="Valor"][aria-disabled="true"]').count()) === 1 && (await p.locator('.tbx-bar [aria-label="Revisión"][aria-disabled="true"]').count()) === 1, "barra: botones Valor y Revisión presentes y desactivados");
+check((await p.locator('.tbx-bar [aria-label="Valor"]:not([aria-disabled])').count()) === 1 && (await p.locator('.tbx-bar [aria-label="Revisión"][aria-disabled="true"]').count()) === 1, "barra: botón Valor activo y Revisión desactivado");
 check((await p.locator('.tbx-bar select[aria-label="Fuente"] option').first().innerText()) === "Segoe UI" && (await p.locator('.tbx-bar select[aria-label="Tamaño de fuente"] option').first().innerText()) === "10,5", "barra: fuente Segoe UI y tamaño 10,5");
 await p.mouse.click(5, 500); await wait(300);
 check(errors.length === 0, "sin errores de consola" + (errors.length ? ": " + errors[0].slice(0, 120) : ""));

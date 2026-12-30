@@ -88,7 +88,7 @@ check(!!(await modal()), "Acerca de: abre el diálogo"); await closeModal();
 await p.click("#st-n-opts"); await wait(300);
 check(/Opciones/.test((await modal()) || ""), "Opciones y configuración: abre las opciones"); await closeModal();
 await p.click("#st-n-signin"); await wait(300);
-check(/sesión/.test((await modal()) || ""), "Iniciar sesión: aviso honesto (Binam Data no usa cuentas)"); await closeModal();
+check((await modal()) === "Cuenta de GitHub", "Iniciar sesión: cuenta de GitHub"); await p.click("#gh-perfil"); check((await modal()) === "Perfil local", "Cuenta de GitHub: perfil local"); await closeModal();
 
 await p.click("#st-card-sample"); await p.waitForFunction(() => !document.querySelector("#startscreen") || document.querySelector("#startscreen").hidden, null, { timeout: 20000 }); await wait(600);
 check(!(await vis("#startscreen")), "Empezar con datos de muestra: carga el ejemplo y oculta Inicio");
@@ -148,7 +148,7 @@ check((await p.evaluate(() => [...document.querySelectorAll(".st-row")].map((r) 
 await p.mouse.click(900, 700); await wait(150);
 check(!(await vis(".st-fmenu")), "un clic fuera cierra el menú del filtro");
 await p.click('.st-pill[data-tab="Compartido conmigo"]'); await wait(200);
-check(/no usa cuentas/.test(await txt("#st-empty") || "") && (await p.evaluate(() => document.querySelector('.st-pill[data-tab="Compartido conmigo"]').classList.contains("on"))), "Compartido conmigo: aviso honesto y pestaña activa");
+check(/carpeta compartida/.test(await txt("#st-empty") || "") && (await p.locator("#st-shared-open").count()) === 1 && (await p.evaluate(() => document.querySelector('.st-pill[data-tab="Compartido conmigo"]').classList.contains("on"))), "Compartido conmigo: permite abrir un informe compartido");
 await p.click('.st-pill[data-tab="Recientes"]'); await wait(200);
 await p.evaluate(() => { document.querySelector("#st-filter").value = ""; });
 // clic en una fila reciente: el ejemplo se vuelve a abrir

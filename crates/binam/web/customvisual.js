@@ -9,15 +9,15 @@ const CustomVisual = (() => {
 
   function confirm(visual, execute = false) {
     return new Promise((resolve) => {
-      const title = execute ? "Ejecutar un objeto visual" : "Importar un objeto visual";
-      const cancel = h("button", { value: "cancel", autofocus: true }, "Cancelar");
+      const title = execute ? tr("Ejecutar un objeto visual") : tr("Importar un objeto visual");
+      const cancel = h("button", { value: "cancel", autofocus: true }, tr("Cancelar"));
       const dialog = h("dialog", { "aria-label": title },
         h("form", { method: "dialog" },
           h("h2", {}, fileIcon("pbiviz", 24, true), " ", title),
           h("p", {}, visual.name + (visual.version ? " · " + visual.version : "")),
           h("p", {}, execute
-            ? "Este código de terceros recibirá los datos de los campos del visual. Se ejecutará en un marco aislado sin acceso a los archivos ni a la API de Binam Data."
-            : "Este paquete contiene código de terceros. Binam Data guardará el archivo con el informe como recurso inactivo."),
+            ? tr("Este código de terceros recibirá los datos de los campos del visual. Se ejecutará en un marco aislado sin acceso a los archivos ni a la API de Binam Data.")
+            : tr("Este paquete contiene código de terceros. Binam Data guardará el archivo con el informe como recurso inactivo.")),
           h("p", {}, "SHA-256 " + visual.hash),
           cancel, h("button", { value: "accept" }, execute ? "Ejecutar" : "Importar")));
       dialog.addEventListener("close", () => {
@@ -313,14 +313,14 @@ const CustomVisual = (() => {
         const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
         const response = await fetch("/api/customvisual/prepare", { method: "POST", body: bytes, signal });
         const prepared = await response.json();
-        if (!response.ok) throw new Error(prepared.error || "No se pudo preparar el marco.");
+        if (!response.ok) throw new Error(prepared.error || tr("No se pudo preparar el marco."));
         if (!live()) return;
         const expected = "/cv/" + pkg.hash + "/frame.html?ticket=" + prepared.ticket;
-        if (prepared.src !== expected || !/^[\da-f]{48}$/.test(prepared.ticket)) throw new Error("Marco inválido.");
+        if (prepared.src !== expected || !/^[\da-f]{48}$/.test(prepared.ticket)) throw new Error(tr("Marco inválido."));
         const frame = h("iframe", { sandbox: "allow-scripts", referrerpolicy: "no-referrer",
           title: pkg.name, style: "width:100%;height:100%;border:0;display:block" });
         const tip = h("div", { hidden: true, role: "tooltip", style: "position:absolute;top:12px;left:12px;z-index:4;padding:6px;background:var(--surface,#fff);box-shadow:0 1px 6px #888;pointer-events:none" });
-        const deadline = setTimeout(() => { message("El objeto visual no respondió en 10 segundos."); controller.abort(); }, 10000);
+        const deadline = setTimeout(() => { message(tr("El objeto visual no respondió en 10 segundos.")); controller.abort(); }, 10000);
         const monitor = setInterval(() => { if (!live() || !frame.isConnected) controller.abort(); }, 250);
         signal.addEventListener("abort", () => { clearInterval(monitor); clearTimeout(deadline); frame.remove(); }, { once: true });
         let ready = false;
@@ -328,7 +328,7 @@ const CustomVisual = (() => {
         let requests = 0;
         const send = (type, value) => {
           const payload = JSON.stringify({ ticket: prepared.ticket, type, value });
-          if (payload.length > 1048576) throw new Error("El resultado excede el límite del marco.");
+          if (payload.length > 1048576) throw new Error(tr("El resultado excede el límite del marco."));
           frame.contentWindow.postMessage(payload, "*");
         };
         const group = result.group[0]?.field;
@@ -376,10 +376,10 @@ const CustomVisual = (() => {
             let url;
             try { url = new URL(m.value); } catch { return; }
             if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
-            const button = h("button", { onclick: () => {
-              if (window.confirm("¿Abrir este vínculo en el navegador?\n" + url.href)) window.open(url.href, "_blank", "noopener,noreferrer");
+            const button = h("button", { onclick: async () => {
+              if (await DLG.confirm(tr("¿Abrir este vínculo en el navegador?\n") + url.href, { ok: "Abrir" })) window.open(url.href, "_blank", "noopener,noreferrer");
               button.remove();
-            } }, "Abrir vínculo");
+            } }, tr("Abrir vínculo"));
             tip.replaceChildren(button);
             tip.hidden = false;
           } else if (m.type === "warning" && ready && typeof m.value === "string") {
@@ -406,7 +406,7 @@ const CustomVisual = (() => {
           } catch (error) { message(error.message); }
           finally { button.disabled = false; }
         } }, "Habilitar este visual");
-        message("Confirma la ejecución del código de terceros.", button);
+        message(tr("Confirma la ejecución del código de terceros."), button);
       }
     } catch (error) {
       message(error.message);
@@ -415,34 +415,34 @@ const CustomVisual = (() => {
 
   async function importFile(file) {
     const report = S.report;
-    if (!report) throw new Error("Abre un informe antes de importar un visual.");
-    if (file.size > maxPackage) throw new Error("El paquete supera los 25 MiB.");
+    if (!report) throw new Error(tr("Abre un informe antes de importar un visual."));
+    if (file.size > maxPackage) throw new Error(tr("El paquete supera los 25 MiB."));
     const response = await fetch("/api/customvisual/inspect", {
       method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
     });
     const visual = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(visual?.error || "No se pudo validar el paquete.");
+    if (!response.ok) throw new Error(visual?.error || tr("No se pudo validar el paquete."));
     let approved = false;
     try { approved = localStorage.getItem(approvalKey(visual.hash)) === "1"; } catch {}
     if (!approved && !(await confirm(visual))) return;
     const data = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result.split(",", 2)[1]);
-      reader.onerror = () => reject(new Error("No se pudo leer el paquete."));
+      reader.onerror = () => reject(new Error(tr("No se pudo leer el paquete.")));
       reader.readAsDataURL(file);
     });
-    if (report !== S.report) throw new Error("El informe cambió durante la importación.");
+    if (report !== S.report) throw new Error(tr("El informe cambió durante la importación."));
     const packages = report.meta?.customVisuals || {};
-    if (Object.hasOwn(packages, visual.hash)) return toast("El paquete ya está en el informe.");
+    if (Object.hasOwn(packages, visual.hash)) return toast(tr("El paquete ya está en el informe."));
     const total = Object.values(packages).reduce((sum, pack) => sum + (pack?.package?.length || 0), data.length);
     if (total > Math.ceil(maxReportPackages / 3) * 4) {
-      throw new Error("Se alcanzó el límite de paquetes del informe.");
+      throw new Error(tr("Se alcanzó el límite de paquetes del informe."));
     }
     report.meta = { ...report.meta, customVisuals: { ...packages, [visual.hash]: { ...visual, package: data } } };
     try { localStorage.setItem(approvalKey(visual.hash), "1"); } catch {}
     saveReport();
     renderViz();
-    toast("Objeto visual importado como recurso inactivo.");
+    toast(tr("Objeto visual importado como recurso inactivo."));
   }
 
   function pick() {
@@ -451,7 +451,7 @@ const CustomVisual = (() => {
     input.addEventListener("change", () => {
       const file = input.files[0];
       input.remove();
-      if (file) importFile(file).catch((error) => ACT.notice("Importar un objeto visual", error.message));
+      if (file) importFile(file).catch((error) => ACT.notice(tr("Importar un objeto visual"), error.message));
     }, { once: true });
     document.body.append(input);
     input.click();
@@ -461,10 +461,10 @@ const CustomVisual = (() => {
     try {
       const settings = await api("GET", "/api/settings/network");
       status.textContent = settings.allow_network
-        ? "El catálogo de AppSource todavía no está disponible."
-        : "Activa la red en Opciones.";
+        ? tr("El catálogo de AppSource todavía no está disponible.")
+        : tr("Activa la red en Opciones.");
     } catch {
-      status.textContent = "No se pudo consultar la configuración de red.";
+      status.textContent = tr("No se pudo consultar la configuración de red.");
     }
   }
 

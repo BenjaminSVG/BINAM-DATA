@@ -10,7 +10,7 @@
    whether a field can sit in several folders, how Desktop stores synonyms (linguistic metadata of the culture). */
 window.MET = (() => {
   const meta = () => (S.model && S.model.meta) || {};
-  const CATS = [["", "Sin categorizar"], ["Address", "Dirección"], ["Place", "Lugar"], ["City", "Ciudad"], ["County", "Condado"], ["StateOrProvince", "Estado o provincia"], ["PostalCode", "Código postal"], ["Country", "País o región"], ["Continent", "Continente"], ["Latitude", "Latitud"], ["Longitude", "Longitud"], ["WebUrl", "Dirección URL web"], ["ImageUrl", "Dirección URL de la imagen"], ["Barcode", "Código de barras"]];
+  const CATS = [["", tr("Sin categorizar")], ["Address", "Dirección"], ["Place", "Lugar"], ["City", "Ciudad"], ["County", "Condado"], ["StateOrProvince", "Estado o provincia"], ["PostalCode", "Código postal"], ["Country", "País o región"], ["Continent", "Continente"], ["Latitude", "Latitud"], ["Longitude", "Longitud"], ["WebUrl", "Dirección URL web"], ["ImageUrl", "Dirección URL de la imagen"], ["Barcode", "Código de barras"]];
   const catsFor = (type) => CATS.filter(([id]) => (type === "number" ? !id || ["PostalCode", "Latitude", "Longitude"].includes(id) : type === "text" ? id !== "Latitude" && id !== "Longitude" : !id));
   const GEO_ORDER = { City: ["city", "region", "country"], Place: ["city", "region", "country"], StateOrProvince: ["region", "country"], County: ["region", "country"], Country: ["country", "region"], Continent: ["country"] };
   const catOf = (t, c) => ((meta().cols || {})[`${t}[${c}]`] || {}).cat || "";
@@ -23,16 +23,16 @@ window.MET = (() => {
   const normFolder = (s) => String(s || "").split(";").map((f) => f.split("\\").map((x) => x.trim()).filter(Boolean).join("\\")).filter(Boolean).join(";");
   const pathsOf = (raw) => normFolder(raw).split(";").filter(Boolean).map((p) => p.split("\\"));
   const folderOf = (f) => (f.kind === "measure" ? ((meta().measures || {})[f.name] || {}).folder : ((meta().cols || {})[`${f.table}[${f.column}]`] || {}).folder) || "";
-  const folderField = (kind, table, name, cur) => wrap("Carpeta de visualización", h("input", { id: "pr-folder", "aria-label": "Carpeta de visualización", placeholder: "Carpeta\\Subcarpeta", value: cur || "",
+  const folderField = (kind, table, name, cur) => wrap(tr("Carpeta de visualización"), h("input", { id: "pr-folder", "aria-label": tr("Carpeta de visualización"), placeholder: tr("Carpeta\\Subcarpeta"), value: cur || "",
     onchange: (e) => post("/api/displayfolder", { kind, table, name, folder: e.target.value }) }));
 
   /* ---------- data category and synonyms ---------- */
-  const catField = (table, col, type, cur) => wrap("Categoría de datos", h("select", { id: "pr-cat", "aria-label": "Categoría de datos", onchange: (e) => post("/api/datacategory", { table, name: col, category: e.target.value }) },
+  const catField = (table, col, type, cur, id = "pr-cat") => wrap(tr("Categoría de datos"), h("select", { id, "aria-label": tr("Categoría de datos"), onchange: (e) => post("/api/datacategory", { table, name: col, category: e.target.value }) },
     catsFor(type).map(([id, l]) => h("option", { value: id, selected: (cur || "") === id }, l))));
   const synField = (bucket, key, _x, label) => {
     const m = bucket === "cols" ? key.match(/^(.*)\[(.*)\]$/) : null;
     const body = bucket === "cols" ? { kind: "column", table: m[1], name: m[2] } : bucket === "measures" ? { kind: "measure", name: key } : { kind: "table", table: key };
-    return wrap(label || "Sinónimos", h("input", { id: "pr-syn", "aria-label": "Sinónimos", placeholder: "sinónimo 1, sinónimo 2", value: synOf(bucket, key).join(", "),
+    return wrap(label || "Sinónimos", h("input", { id: "pr-syn", "aria-label": tr("Sinónimos"), placeholder: tr("sinónimo 1, sinónimo 2"), value: synOf(bucket, key).join(", "),
       onchange: (e) => post("/api/synonyms", { ...body, synonyms: e.target.value }) }));
   };
   // synonyms registered for a field name (any table/column/measure with that name), for Q&A
@@ -43,6 +43,39 @@ window.MET = (() => {
     for (const [k, v] of Object.entries(m.tables || {})) if (k.toLowerCase() === n) out.push(...(v.syn || []));
     return out;
   };
+  /* «Preparación de datos para IA», «Configuración de Preguntas y respuestas» y «Esquema lingüístico»: descripciones y sinónimos del modelo en una sola tabla.
+     Se guardan en meta.{tables|cols|measures}[clave].{desc, syn}; el visual de Preguntas y respuestas usa los sinónimos. */
+  const prep = (title) => {
+    const tables = S.model.tables || []; if (!tables.length) return toast(tr("No hay datos en el modelo."), true);
+    const edits = new Map(), box = h("div", { style: "max-height:52vh;overflow:auto" });
+    const itemsOf = (t) => [["tables", t.name, t.name, { kind: "table", table: t.name }],
+      ...t.columns.map((c) => ["cols", `${t.name}[${c.name}]`, c.name, { kind: "column", table: t.name, name: c.name }]),
+      ...(S.model.measures || []).filter((m) => m.home === t.name).map((m) => ["measures", m.name, "[" + m.name + "]", { kind: "measure", name: m.name }])];
+    const draw = (name) => {
+      const rows = itemsOf(tables.find((t) => t.name === name)).map(([b, k, label, body]) => {
+        const id = b + "\u0000" + k, saved = (meta()[b] || {})[k] || {}, cur = edits.get(id) || { b, k, body, desc: saved.desc || "", syn: (saved.syn || []).join(", ") };
+        const set = (p) => (e) => { cur[p] = e.target.value; edits.set(id, cur); };
+        return h("tr", { "data-key": k }, h("td", {}, b === "tables" ? h("b", {}, label) : label),
+          h("td", {}, h("textarea", { rows: 1, class: "prep-desc", style: "width:260px", "aria-label": tr("Descripción") + " " + label, value: cur.desc, oninput: set("desc") })),
+          h("td", {}, h("input", { class: "prep-syn", style: "width:220px", placeholder: tr("sinónimo 1, sinónimo 2"), "aria-label": tr("Sinónimos") + " " + label, value: cur.syn, oninput: set("syn") })));
+      });
+      box.replaceChildren(h("table", { class: "grid" }, h("thead", {}, h("tr", {}, h("th", {}, tr("Campo")), h("th", {}, tr("Descripción")), h("th", {}, tr("Sinónimos")))), h("tbody", {}, rows)));
+    };
+    const pick = h("select", { id: "prep-table", "aria-label": tr("Tabla"), onchange: () => draw(pick.value) }, tables.map((t) => h("option", { value: t.name }, t.name)));
+    const save = async () => {
+      try {
+        for (const { b, k, desc } of edits.values()) if (desc !== ((meta()[b] || {})[k]?.desc || "")) await MDL.setMeta(b, k, { desc: desc || undefined });
+        for (const { b, k, body, syn } of edits.values()) if (syn !== synOf(b, k).join(", ")) S.model = await api("POST", "/api/synonyms", { ...body, synonyms: syn });
+        m.remove(); renderAll(); toast(tr("Guardado"));
+      } catch (e) { toast(e.message, true); }
+    };
+    const m = ACT.dlg(title, [h("p", {}, tr("Las descripciones explican cada campo y los sinónimos son otras formas de nombrarlo. El visual de Preguntas y respuestas reconoce los sinónimos.")), h("label", { class: "gdf-row" }, tr("Tabla"), pick), box], [], "wide");
+    m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "prep-ok", onclick: save }, tr("Guardar")), h("button", { onclick: () => m.remove() }, tr("Cancelar")));
+    draw(tables[0].name);
+  };
+  ACT.qnaconfig = () => prep(tr("Configuración de Preguntas y respuestas"));
+  ACT.lingschema = () => prep(tr("Esquema lingüístico"));
+  ACT.prepia = () => prep(tr("Preparación de datos para IA"));
   const geoOrder = (item) => (item && item.table && GEO_ORDER[catOf(item.table, item.column)]) || null;
 
   /* ---------- Data pane: folder tree ---------- */

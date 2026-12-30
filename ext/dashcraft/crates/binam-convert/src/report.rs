@@ -1299,7 +1299,17 @@ fn visual_file(v: &Value, home: &dyn Fn(&str) -> String, page_w: f64, idx: usize
                             continue;
                         };
                         let qref = it["pbi"]["queryRef"].as_str().map(String::from).unwrap_or_else(|| format!("{}({t}.{c})", pbi_model::AggregationFunction::from_code(code).query_ref_name().unwrap_or("Sum")));
-                        let mut pj = json!({ "field": { "Aggregation": { "Expression": field_json(t, c, false), "Function": code } }, "queryRef": qref, "nativeQueryRef": it["pbi"]["nativeQueryRef"].as_str().unwrap_or(c) });
+                        let native = it["pbi"]["nativeQueryRef"].as_str().map(String::from).unwrap_or_else(|| {
+                            use pbi_model::AggregationFunction::*;
+                            let label = match pbi_model::AggregationFunction::from_code(code) {
+                                Sum => "Suma", Avg => "Promedio", DistinctCount => "Recuento distinto",
+                                Min => "Mínimo", Max => "Máximo", CountNonNull => "Recuento",
+                                Median => "Mediana", StdDev => "Desv. estándar", Var => "Varianza",
+                                Unknown(_) => return c.to_string(),
+                            };
+                            if it["pbi"].is_object() { c.to_string() } else { format!("{label} de {c}") }
+                        });
+                        let mut pj = json!({ "field": { "Aggregation": { "Expression": field_json(t, c, false), "Function": code } }, "queryRef": qref, "nativeQueryRef": native });
                         if let Some(a) = it["alias"].as_str().filter(|a| !a.is_empty()) {
                             pj["displayName"] = json!(a);
                         }
@@ -1779,16 +1789,29 @@ const LOCAL_REPORT_ANNOTATION: &str = "OpenBI_ReportState";
 pub(crate) fn save_local_report(model: &mut pbi_model::Model, report: &Value, file: impl Fn(&str) -> Option<Value>) {
     let pages = report["pages"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let mut elements = Map::new();
+    let mut numbers = Map::new();
     for (pi, page) in pages.iter().enumerate() {
         let local: Vec<_> = page["visuals"].as_array().into_iter().flatten().enumerate()
             .filter(|(_, v)| local_element(v))
             .map(|(vi, v)| {
                 let mut visual = v.clone();
                 visual["id"] = json!(visual_name(v, vi));
+                if matches!(visual["action"]["type"].as_str(), Some("page" | "drillthrough")) {
+                    if let Some((i, target)) = pages.iter().enumerate().find(|(_, p)| p["id"].is_string() && p["id"] == visual["action"]["target"]) {
+                        visual["action"]["target"] = json!(page_name(target, i));
+                    }
+                }
                 json!({ "index": vi, "visual": visual })
             }).collect();
         if !local.is_empty() {
             elements.insert(page_name(page, pi), json!(local));
+        }
+        let page_numbers: Map<String, Value> = page["visuals"].as_array().into_iter().flatten().enumerate()
+            .filter(|(_, v)| !local_element(v) && v["format"]["numbers"].as_object().is_some_and(|m| !m.is_empty()))
+            .map(|(vi, v)| (visual_name(v, vi), json!({ "type": v["type"], "numbers": v["format"]["numbers"] })))
+            .collect();
+        if !page_numbers.is_empty() {
+            numbers.insert(page_name(page, pi), Value::Object(page_numbers));
         }
     }
     let list = report["bookmarks"].as_array().map(Vec::as_slice).unwrap_or(&[]);
@@ -1823,8 +1846,8 @@ pub(crate) fn save_local_report(model: &mut pbi_model::Model, report: &Value, fi
         }
         bookmarks.insert(name, json!({ "state": state, "native": native["explorationState"], "options": native["options"] }));
     }
-    if !elements.is_empty() || !bookmarks.is_empty() {
-        let value = json!({ "elements": elements, "bookmarks": bookmarks }).to_string();
+    if !elements.is_empty() || !bookmarks.is_empty() || !numbers.is_empty() {
+        let value = json!({ "elements": elements, "bookmarks": bookmarks, "numbers": numbers }).to_string();
         model.annotations.push(pbi_model::Annotation { name: LOCAL_REPORT_ANNOTATION.into(), value });
     }
 }
@@ -1838,7 +1861,22 @@ pub(crate) fn restore_local_report(model: &pbi_model::Model, report: &mut Value)
         let Some(name) = page["id"].as_str() else { continue };
         let entries = &saved["elements"][name];
         page_indices.insert(name.to_string(), json!(index));
+        let number_formats = &saved["numbers"][name];
         let Some(visuals) = page["visuals"].as_array_mut() else { continue };
+        for visual in visuals.iter_mut() {
+            let Some(id) = visual["id"].as_str() else { continue };
+            let entry = &number_formats[id];
+            if entry["type"] != visual["type"] {
+                continue;
+            }
+            if let Some(props) = entry["numbers"].as_object() {
+                for (key, value) in props {
+                    if visual["format"]["numbers"].get(key).is_none() {
+                        visual["format"]["numbers"][key] = value.clone();
+                    }
+                }
+            }
+        }
         for entry in entries.as_array().into_iter().flatten() {
             let visual = &entry["visual"];
             if local_element(visual) && visual["id"].is_string() && !visuals.iter().any(|v| v["id"] == visual["id"]) {
@@ -2164,7 +2202,7 @@ pub fn write_report(report: &Value, display: &str, model_dir: &str, home: &dyn F
         if pb["objects"].is_object() {
             page["objects"] = pb["objects"].clone();
         }
-        crate::pagefmt::export_page(pg, &mut page, &mut images, diags);
+        crate::pagefmt::export_page(pg, &mut page, &res_in, &mut images, diags);
         let page_w = page["width"].as_f64().unwrap_or(w);
         let cur: Vec<String> = pg["tabOrder"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
         let was = crate::pagefmt::tab_order(&pg["visuals"].as_array().into_iter().flatten().map(|v| (v["id"].as_str().unwrap_or("").to_string(), v["pbi"]["tabOrder"].as_i64())).collect::<Vec<_>>());
@@ -2353,6 +2391,24 @@ mod spec_tests {
             assert_eq!(v["pbi"]["customContainer"]["visual"]["query"]["queryState"]["Category"]["projections"][0]["queryRef"], "Sales.Place");
             assert_eq!(restored["pbi"]["customResourcePackages"], report["pbi"]["customResourcePackages"]);
         }
+    }
+
+    #[test]
+    fn legacy_layout_keeps_the_aggregation_name_for_automatic_titles() {
+        let report = json!({ "pages": [{ "id": "p", "visuals": [{
+            "id": "line", "type": "line", "x": 0, "y": 0, "w": 5, "h": 8,
+            "fields": { "groups": [{"table":"Ventas","column":"Mes"}],
+                "values": [{"type":"agg","agg":"SUM","table":"Ventas","column":"Importe"}] }
+        }] }] });
+        let mut diags = Vec::new();
+        let pbir: crate::layout::Files = write_report(&report, "R", "R.SemanticModel", &|_| "Ventas".into(), &mut diags).into_iter().collect();
+        let layout = crate::layout::pbir_to_layout(&pbir, &mut diags).layout;
+        let config: Value = serde_json::from_str(layout["sections"][0]["visualContainers"][0]["config"].as_str().unwrap()).unwrap();
+        let single = &config["singleVisual"];
+        assert_eq!(single["prototypeQuery"]["Select"][1]["NativeReferenceName"], "Suma de Importe");
+        assert!(single["vcObjects"]["title"].is_null());
+        let back = crate::layout::layout_to_pbir(&layout, &Default::default(), &mut diags);
+        assert!(back.values().any(|data| String::from_utf8_lossy(data).contains(r#""nativeQueryRef": "Suma de Importe""#)));
     }
 
     #[test]
@@ -2710,6 +2766,49 @@ mod spec_tests {
         assert!(image_src(&http, &MemoryFileSource::default()).is_none(), "una URL http(s) no se persiste como src");
         assert!(CARD_VISUAL.iter().any(|r| r.0 == "Rows" && r.1 == "groups"));
     }
+    #[test]
+    fn page_background_reuses_original_resource_after_layout_round_trip() {
+        let item = "cover@2x.png";
+        let png = "iVBORw==";
+        let report = json!({ "pages": [{
+            "id": "p", "name": "Portada",
+            "bg": { "img": format!("data:image/png;base64,{png}"), "fit": "fill" },
+            "pbi": { "objects": { "background": [{ "properties": { "image": { "image": {
+                "url": { "expr": { "ResourcePackageItem": { "PackageName": "RegisteredResources", "PackageType": 1, "ItemName": item } } }
+            } } } }] } }
+        }], "pbi": { "resources": { item: png } } });
+        let mut diags = Vec::new();
+        let files = write_report(&report, "R", "R.SemanticModel", &|_| String::new(), &mut diags).into_iter().collect();
+        let layout = crate::layout::pbir_to_layout(&files, &mut diags);
+        let pngs: Vec<_> = layout.resources.iter().filter(|(name, _)| name.ends_with(".png")).collect();
+        assert_eq!(pngs.len(), 1);
+        assert_eq!(pngs[0].0, format!("Report/StaticResources/RegisteredResources/{item}"));
+    }
+
+    #[test]
+    fn local_state_restores_number_formats_and_remaps_shape_actions() {
+        let report = json!({ "pages": [{
+            "id": "origin", "pbi": { "name": "ReportSectionOrigin" }, "visuals": [
+                { "id": "card", "type": "card", "format": { "numbers": { "num": "pct" } } },
+                { "id": "kpi", "type": "kpi", "format": { "numbers": { "units": "k", "decimals": "2" } } },
+                { "id": "shape", "type": "shape", "action": { "type": "page", "target": "target" } }
+            ]
+        }, { "id": "target", "pbi": { "name": "ReportSectionTarget" } }] });
+        let mut model = pbi_model::Model::default();
+        save_local_report(&mut model, &report, |_| None);
+        let mut reopened = json!({ "pages": [{
+            "id": "ReportSectionOrigin", "visuals": [
+                { "id": "card", "type": "card", "format": { "title": { "show": true } } },
+                { "id": "kpi", "type": "kpi", "format": { "numbers": { "decimals": "1" } } }
+            ]
+        }, { "id": "ReportSectionTarget", "visuals": [] }] });
+        restore_local_report(&model, &mut reopened);
+        let visuals = &reopened["pages"][0]["visuals"];
+        assert_eq!(visuals[0]["format"], json!({ "title": { "show": true }, "numbers": { "num": "pct" } }));
+        assert_eq!(visuals[1]["format"]["numbers"], json!({ "units": "k", "decimals": "1" }));
+        assert_eq!(visuals[2]["action"]["target"], "ReportSectionTarget");
+    }
+
     #[test]
     fn images_survive_a_round_trip_and_new_ones_get_a_resource() {
         // el recurso original (nombre con `@`, como los de Desktop) vuelve con los mismos bytes

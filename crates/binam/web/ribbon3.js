@@ -11,7 +11,7 @@ const R3 = (() => {
   const row = (label, ctl) => h("label", { class: "r3row" }, h("span", {}, label), ctl);
   const mkPane = (id, title, onclose) => {
     const a = h("aside", { class: "rpane off m5pane r3pane", id: "pane-" + id }, h("div", { class: "pbody" }, h("div", { class: "phead" }, h("h2", {}, title),
-      h("button", { class: "chev x", "aria-label": "Cerrar " + title, title: "Cerrar", onclick: () => { a.classList.add("off"); if (onclose) onclose(); applyZoom(); syncPaneBtns(); } }, ico("xmark", 12))), h("div", { id: id + "body", class: "m5body" })));
+      h("button", { class: "chev x", "aria-label": tr("Cerrar ") + title, title: tr("Cerrar"), onclick: () => { a.classList.add("off"); if (onclose) onclose(); applyZoom(); syncPaneBtns(); } }, ico("xmark", 12))), h("div", { id: id + "body", class: "m5body" })));
     return a;
   };
   const slicersAll = () => S.report.pages.flatMap((p, pi) => p.visuals.filter((v) => v.type === "slicer").map((v) => ({ v, p, pi })));
@@ -47,12 +47,12 @@ const R3 = (() => {
     const sorted = [...PF.rows].sort((a, c) => c.ms - a.ms);
     b.replaceChildren(
       h("div", { class: "r3btns" },
-        h("button", { id: "perf-start", class: "primary", disabled: PF.rec, onclick: () => { PF.rec = true; PF.rows = []; PF.t0 = performance.now(); drawPerf(); } }, "Iniciar grabación"),
-        h("button", { id: "perf-refresh", disabled: !PF.rec, onclick: () => { toast("Actualizando objetos visuales…"); renderCanvas(); } }, "Actualizar objetos visuales"),
+        h("button", { id: "perf-start", class: "primary", disabled: PF.rec, onclick: () => { PF.rec = true; PF.rows = []; PF.t0 = performance.now(); drawPerf(); } }, tr("Iniciar grabación")),
+        h("button", { id: "perf-refresh", disabled: !PF.rec, onclick: () => { toast(tr("Actualizando objetos visuales…")); renderCanvas(); } }, "Actualizar objetos visuales"),
         h("button", { id: "perf-stop", disabled: !PF.rec, onclick: () => { PF.rec = false; drawPerf(); } }, "Detener")),
-      PF.rec || PF.rows.length ? null : h("p", { class: "muted" }, "Empiece a supervisar un informe para ver detalles sobre el tiempo que tarda cada objeto visual en consultar los datos y presentar el resultado."),
-      PF.rows.length ? h("div", { class: "r3res" }, h("p", { class: "muted" }, `${PF.rows.length} actualización(es) de visuales, ${Math.round(tot)} ms en total${PF.rec ? " (grabando)" : ""}`),
-        h("table", { class: "r3tbl", id: "perf-tbl" }, h("tr", {}, h("th", {}, "Objeto visual"), h("th", {}, "Duración (ms)")),
+      PF.rec || PF.rows.length ? null : h("p", { class: "muted" }, tr("Empiece a supervisar un informe para ver detalles sobre el tiempo que tarda cada objeto visual en consultar los datos y presentar el resultado.")),
+      PF.rows.length ? h("div", { class: "r3res" }, h("p", { class: "muted" }, tr("{0} actualización(es) de visuales, {1} ms en total{2}", PF.rows.length, Math.round(tot), PF.rec ? " (grabando)" : "")),
+        h("table", { class: "r3tbl", id: "perf-tbl" }, h("tr", {}, h("th", {}, "Objeto visual"), h("th", {}, tr("Duración (ms)"))),
           sorted.flatMap((r) => [h("tr", { "data-type": r.type, class: "perf-row", role: "button", tabindex: 0, "aria-expanded": PF.open.has(r) ? "true" : "false", onclick: () => { PF.open.has(r) ? PF.open.delete(r) : PF.open.add(r); drawPerf(); } }, h("td", {}, ico(PF.open.has(r) ? "chevD" : "chevR", 10), " " + `${r.visual} (${r.page})`), h("td", {}, String(r.ms))),
             ...(PF.open.has(r) ? [["Consulta DAX", r.dax], ["Consulta directa", r.direct], ["Otros", r.other]].map(([n, x]) => h("tr", { class: "perf-sub", "data-part": n }, h("td", { style: "padding-left:22px" }, n), h("td", {}, String(x)))) : [])])),
         h("div", { class: "r3btns" }, h("button", { id: "perf-export", onclick: perfExport }, "Exportar"), h("button", { id: "perf-clear", onclick: () => { PF.rows = []; drawPerf(); } }, "Borrar"))) : null);
@@ -99,18 +99,18 @@ const R3 = (() => {
   function drawSync() {
     const b = $("#syncbody"); if (!b || !S.report) return;
     const v = S.sel && visual(S.sel), ok = v && v.type === "slicer" && v.fields?.groups?.[0];
-    if (!ok) { b.replaceChildren(h("p", { class: "muted", id: "sync-hint" }, "Seleccione una segmentación en una de las páginas del informe para iniciar la sincronización en otras páginas.")); return; }
+    if (!ok) { b.replaceChildren(h("p", { class: "muted", id: "sync-hint" }, tr("Seleccione una segmentación en una de las páginas del informe para iniciar la sincronización en otras páginas."))); return; }
     const redo = () => { saveReport(); renderCanvas(); drawSync(); };
     const members = (pi) => S.report.pages[pi].visuals.find((x) => x.type === "slicer" && x.syncGroup && x.syncGroup === v.syncGroup && (x === v || sameField(x, v)));
     b.replaceChildren(
-      h("p", { class: "muted" }, "Segmentación: ", h("b", {}, syncCol(v))),
-      h("table", { class: "r3tbl", id: "sync-tbl" }, h("tr", {}, h("th", {}, "Página"), h("th", { title: "Sincronizar la selección en la página" }, "Sincronizar"), h("th", { title: "Mostrar la segmentación en la página" }, "Visible")),
+      h("p", { class: "muted" }, tr("Segmentación: "), h("b", {}, syncCol(v))),
+      h("table", { class: "r3tbl", id: "sync-tbl" }, h("tr", {}, h("th", {}, tr("Página")), h("th", { title: tr("Sincronizar la selección en la página") }, "Sincronizar"), h("th", { title: tr("Mostrar la segmentación en la página") }, "Visible")),
         S.report.pages.map((pg, pi) => { const m = members(pi), cur = pi === S.page;
           return h("tr", { "data-page": pi }, h("td", {}, pg.name),
-            h("td", {}, h("input", { type: "checkbox", class: "sy-on", "aria-label": "Sincronizar en " + pg.name, checked: cur ? !!v.syncGroup : !!m, disabled: cur && !v.syncGroup && false, onchange: (e) => { if (cur) { v.syncGroup = e.target.checked ? groupName(v) : null; return redo(); } setSync(v, pi, e.target.checked, true); redo(); } })),
-            h("td", {}, h("input", { type: "checkbox", class: "sy-vis", "aria-label": "Visible en " + pg.name, checked: m ? !m.hidden : cur ? !v.hidden : false, disabled: !m && !cur, onchange: (e) => { (cur ? v : m).hidden = !e.target.checked; redo(); } }))); })),
-      row("Grupo de sincronización", h("input", { type: "text", id: "sync-group", value: groupName(v), onchange: (e) => { const nv = e.target.value.trim(); if (!nv) return drawSync(); const old = v.syncGroup; slicersAll().forEach(({ v: x }) => { if (old && x.syncGroup === old) x.syncGroup = nv; }); if (!old) v.syncGroup = nv; redo(); } })),
-      h("p", { class: "muted" }, "Sincronizar los filtros: la selección se copia a las segmentaciones del grupo. «Sincronizar campos» (grupos con campos distintos): no medido."));
+            h("td", {}, h("input", { type: "checkbox", class: "sy-on", "aria-label": tr("Sincronizar en ") + pg.name, checked: cur ? !!v.syncGroup : !!m, disabled: cur && !v.syncGroup && false, onchange: (e) => { if (cur) { v.syncGroup = e.target.checked ? groupName(v) : null; return redo(); } setSync(v, pi, e.target.checked, true); redo(); } })),
+            h("td", {}, h("input", { type: "checkbox", class: "sy-vis", "aria-label": tr("Visible en ") + pg.name, checked: m ? !m.hidden : cur ? !v.hidden : false, disabled: !m && !cur, onchange: (e) => { (cur ? v : m).hidden = !e.target.checked; redo(); } }))); })),
+      row(tr("Grupo de sincronización"), h("input", { type: "text", id: "sync-group", value: groupName(v), onchange: (e) => { const nv = e.target.value.trim(); if (!nv) return drawSync(); const old = v.syncGroup; slicersAll().forEach(({ v: x }) => { if (old && x.syncGroup === old) x.syncGroup = nv; }); if (!old) v.syncGroup = nv; redo(); } })),
+      h("p", { class: "muted" }, tr("Sincronizar los filtros: la selección se copia a las segmentaciones del grupo. «Sincronizar campos» (grupos con campos distintos): no medido.")));
   }
 
   /* ======================= Diseño para móviles ======================= */
@@ -131,18 +131,19 @@ const R3 = (() => {
   function drawMobPane() {
     const b = $("#mobilebody"); if (!b || !S.report) return;
     const p = page(), lay = mobOf(p)?.layout;
-    if (!lay) { b.replaceChildren(h("p", { class: "muted" }, "Los cambios no afectarán a la vista de escritorio."), h("button", { id: "mob-opt0", class: "primary", onclick: () => { stack(p); saveReport(); renderCanvas(); drawMobPane(); } }, "Optimizar para dispositivos móviles")); return; }
+    if (!lay) { b.replaceChildren(h("p", { class: "muted" }, tr("Los cambios no afectarán a la vista de escritorio.")), h("button", { id: "mob-opt0", class: "primary", onclick: () => { stack(p); saveReport(); renderCanvas(); drawMobPane(); } }, tr("Optimizar para dispositivos móviles"))); return; }
     const inL = p.visuals.filter((v) => lay[v.id]), out = p.visuals.filter((v) => !lay[v.id]);
-    b.replaceChildren(h("p", { class: "muted" }, "Los cambios no afectarán a la vista de escritorio."),
-      h("button", { id: "mob-opt", class: "primary", onclick: () => { stack(p); saveReport(); renderCanvas(); drawMobPane(); } }, "Optimizar diseño"),
-      h("h4", {}, "Objetos visuales de la página"),
+    b.replaceChildren(h("p", { class: "muted" }, tr("Los cambios no afectarán a la vista de escritorio.")),
+      h("button", { id: "mob-opt", class: "primary", onclick: () => { stack(p); saveReport(); renderCanvas(); drawMobPane(); } }, tr("Optimizar diseño")),
+      h("h4", {}, tr("Objetos visuales de la página")),
       ...inL.map((v) => h("div", { class: "sp-item", "data-id": v.id }, h("button", { class: "sp-name link", onclick: () => { S.sel = v.id; renderCanvas(); renderViz(); } }, vname(v)),
-        h("button", { class: "bm-del", title: "Quitar del diseño móvil", "aria-label": "Quitar " + vname(v), onclick: () => { delete lay[v.id]; saveReport(); renderCanvas(); drawMobPane(); } }, ico("xmark", 11)))),
-      out.length ? h("h4", {}, "No incluidos") : null,
+        h("button", { class: "bm-del", title: tr("Quitar del diseño móvil"), "aria-label": tr("Quitar ") + vname(v), onclick: () => { delete lay[v.id]; saveReport(); renderCanvas(); drawMobPane(); } }, ico("xmark", 11)))),
+      out.length ? h("h4", {}, tr("No incluidos")) : null,
       ...out.map((v) => h("div", { class: "sp-item off", "data-id": v.id }, h("span", {}, vname(v)),
-        h("button", { class: "link", "aria-label": "Añadir " + vname(v), onclick: () => { const y = Math.max(8, ...Object.values(lay).map((q) => q.y + q.h + 8)); lay[v.id] = { x: 8, y, w: MW - 16, h: 160 }; saveReport(); renderCanvas(); drawMobPane(); } }, ico("plus", 12)))));
+        h("button", { class: "link", "aria-label": tr("Añadir ") + vname(v), onclick: () => { const y = Math.max(8, ...Object.values(lay).map((q) => q.y + q.h + 8)); lay[v.id] = { x: 8, y, w: MW - 16, h: 160 }; saveReport(); renderCanvas(); drawMobPane(); } }, ico("plus", 12)))));
   }
   function mobRender() {
+    TIP.redraw();
     const c = $("#canvas"), p = page();
     c.replaceChildren(); c.classList.add("mobile"); c.classList.remove("grid");
     const token = ++S.tick, H = mobHeight(p), lay = mobOf(p)?.layout;
@@ -152,7 +153,7 @@ const R3 = (() => {
     box.style.width = MW * z + "px"; box.style.height = H * z + "px";
     c.style.width = MW + "px"; c.style.height = H + "px"; c.style.transform = `scale(${z})`;
     $("#zoom").value = Math.round(z * 100); $("#zoomval").textContent = Math.round(z * 100) + " %";
-    if (!lay) { c.append(h("div", { class: "mob-intro", id: "mob-intro" }, h("p", {}, "Este diseño de página se ha creado para dispositivos móviles. Los visuales se apilan a ancho completo en un lienzo de teléfono y los cambios no afectan a la vista de escritorio."), h("button", { id: "mob-opt-canvas", class: "primary", onclick: () => { stack(p); saveReport(); renderCanvas(); drawMobPane(); } }, "Página Optimizar para dispositivos móviles"))); return; }
+    if (!lay) { c.append(h("div", { class: "mob-intro", id: "mob-intro" }, h("p", {}, tr("Este diseño de página se ha creado para dispositivos móviles. Los visuales se apilan a ancho completo en un lienzo de teléfono y los cambios no afectan a la vista de escritorio.")), h("button", { id: "mob-opt-canvas", class: "primary", onclick: () => { stack(p); saveReport(); renderCanvas(); drawMobPane(); } }, tr("Página Optimizar para dispositivos móviles")))); return; }
     for (const v of p.visuals) {
       const bx = lay[v.id]; if (!bx) continue;
       const body = h("div", { class: "vb" });
@@ -161,6 +162,7 @@ const R3 = (() => {
       Object.assign(el.style, { left: bx.x + "px", top: bx.y + "px", width: bx.w + "px", height: bx.h + "px" });
       el.addEventListener("mousedown", () => { if (S.sel !== v.id) { S.sel = v.id; $$(".visual", c).forEach((x) => x.classList.toggle("sel", x.dataset.id === v.id)); renderViz(); } });
       for (const [h0, mode] of [[$(".vh", el), "move"], [$(".grip", el), "size"]]) h0.addEventListener("mousedown", (e) => {
+        TIP.hide();
         e.preventDefault(); e.stopPropagation(); const sx = e.clientX, sy = e.clientY, o = { ...bx }, zz = S.zEff || 1;
         if (S.sel !== v.id) { S.sel = v.id; renderViz(); }
         const mv = (m) => { const dx = Math.round((m.clientX - sx) / zz), dy = Math.round((m.clientY - sy) / zz);
@@ -179,11 +181,11 @@ const R3 = (() => {
   window.applyZoom = function () { if (S.mobile && S.view === "report" && S.report) { return mobRender(); } return applyZoom0.apply(this, arguments); };
   // en el diseño móvil se desactivan Filtros, Analizador de rendimiento y Sincronización (medido)
   const verPanel = MENU.report.panels.Ver, optPanel = MENU.report.panels.Optimizar;
-  const lockMob = (groups) => (S.mobile ? groups.map((g) => ({ ...g, items: g.items.map((it) => (it && /^(pane:filters|pane2:perf|pane2:sync)$/.test(it.act || "") ? { ...it, act: "mobdis", tip: "No disponible en el diseño para móviles" } : it)) })) : groups);
-  MENU.report.panels.Ver = () => lockMob(verPanel().map((g) => (g.name === "Opciones de página" ? { ...g, items: [...g.items, R("Vista de lectura", "chk", "reading", "chkbox")] } : g)));
+  const lockMob = (groups) => (S.mobile ? groups.map((g) => ({ ...g, items: g.items.map((it) => (it && /^(pane:filters|pane2:perf|pane2:sync)$/.test(it.act || "") ? { ...it, act: "mobdis", tip: tr("No disponible en el diseño para móviles") } : it)) })) : groups);
+  MENU.report.panels.Ver = () => lockMob(verPanel().map((g) => (g.name === "Opciones de página" ? { ...g, items: [...g.items, R(tr("Vista de lectura"), "chk", "reading", "chkbox")] } : g)));
   MENU.report.panels.Optimizar = () => lockMob(optPanel().map((g) => ({ ...g, items: g.items.map((it) => (it && /^Bot[oó]n Aplicar todas/.test(it.label) ? R(it.label, it.i, "applyall", "big") : it)) })));
   ACT.applyall = () => { applyAll(); };
-  ACT.reading = () => { S.reading = !S.reading; document.body.classList.toggle("reading", S.reading); document.querySelectorAll('.rbtn[data-act="reading"] .cbx').forEach((c) => c.classList.toggle("on", S.reading)); S.sel = null; renderCanvas(); renderViz(); toast(S.reading ? "Vista de lectura: un clic ejecuta las acciones (no medido)" : "Edición: Ctrl+clic ejecuta las acciones"); };
+  ACT.reading = () => { S.reading = !S.reading; document.body.classList.toggle("reading", S.reading); document.querySelectorAll('.rbtn[data-act="reading"] .cbx').forEach((c) => c.classList.toggle("on", S.reading)); S.sel = null; renderCanvas(); renderViz(); toast(S.reading ? tr("Vista de lectura: un clic ejecuta las acciones (no medido)") : tr("Edición: Ctrl+clic ejecuta las acciones")); };
   // en modo lectura no se selecciona ni se arrastra: el clic llega solo al contenido del visual
   document.addEventListener("mousedown", (e) => { if (S.reading && e.target.closest?.("#canvas .visual")) e.stopPropagation(); }, true);
 
@@ -192,9 +194,9 @@ const R3 = (() => {
   const BTN = [
     ["left", "Flecha izquierda", "M70 20L30 50L70 80", "back"], ["right", "Flecha derecha", "M30 20L70 50L30 80", null], ["reset", "Restablecer", "M72 30A28 28 0 1 0 78 52M72 14V32H54", "reset"],
     ["back", "Atrás", "M60 24L34 50L60 76M34 50H78", "back"], ["info", "Información", "M50 44V72M50 28V32", null], ["help", "Ayuda", "M38 38A12 12 0 1 1 52 52V60M50 72V74", null],
-    ["bookmark", "Marcador", "M34 20H66V80L50 66L34 80Z", "bookmark"], ["blank", "En blanco", "", null], ["qna", "Preguntas y respuestas", "M18 20H82V66H48L27 82V66H18Z M42 36A8 8 0 1 1 50 44V48M50 56V57", "qna"], ["styled", "Botón", "", null], ["clear", "Borrar todas las segmentaciones", "M18 62L52 24L82 46L52 82H32ZM38 44L66 66M34 90H84", "clear"]];
+    ["bookmark", "Marcador", "M34 20H66V80L50 66L34 80Z", "bookmark"], ["blank", "En blanco", "", null], ["qna", "Preguntas y respuestas", "M18 20H82V66H48L27 82V66H18Z M42 36A8 8 0 1 1 50 44V48M50 56V57", "qna"], ["styled", tr("Botón"), "", null], ["clear", "Borrar todas las segmentaciones", "M18 62L52 24L82 46L52 82H32ZM38 44L66 66M34 90H84", "clear"]];
   const btnSvg = (k, w = 44) => { const b = BTN.find((x) => x[0] === k) || (k === "apply" ? ["apply", "", "M30 52L44 66L72 34"] : BTN.find(([id]) => id === "blank")); return `<svg viewBox="0 0 100 100" width="${w}" height="${w}" aria-hidden="true"><path d="${b[2]}" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>${k === "info" ? '<circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="6"/>' : ""}${k === "help" ? '<circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="6"/>' : ""}</svg>`; };
-  T("button", "button", "Botón", [3, 2], 0, []);
+  T("button", "button", tr("Botón"), [3, 2], 0, []);
   PLACEHOLDER.add("button");
   const BUTTON_STATES = [["default", "Valor predeterminado"], ["hover", "Al pasar el cursor"], ["pressed", "Al presionar"], ["disabled", "Deshabilitado"]];
   DRAW.button = (v, body) => {
@@ -229,28 +231,28 @@ const R3 = (() => {
     ["url", "URL web"], ["applyall", "Aplicar todas las segmentaciones"], ["clear", "Borrar todas las segmentaciones"],
     ["datafunction", "Función de datos"],
   ];
-  const DATA_FUNCTION_UNAVAILABLE = "Función de datos no disponible en Binam Data";
+  const DATA_FUNCTION_UNAVAILABLE = tr("Función de datos no disponible en Binam Data");
   const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
   /* ---- modo lectura (no medido): sin editar, un clic normal ejecuta la acción; en edición hace falta Ctrl+clic ---- */
   const canAct = (e) => !!S.reading || e.ctrlKey || e.metaKey;
   const navPages = () => S.report.pages.filter((p) => !p.hidden && PGF.size(p).type !== "tooltip"); // no medido: Desktop omite las páginas ocultas; las de información sobre herramientas también aquí
   /* ---- segmentaciones en modo pendiente (no medido): v.pending = true, v.applied = { selected, range } es lo que filtra de verdad ---- */
-  const usesApply = (v) => v.pending || pageOf(v)?.visuals.some((b) => !b.hidden && b.action?.type === "applyall" && b.action.enabled !== false);
+  const usesApply = (v) => v.pending || !!S.report.queryReduction || pageOf(v)?.visuals.some((b) => !b.hidden && b.action?.type === "applyall" && b.action.enabled !== false);
   const pendingNow = (v) => usesApply(v) && selKey(v) !== selKey({ selected: v.applied?.selected, range: v.applied?.range });
   const applyOne = (v) => { v.applied = { selected: clone(v.selected || []), range: clone(v.range || null) }; };
   function applyAll() {
     const todo = page().visuals.filter((v) => v.type === "slicer" && pendingNow(v));
-    if (!todo.length) { toast("No hay selecciones de segmentación pendientes"); return 0; }
+    if (!todo.length) { toast(tr("No hay selecciones de segmentación pendientes")); return 0; }
     const groups = new Set(todo.map((v) => v.syncGroup).filter(Boolean));
     for (const { v } of slicersAll()) if (todo.includes(v) || groups.has(v.syncGroup)) applyOne(v);
-    saveReport(); renderCanvas(); toast(`${todo.length} segmentación(es) aplicada(s)`); return todo.length;
+    saveReport(); renderCanvas(); toast(tr("{0} segmentación(es) aplicada(s)", todo.length)); return todo.length;
   }
   const sf0 = window.slicerFilters;
   window.slicerFilters = function (u) { return usesApply(u) && u.applied ? sf0.call(this, { ...u, selected: u.applied.selected, range: u.applied.range }) : sf0.apply(this, arguments); };
   const sl0 = DRAW.slicer;
   DRAW.slicer = function (v, body) {
     const o = sl0.apply(this, arguments);
-    if (v.pending) { const pd = pendingNow(v); body.append(h("button", { class: "link sl-apply" + (pd ? " pend" : ""), disabled: !pd, "aria-label": "Aplicar", title: "Aplicar la selección pendiente (no medido)", onclick: () => { applyOne(v); saveReport(); renderCanvas(); } }, "Aplicar")); }
+    if (v.pending || S.report.queryReduction) { const pd = pendingNow(v); body.append(h("button", { class: "link sl-apply" + (pd ? " pend" : ""), disabled: !pd, "aria-label": tr("Aplicar"), title: tr("Aplicar la selección pendiente (no medido)"), onclick: () => { applyOne(v); saveReport(); renderCanvas(); } }, "Aplicar")); }
     return o;
   };
   const canvasBeforeActions = window.renderCanvas;
@@ -300,10 +302,6 @@ const R3 = (() => {
     S.cross = null; S.bmActive = null; IX.back = null; saveReport(); renderAll();
   }
   const previousPage = () => hist.findLastIndex((id) => id !== page()?.id && S.report.pages.some((p) => p.id === id));
-  function webUrl(target) {
-    if (typeof target !== "string" || !/^https?:\/\//i.test(target.trim())) return null;
-    try { return new URL(target.trim()).href; } catch { return null; }
-  }
   const drillTarget = (id) => id && S.report.pages.find((p) => p.id === id || p.pbi?.extra?.pageBinding?.name === id);
   const bookmark = (id) => (S.report.bookmarks || []).find((b) => b.id === id);
   const activeSlicers = () => page().visuals.filter((v) => v.type === "slicer");
@@ -341,7 +339,7 @@ const R3 = (() => {
       S.sel = null; S.cross = null; renderAll();
     }
     else if (a.type === "reset") resetReport(a.target);
-    else if (a.type === "bookmark") { if (!applyBm(a.target)) return toast("El marcador ya no existe", true); }
+    else if (a.type === "bookmark") { if (!applyBm(a.target)) return toast(tr("El marcador ya no existe"), true); }
     else if (a.type === "clear") {
       for (const s of activeSlicers()) {
         s.selected = []; s.range = null;
@@ -353,14 +351,14 @@ const R3 = (() => {
       S.bmActive = null; saveReport(); renderCanvas();
     }
     else if (a.type === "applyall") applyAll();
-    else if (a.type === "drill") { const t = page().visuals.find((x) => x.id === a.target); if (!t || !window.M5 || !M5.hasHier(t)) return toast("El objeto visual de destino no existe o no tiene jerarquía", true); M5.drill(t, a.dir || "next"); }
-    else if (a.type === "qna") { const t = page().visuals.find((x) => x.id === a.target && x.type === "qa" && !x.hidden) || page().visuals.find((x) => x.type === "qa" && !x.hidden); if (!t) return toast("Esta página no tiene un objeto visual de Preguntas y respuestas", true);
+    else if (a.type === "drill") { const t = page().visuals.find((x) => x.id === a.target); if (!t || !window.M5 || !M5.hasHier(t)) return toast(tr("El objeto visual de destino no existe o no tiene jerarquía"), true); M5.drill(t, a.dir || "next"); }
+    else if (a.type === "qna") { const t = page().visuals.find((x) => x.id === a.target && x.type === "qa" && !x.hidden) || page().visuals.find((x) => x.type === "qa" && !x.hidden); if (!t) return toast(tr("Esta página no tiene un objeto visual de Preguntas y respuestas"), true);
       const inp = document.querySelector(`#canvas .visual[data-id="${CSS.escape(t.id)}"] .qi`); if (!inp) return; inp.focus(); inp.scrollIntoView?.({ block: "nearest" }); if (a.question) { inp.value = a.question; inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } }
-    else if (a.type === "drillthrough") { const pg = drillTarget(a.target), pi = S.report.pages.indexOf(pg); if (!IX.dtFields(pg).length || pi === S.page) return toast("La página de destino no es de obtención de detalles", true);
-      const pk = dtPick(pg); if (!pk) return toast(`Seleccione un valor de ${IX.dtFields(pg).map((f) => f.column).join(" o ")} para obtener detalles`, true); IX.act.drill(pi, pk.f, pk.val); }
+    else if (a.type === "drillthrough") { const pg = drillTarget(a.target), pi = S.report.pages.indexOf(pg); if (!IX.dtFields(pg).length || pi === S.page) return toast(tr("La página de destino no es de obtención de detalles"), true);
+      const pk = dtPick(pg); if (!pk) return toast(tr("Seleccione un valor de {0} para obtener detalles", IX.dtFields(pg).map((f) => f.column).join(" o ")), true); IX.act.drill(pi, pk.f, pk.val); }
     else if (a.type === "url") {
       const url = webUrl(a.target);
-      if (url && confirm("¿Abrir este vínculo en el navegador?\n" + url)) window.open(url, "_blank", "noopener");
+      if (url) DLG.confirm(tr("¿Abrir este vínculo en el navegador?\n") + url, { ok: "Abrir" }).then((yes) => yes && window.open(url, "_blank", "noopener"));
     }
   }
   function applyBm(id) {
@@ -389,7 +387,7 @@ const R3 = (() => {
     const values = sl && slicerFilters(sl).find((f) => f.table === g.table && f.column === g.column)?.values;
     return values?.length === 1 ? values[0] : undefined;
   }
-  function runNav(kind, id) { if (kind === "bookmarks") { if (!applyBm(id)) toast("El marcador ya no existe", true); } else runAction({ action: { type: "page", target: id } }); }
+  function runNav(kind, id) { if (kind === "bookmarks") { if (!applyBm(id)) toast(tr("El marcador ya no existe"), true); } else runAction({ action: { type: "page", target: id } }); }
   function hook(v, body) {
     const a = v.action, actionable = a && a.type !== "none", disabled = actionDisabled(a);
     const act = (e) => {
@@ -407,9 +405,9 @@ const R3 = (() => {
     if (actionable) {
       body.setAttribute("role", "button");
       body.setAttribute("aria-disabled", String(disabled));
-      body.setAttribute("aria-label", v.format?.alt?.text || v.buttonStyle?.default?.text || v.text || BTN.find(([key]) => key === v.btn)?.[1] || "Ejecutar acción");
+      body.setAttribute("aria-label", v.format?.alt?.text || v.buttonStyle?.default?.text || v.text || BTN.find(([key]) => key === v.btn)?.[1] || tr("Ejecutar acción"));
       body.tabIndex = disabled ? -1 : 0;
-      body.title = a.type === "datafunction" ? DATA_FUNCTION_UNAVAILABLE : (a.tooltipEnabled !== false && a.tooltip) || (disabled ? "Acción no disponible" : S.reading ? "Clic para seguir el vínculo" : "Ctrl+clic para seguir el vínculo");
+      body.title = a.type === "datafunction" ? DATA_FUNCTION_UNAVAILABLE : (a.tooltipEnabled !== false && a.tooltip) || (disabled ? tr("Acción no disponible") : S.reading ? tr("Clic para seguir el vínculo") : tr("Ctrl+clic para seguir el vínculo"));
     } else {
       for (const attr of ["role", "aria-disabled", "aria-label", "tabindex", "title"]) body.removeAttribute(attr);
       if (a?.tooltipEnabled !== false && a?.tooltip) body.title = a.tooltip;
@@ -423,8 +421,8 @@ const R3 = (() => {
     const n = v.nav || {}, kind = n.kind || "pages", pg = pageOf(v);
     body.className = "vb nav-vb" + (n.orient === "v" ? " v" : "");
     const items = kind === "bookmarks" ? (S.report.bookmarks || []).map((b) => ({ id: b.id, name: b.name, on: S.bmActive === b.id })) : navPages().map((p) => ({ id: p.id, name: p.name, on: p.id === pg.id }));
-    if (!items.length) { body.replaceChildren(h("span", { class: "muted" }, kind === "bookmarks" ? "No hay marcadores" : "No hay páginas")); return; }
-    body.replaceChildren(...items.map((it) => h("button", { type: "button", class: "nav-b" + (it.on ? " on" : ""), "data-id": it.id, "aria-current": it.on ? (kind === "pages" ? "page" : "true") : null, "aria-disabled": kind === "pages" && it.on ? "true" : null, title: S.reading ? it.name : "Ctrl+clic para ir a " + it.name,
+    if (!items.length) { body.replaceChildren(h("span", { class: "muted" }, kind === "bookmarks" ? tr("No hay marcadores") : tr("No hay páginas"))); return; }
+    body.replaceChildren(...items.map((it) => h("button", { type: "button", class: "nav-b" + (it.on ? " on" : ""), "data-id": it.id, "aria-current": it.on ? (kind === "pages" ? "page" : "true") : null, "aria-disabled": kind === "pages" && it.on ? "true" : null, title: S.reading ? it.name : tr("Ctrl+clic para ir a ") + it.name,
       style: `background:${it.on ? n.sel || "#0078D4" : n.fill || "#E6E6E6"};color:${it.on ? n.selColor || "#FFFFFF" : n.color || "#333333"}`,
       onclick: (e) => { if (canAct(e) && !(kind === "pages" && it.on)) { e.preventDefault(); runNav(kind, it.id); } } }, it.name)));
   };
@@ -441,7 +439,7 @@ const R3 = (() => {
     return true;
   };
   for (const t of ["shape", "image"]) { const d0 = DRAW[t]; DRAW[t] = function (v, body) { const r = d0.apply(this, arguments); hook(v, body); const im = body.querySelector("img"); if (im && v.rotation) im.style.transform = `rotate(${v.rotation}deg)`; return r; }; }
-  const insertBtn = (k) => { const b = BTN.find((x) => x[0] === k) || (k === "applyall" ? ["applyall", "Aplicar todas las segmentaciones", "M30 52L44 66L72 34", "applyall"] : null); setView("report"); const v = addVisual("button", true); v.btn = BTN.some((x) => x[0] === k) ? k : "apply"; v.text = k === "applyall" ? "Aplicar" : k === "styled" ? "Botón" : v.text; if (k === "styled") v.buttonStyle = { shape: "rounded", default: {} }; v.fill = "#E6E6E6"; v.format = { title: { show: false }, background: { show: false }, border: { show: false } };
+  const insertBtn = (k) => { const b = BTN.find((x) => x[0] === k) || (k === "applyall" ? ["applyall", "Aplicar todas las segmentaciones", "M30 52L44 66L72 34", "applyall"] : null); setView("report"); const v = addVisual("button", true); v.btn = BTN.some((x) => x[0] === k) ? k : "apply"; v.text = k === "applyall" ? "Aplicar" : k === "styled" ? tr("Botón") : v.text; if (k === "styled") v.buttonStyle = { shape: "rounded", default: {} }; v.fill = "#E6E6E6"; v.format = { title: { show: false }, background: { show: false }, border: { show: false } };
     const bc = boxCells({ x: 0, y: 0, w: 96, h: 64 }); v.w = bc.w; v.h = bc.h; v.action = { type: k === "applyall" ? "applyall" : b[3] || "none", target: "" }; saveReport(); renderCanvas(); renderViz(); return v; };
   const insertNav = (kind) => { setView("report"); const v = addVisual("navigator", true); v.nav = { kind, orient: "h", fill: "#E6E6E6", sel: "#0078D4", color: "#333333", selColor: "#FFFFFF" }; v.format = { title: { show: false }, background: { show: false }, border: { show: false } };
     const bc = boxCells({ x: 0, y: 0, w: 480, h: 48 }); v.w = bc.w; v.h = bc.h; saveReport(); renderCanvas(); renderViz(); return v; };
@@ -451,7 +449,7 @@ const R3 = (() => {
     // Q&A and styled remain valid icons for saved reports. The measured gallery omits them.
     const items = BTN.filter(([key]) => key !== "qna" && key !== "styled");
     items.splice(items.length - 1, 0, ["applyall", "Aplicar todas las segmentaciones"]);
-    const m = h("div", { class: "mdl-menu btn-menu", role: "menu", "aria-label": "Botones" }, items.map(([k, n]) =>
+    const m = h("div", { class: "mdl-menu btn-menu", role: "menu", "aria-label": tr("Botones") }, items.map(([k, n]) =>
       h("button", { type: "button", "data-btn": k, onclick: () => { m.remove(); insertBtn(k); } }, h("span", { class: "bi" }), n)),
       h("button", { type: "button", "data-btn": "navigator", "aria-haspopup": "true", "aria-expanded": "false", onclick: (e) => { e.stopPropagation(); const sub = m.querySelector(".nav-sub"); sub.hidden = !sub.hidden; e.currentTarget.setAttribute("aria-expanded", String(!sub.hidden)); } }, h("span", { class: "bi" }), "Navegador"),
       h("div", { class: "nav-sub", hidden: true }, h("button", { type: "button", "data-btn": "nav-pages", onclick: () => { m.remove(); insertNav("pages"); } }, "Navegador de páginas"), h("button", { type: "button", "data-btn": "nav-bookmarks", onclick: () => { m.remove(); insertNav("bookmarks"); } }, "Navegador de marcadores")));
@@ -469,7 +467,7 @@ const R3 = (() => {
     const enabled = a.enabled !== false && a.type !== "none";
     const kind = a.type === "none" ? "back" : a.type;
     const commit = () => { v.action = a; saveReport(); renderCanvas(); redo(); };
-    const type = h("select", { id: "act-type", "aria-label": "Tipo de acción", disabled: !enabled,
+    const type = h("select", { id: "act-type", "aria-label": tr("Tipo de acción"), disabled: !enabled,
       onchange: (e) => { a.type = e.target.value; a.target = ""; commit(); } },
       ACTIONS.map(([k, n]) => h("option", { value: k, selected: kind === k }, n)));
     type.value = kind;
@@ -480,7 +478,7 @@ const R3 = (() => {
     const pages = S.report.pages;
     const drill = kind === "drillthrough";
     const tooltipOn = a.tooltipEnabled ?? !!a.tooltip;
-    return sections(null, "Acción", [
+    return sections(null, tr("Acción"), [
       row("Activada", h("input", { type: "checkbox", id: "act-enabled", checked: enabled, onchange: (e) => {
         if (a.type === "none") a.type = "back";
         a.enabled = e.target.checked;
@@ -489,13 +487,13 @@ const R3 = (() => {
       row("Tipo", type),
       selectTarget("act-bookmark", "Marcador", S.report.bookmarks || [], kind === "bookmark"),
       selectTarget("act-target", "Destino", drill ? pages.filter((p) => IX.dtFields(p).length) : pages, kind === "page" || drill),
-      row("URL web", h("input", { type: "text", id: "act-url", "aria-label": "URL web", disabled: !enabled || kind !== "url",
+      row("URL web", h("input", { type: "text", id: "act-url", "aria-label": tr("URL web"), disabled: !enabled || kind !== "url",
         value: kind === "url" ? a.target || "" : "", onchange: (e) => { a.target = e.target.value.trim(); commit(); } })),
       enabled && kind === "datafunction" ? h("p", { class: "muted" }, DATA_FUNCTION_UNAVAILABLE) : null,
-      enabled && !type.value ? h("p", { class: "muted" }, "Este botón conserva una acción local de Binam Data.") : null,
+      enabled && !type.value ? h("p", { class: "muted" }, tr("Este botón conserva una acción local de Binam Data.")) : null,
       row("Información sobre herramientas", h("input", { type: "checkbox", id: "act-tooltip-enabled", checked: tooltipOn, disabled: !enabled,
         onchange: (e) => { a.tooltipEnabled = e.target.checked; commit(); } })),
-      row("Texto", h("input", { type: "text", id: "act-tooltip", "aria-label": "Texto de información sobre herramientas", value: a.tooltip || "", disabled: !enabled || !tooltipOn,
+      row("Texto", h("input", { type: "text", id: "act-tooltip", "aria-label": tr("Texto de información sobre herramientas"), value: a.tooltip || "", disabled: !enabled || !tooltipOn,
         onchange: (e) => { a.tooltip = e.target.value; commit(); } })),
     ]);
   };
@@ -506,29 +504,29 @@ const R3 = (() => {
     const redo = () => { renderCanvas(); }, rerender = () => { renderViz(); };
     const out = [];
     if (v.type === "shape") {
-      out.push(sections(null, "Forma", row("Tipo de forma", h("select", { id: "shp-kind", onchange: (e) => { v.shape = e.target.value; saveReport(); redo(); } }, EL.SHAPES.map(([t, l]) => h("optgroup", { label: t }, l.map(([k, n]) => h("option", { value: k, selected: (v.shape || "rect") === k }, n))))))),
-        sections(null, "Rotación", num(v, "rotation", 0, 359, 0, redo, "Rotación (°)", "shp-rot")),
+      out.push(sections(null, "Forma", row(tr("Tipo de forma"), h("select", { id: "shp-kind", onchange: (e) => { v.shape = e.target.value; saveReport(); redo(); } }, EL.SHAPES.map(([t, l]) => h("optgroup", { label: t }, l.map(([k, n]) => h("option", { value: k, selected: (v.shape || "rect") === k }, n))))))),
+        sections(null, "Rotación", num(v, "rotation", 0, 359, 0, redo, tr("Rotación (°)"), "shp-rot")),
         sections(null, "Estilo", [
           row("Relleno", h("input", { type: "color", id: "shp-fill", value: v.fill || "#44546A", onchange: (e) => { v.fill = e.target.value; saveReport(); redo(); } })),
-          num(v, "transparency", 0, 100, 0, redo, "Transparencia del relleno (%)", "shp-tr"),
+          num(v, "transparency", 0, 100, 0, redo, tr("Transparencia del relleno (%)"), "shp-tr"),
           row("Color de línea", h("input", { type: "color", id: "shp-stroke", value: v.stroke || "#44546A", onchange: (e) => { v.stroke = e.target.value; saveReport(); redo(); } })),
-          num(v, "strokeWidth", 0, 20, 0, redo, "Grosor de línea (px)", "shp-sw")]));
+          num(v, "strokeWidth", 0, 20, 0, redo, tr("Grosor de línea (px)"), "shp-sw")]));
     } else if (v.type === "image") {
       out.push(sections(null, "Estilo", [
         row("Origen", h("select", { id: "img-src-kind", onchange: (e) => { v.srcKind = e.target.value; rerender(); } }, [["file", "Cargar imagen"], ["url", "URL de imagen"]].map(([k, n]) => h("option", { value: k, selected: (v.srcKind || (v.src && !String(v.src).startsWith("data:") ? "url" : "file")) === k }, n)))),
         (v.srcKind || (v.src && !String(v.src).startsWith("data:") ? "url" : "file")) === "url"
           ? row("URL", h("input", { type: "text", id: "img-url", placeholder: "https://…", value: String(v.src || "").startsWith("data:") ? "" : v.src || "", onchange: (e) => { v.src = e.target.value.trim(); saveReport(); redo(); } }))
-          : h("button", { id: "img-browse", onclick: () => { const f = h("input", { type: "file", accept: "image/*" }); f.onchange = () => { const file = f.files[0]; if (!file) return; if (file.size > 4e6) return toast("La imagen supera 4 MB", true); const r = new FileReader(); r.onload = () => { v.src = String(r.result); saveReport(); redo(); }; r.readAsDataURL(file); }; f.click(); } }, "Examinar…"),
+          : h("button", { id: "img-browse", onclick: () => { const f = h("input", { type: "file", accept: "image/*" }); f.onchange = () => { const file = f.files[0]; if (!file) return; if (file.size > 4e6) return toast(tr("La imagen supera 4 MB"), true); const r = new FileReader(); r.onload = () => { v.src = String(r.result); saveReport(); redo(); }; r.readAsDataURL(file); }; f.click(); } }, "Examinar…"),
         row("Ajuste", h("select", { id: "img-fit", onchange: (e) => { v.fit = e.target.value; saveReport(); redo(); } }, [["Ajustar", "contain"], ["Rellenar", "cover"], ["Normal", "none"]].map(([t, k]) => h("option", { value: k, selected: (v.fit || "contain") === k }, t)))),
         num(v, "transparency", 0, 100, 0, redo, "Transparencia (%)", "img-tr"),
-        num(v, "rotation", 0, 359, 0, redo, "Rotación (°)", "img-rot")]));
+        num(v, "rotation", 0, 359, 0, redo, tr("Rotación (°)"), "img-rot")]));
     } else if (v.type === "navigator") {
       const nv = (v.nav = v.nav || { kind: "pages" }), col = (id, k, d, l) => row(l, h("input", { type: "color", id, value: nv[k] || d, onchange: (e) => { nv[k] = e.target.value; saveReport(); redo(); } }));
       out.push(sections(null, "Navegador", [
         row("Tipo", h("select", { id: "nav-kind", onchange: (e) => { nv.kind = e.target.value; saveReport(); redo(); } }, [["pages", "Navegador de páginas"], ["bookmarks", "Navegador de marcadores"]].map(([k, n]) => h("option", { value: k, selected: (nv.kind || "pages") === k }, n)))),
         row("Orientación", h("select", { id: "nav-orient", onchange: (e) => { nv.orient = e.target.value; saveReport(); redo(); } }, [["h", "Horizontal"], ["v", "Vertical"]].map(([k, n]) => h("option", { value: k, selected: (nv.orient || "h") === k }, n)))),
         col("nav-fill", "fill", "#E6E6E6", "Relleno"), col("nav-sel", "sel", "#0078D4", "Relleno del elemento activo"), col("nav-color", "color", "#333333", "Color del texto"), col("nav-selcolor", "selColor", "#FFFFFF", "Color del texto activo"),
-        h("p", { class: "muted" }, "Formato del navegador: no medido (propio de Binam Data). Las páginas ocultas y las de información sobre herramientas no aparecen.")]));
+        h("p", { class: "muted" }, tr("Formato del navegador: no medido (propio de Binam Data). Las páginas ocultas y las de información sobre herramientas no aparecen."))]));
     } else {
       const state = buttonEditState.get(v) || "default", opts = v.buttonStyle || {};
       const current = { ...opts.default, ...opts[state] };
@@ -563,7 +561,7 @@ const R3 = (() => {
   const renderFormat0 = window.renderFormat;
   window.renderFormat = function (box, v) {
     renderFormat0.apply(this, arguments);
-    if (v && v.type === "slicer" && S.fsub === "visual") { const fm = box.querySelector(".fmt"); if (fm) fm.append(sections(null, "Aplicar selecciones", [row("Aplicar con botón (pendiente)", h("input", { type: "checkbox", id: "sl-pending", checked: !!v.pending, onchange: (e) => { v.pending = e.target.checked; if (v.pending) applyOne(v); else delete v.applied; saveReport(); renderCanvas(); } })), h("p", { class: "muted" }, "Los cambios no filtran hasta pulsar «Aplicar» o un botón «Aplicar todas las segmentaciones». Propio de Binam Data, no medido.")])); return; }
+    if (v && v.type === "slicer" && S.fsub === "visual") { const fm = box.querySelector(".fmt"); if (fm) fm.append(sections(null, tr("Aplicar selecciones"), [row(tr("Aplicar con botón (pendiente)"), h("input", { type: "checkbox", id: "sl-pending", checked: !!v.pending, onchange: (e) => { v.pending = e.target.checked; if (v.pending) applyOne(v); else delete v.applied; saveReport(); renderCanvas(); } })), h("p", { class: "muted" }, tr("Los cambios no filtran hasta pulsar «Aplicar» o un botón «Aplicar todas las segmentaciones». Propio de Binam Data, no medido."))])); return; }
     if (!v || !/^(shape|image|button|navigator)$/.test(v.type) || S.fsub !== "visual") return;
     const fm = box.querySelector(".fmt"); if (fm) fm.replaceChildren(fmtPane(v));
   };
@@ -590,9 +588,9 @@ const R3 = (() => {
   window.renderViz = function () { renderViz0.apply(this, arguments); drawSync(); };
   document.addEventListener("DOMContentLoaded", () => {
     const vr = $("#view-report"), anchor = $("#pane-filters");
-    vr.insertBefore(mkPane("perf", "Analizador de rendimiento"), anchor);
-    vr.insertBefore(mkPane("sync", "Sincronización de segmentaciones"), anchor);
-    vr.insertBefore(mkPane("mobile", "Objetos visuales de la página", () => {}), anchor);
+    vr.insertBefore(mkPane("perf", tr("Analizador de rendimiento")), anchor);
+    vr.insertBefore(mkPane("sync", tr("Sincronización de segmentaciones")), anchor);
+    vr.insertBefore(mkPane("mobile", tr("Objetos visuales de la página"), () => {}), anchor);
     drawPerf(); drawSync();
     setTimeout(() => { trackPage(); drawSync(); }, 700);
   });

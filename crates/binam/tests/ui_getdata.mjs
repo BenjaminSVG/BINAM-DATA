@@ -1,5 +1,5 @@
 // Obtener datos medido en Desktop 2.159 (notes/27): menú ▾, ventana, fichas por origen (soportados y no soportados), vista previa de CSV, Elegir datos de Excel,
-// Orígenes recientes, Catálogo de OneLake, Compartir, Publicar, Preparación de datos para IA y Copilot, y (notes/27 §7-§11) listas completas por chip, Tabla en blanco,
+// Orígenes recientes, Catálogo de OneLake, Compartir, Publicar, Preparación de datos para IA y AI Chat, y (notes/27 §7-§11) listas completas por chip, Tabla en blanco,
 // Consulta en blanco, barra de cambios pendientes, Combinar archivos de carpeta, Agregar tabla mediante ejemplos, Opciones de presentación y Examinar nativo.  node ui_getdata.mjs <url> <outdir>
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -17,7 +17,7 @@ const fold = path.join(work, "carpeta"); fs.mkdirSync(fold, { recursive: true })
 fs.writeFileSync(path.join(fold, "f1.csv"), "k,v\n1,a\n"); fs.writeFileSync(path.join(fold, "f2.csv"), "k,v\n2,b\n");
 const xlsx = path.join(work, "libro.xlsx");
 let haveXlsx = false;
-try { execFileSync("python", ["-c", `import openpyxl;wb=openpyxl.Workbook();ws=wb.active;ws.title='Hoja1';ws.append(['Producto','Cantidad']);ws.append(['A',1]);ws.append(['B',2]);w2=wb.create_sheet('Ventas');w2.append(['x','y']);w2.append([1,2]);wb.save(r'${xlsx}')`], { stdio: "ignore" }); haveXlsx = fs.existsSync(xlsx); } catch (e) { /* sin python/openpyxl */ }
+try { execFileSync("python", ["-c", `import openpyxl;from datetime import date;wb=openpyxl.Workbook();ws=wb.active;ws.title='Hoja1';ws.append(['Producto','Cantidad','Fecha']);ws.append(['A',1,date(2026,7,21)]);ws.append(['B',2,date(2026,7,22)]);ws['C2'].number_format=ws['C3'].number_format='dd/mm/yyyy';w2=wb.create_sheet('Ventas');w2.append(['x','y']);w2.append([1,2]);wb.save(r'${xlsx}')`], { stdio: "ignore" }); haveXlsx = fs.existsSync(xlsx); } catch (e) { /* sin python/openpyxl */ }
 const b = await chromium.launch({ channel: "msedge", headless: true });
 const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 } });
 await ctx.addInitScript(() => { try { localStorage.setItem("binam.privacy.accepted", "1"); } catch (e) { /* storage blocked */ } });
@@ -75,8 +75,9 @@ await p.keyboard.press("Escape");
 check(await p.locator("#gdf-car").isVisible() && !await p.locator('[data-menu="load"]').count(), "Escape solo cierra las opciones de carga");
 await p.click("#gdf-car");
 await menuClick("Cargar");
-await p.waitForFunction(() => S.model.tables.some((t) => t.name.toLowerCase() === "ventas"), null, { timeout: 15000 });
-check(await modalGone() && !!(await p.evaluate(() => S.model.tables.find((t) => t.name.toLowerCase() === "ventas").columns.length === 3)), "Cargar crea la tabla «ventas» con 3 columnas y cierra la ventana");
+// el ejemplo ya tiene «Ventas»: la importada toma otro nombre y la del ejemplo se conserva
+await p.waitForFunction(() => S.model.tables.some((t) => t.name === "ventas1"), null, { timeout: 15000 });
+check(await modalGone() && await p.evaluate(() => S.model.tables.find((t) => t.name === "ventas1").columns.length === 3 && S.model.tables.find((t) => t.name === "Ventas").columns.length > 3), "Cargar crea «ventas1» con 3 columnas, conserva «Ventas» y cierra la ventana");
 
 /* ---- Agregar tabla mediante ejemplos (notes/27 §8) ---- */
 await openMenu(); await menuClick("Texto o CSV"); await p.fill("#gdf-path", path.join(work, "ej.csv")); await p.click("#gdf-next"); await p.waitForSelector(".gdf-grid th");
@@ -132,11 +133,17 @@ check((await p.locator(".gdf-h").innerText()).startsWith("Combinar archivos") &&
 check((await p.locator("#gdf-sample option").allInnerTexts()).join("|") === "Primer archivo|f1.csv|f2.csv" && (await p.locator(".gdf-opts .gdf-l").allInnerTexts()).join("|") === "Origen de archivo|Delimitador|Detección del tipo de datos" && (await p.locator("label.gdf-skipl").innerText()) === "Omitir archivos con errores" && !(await p.locator("#gdf-skip").isChecked()), "Combinar: Archivo de ejemplo (Primer archivo + archivos), opciones de CSV y «Omitir archivos con errores»");
 check((await p.locator(".gdf-grid th").allInnerTexts()).map((x) => x.replace(/^(ABC|1²₃|123|▦)/, "")).join("|") === "k|v" && (await p.locator(".gdf-grid tbody tr").count()) === 1 && (await p.locator(".md-f button:not(.gdf-car):not(.gdf-load)").allInnerTexts()).join("|") === "Atrás|Cancelar", "Combinar: vista previa del archivo de ejemplo y pie Atrás | Cancelar | Cargar ▾ (sin Combinar)");
 await p.click("#gdf-back"); await p.waitForSelector("#gdf-comb"); await p.click("#gdf-comb"); await p.waitForSelector(".gdf-grid th");
+await p.evaluate(async () => {
+  for (const name of ["Transformar archivo", "Archivo de ejemplo", "Parámetro"]) {
+    S.model = await api("POST", "/api/import/csv?name=" + encodeURIComponent(name), "Original\n42");
+  }
+});
 await p.click("#gdf-load");
 await p.waitForFunction(() => S.model.tables.some((t) => t.name === "carpeta"), null, { timeout: 20000 }).catch(() => {});
 const comb = await p.evaluate(() => ({ cols: (S.model.tables.find((t) => t.name === "carpeta") || { columns: [] }).columns.map((c) => c.name || c), aux: (S.model.queries || []).filter((q) => q.group === "Transformar archivo de carpeta").map((q) => q.name + (q.noload ? "(no carga)" : "")).sort(), tbls: S.model.tables.map((t) => t.name) }));
 check(comb.cols.join("|") === "Source.Name|k|v", "Combinar: Cargar crea la tabla «carpeta» con Source.Name + columnas del archivo de ejemplo (" + comb.cols.join("|") + ")");
-check(comb.aux.join("|") === "Archivo de ejemplo(no carga)|Parámetro(no carga)|Transformar Archivo de ejemplo(no carga)|Transformar archivo(no carga)" && !comb.tbls.some((n) => /ejemplo|Transformar|Parámetro/.test(n)), "Combinar: consultas auxiliares (Archivo de ejemplo, Parámetro, Transformar archivo, Transformar Archivo de ejemplo) en el grupo y sin cargar (" + comb.aux.join("|") + ")");
+check(comb.aux.join("|") === "Archivo de ejemplo1(no carga)|Parámetro1(no carga)|Transformar Archivo de ejemplo(no carga)|Transformar archivo1(no carga)" && ["Transformar archivo", "Archivo de ejemplo", "Parámetro"].every(n => comb.tbls.includes(n)), "Combinar: renombra las consultas auxiliares que chocan con tablas existentes (" + comb.aux.join("|") + ")");
+check(await p.evaluate(() => ["Transformar archivo", "Archivo de ejemplo", "Parámetro"].every(n => tableOf(n)?.columns[0]?.name === "Original")), "Combinar: conserva las tablas existentes");
 check(await p.evaluate(async () => { const r = await api("POST", "/api/m/run", { m: "carpeta", limit: 10, queries: PQ.list.map((q) => ({ name: q.name, m: q.m })) }).catch((e) => ({ err: e.message })); return !r.err && r.rows.length === 2 && r.rows.map((x) => x[0]).sort().join("|") === "f1.csv|f2.csv"; }), "Combinar: la consulta combina las 2 filas con Source.Name = nombre del archivo");
 
 /* ---- Excel: Elegir datos ---- */
@@ -164,6 +171,12 @@ if (haveXlsx) {
   await p.click("#gdf-load");
   await p.waitForFunction(() => S.model.tables.some((t) => t.name === "Hoja1"), null, { timeout: 15000 });
   check(true, "Excel: Cargar crea la tabla Hoja1");
+  check(await p.evaluate(async () => {
+    const table = S.model.tables.find(t => t.name === "Hoja1");
+    const data = await api("GET", "/api/table?name=Hoja1&limit=2");
+    return table.columns.find(c => c.name === "Fecha")?.type === "date" &&
+      data.rows.map(row => row[2]).join("|") === "2026-07-21|2026-07-22";
+  }), "Excel: dd/mm/yyyy se importa como fecha con los días correctos");
 } else console.log("SKIP Excel: python/openpyxl no disponible para generar el .xlsx de prueba");
 
 /* ---- Examinar… de Carpeta/SQLite: nativo en la app de escritorio, desactivado en el navegador ---- */
@@ -319,21 +332,42 @@ await menuClick("Lakehouses");
 check((await p.locator(".gd-main h2").innerText()) === "Catálogo de OneLake" && /no incluye/.test(await p.locator(".gd-main").innerText()), "Catálogo de OneLake: página con aviso de nube");
 await p.click("#gd-cancel");
 
-/* ---- Compartir, Publicar, Preparación de datos para IA y Copilot ---- */
-await p.click("#btn-share"); await p.waitForSelector('.mdl-menu[data-menu="share"]');
-check((await menuTexts()).map((x) => x.trim()).filter(Boolean).join("|") === "Compartir|Copiar vínculo|Administrar acceso", "Compartir ▾: Compartir / Copiar vínculo / Administrar acceso");
-await menuClick("Copiar vínculo");
-check((await p.locator(".mdl-modal .md-h b").innerText()) === "Copiar vínculo" && /no usa cuentas/.test(await p.locator(".mdl-modal .md-b").innerText()), "Copiar vínculo: aviso honesto");
+/* ---- Compartir, Publicar, Preparación de datos para IA y AI Chat ---- */
+await p.click("#btn-share"); await p.waitForSelector('.mdl-menu[data-menu="compartido"]');
+check((await menuTexts()).map((x) => x.trim()).filter(Boolean).join("|") === "Compartir|Publicar mis cambios|Traer cambios|Historial|Abrir informe compartido|Exportar a PDF|Exportar a PowerPoint", "Compartir ▾ verde: solo opciones que funcionan (carpeta compartida y exportar)");
+const fondo = await p.locator('.mdl-menu[data-menu="compartido"]').evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--panel"), e.getBoundingClientRect().height]);
+check(!/rgba\(.*, 0(\.\d+)?\)$/.test(fondo[0]) && fondo[2] > 150, "el menú verde es opaco y muestra todas sus filas " + fondo.join(" "));
+await p.evaluate(() => document.querySelectorAll(".mdl-menu").forEach((x) => x.remove()));
 await p.keyboard.press("Escape"); await p.locator(".mdl-modal").first().evaluate((e) => e.remove()).catch(() => {});
-await p.click('.rbtn[data-act="publish"]');
+await p.click('.rbtn[data-act="publish"]'); await p.locator("dialog").getByRole("button", { name: "Carpeta compartida", exact: true }).click();
 check((await p.locator(".mdl-modal .md-h b").innerText()) === "Binam Data" && (await p.locator(".mdl-modal .md-b").innerText()).includes("¿Desea guardar los cambios?") && (await p.locator(".mdl-modal .md-f button").allInnerTexts()).join("|") === "Guardar|Cancelar", "Publicar con cambios pide «¿Desea guardar los cambios?» Guardar/Cancelar");
 await p.click("#pub-cancel"); check(await modalGone(), "Cancelar cierra el aviso sin publicar");
 await p.click('.rbtn[data-act="prepia"]');
-check((await p.locator(".mdl-modal .md-h b").innerText()) === "Preparación de datos para IA" && /no está disponible/.test(await p.locator(".mdl-modal .md-b").innerText()), "Preparación de datos para IA: aviso");
-await p.locator(".mdl-modal .md-f button").click();
+check((await p.locator(".mdl-modal .md-h b").innerText()) === "Preparación de datos para IA" && (await p.locator("#prep-ok").count()) === 1, "Preparación de datos para IA: descripciones y sinónimos");
+await p.keyboard.press("Escape");
 await p.click('.rbtn[data-act="copilot"]');
-check(await p.locator("#pane-copilot").isVisible() && (await p.locator("#pane-copilot h2").innerText()).startsWith("Copilot") && /no está disponible/.test(await p.locator("#copilotbody").innerText()), "Copilot: panel «Copilot Vista previa» con aviso honesto");
-await p.click('#pane-copilot .chev.x'); check(!(await p.locator("#pane-copilot").isVisible()), "el panel de Copilot se cierra");
+await p.locator("#ai-setup").waitFor({ state: "visible" });
+check((await p.locator("#ai-panel h2").innerText()).startsWith("AI Chat") && /falta/.test(await p.locator("#ai-setup").innerText()) && await p.locator("#ai-input").isDisabled() && !/no está disponible|copilot/i.test(await p.locator("#ai-panel").innerText()), "AI Chat: sin configurar explica qué falta y no deja escribir");
+await p.click("#ai-setup-options"); await p.locator("#ai-preset").waitFor();
+for (const [n, url] of [["OpenAI", "https://api.openai.com/v1"], ["Mistral", "https://api.mistral.ai/v1"], ["Gemini (Google)", "https://generativelanguage.googleapis.com/v1beta/openai"], ["DeepSeek", "https://api.deepseek.com/chat/completions"], ["Qwen (DashScope)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"], ["Kimi (Moonshot)", "https://api.moonshot.ai/v1"], ["MiniMax", "https://api.minimax.io/v1"], ["Ollama (local)", "http://localhost:11434/v1"]]) {
+  await p.locator("#ai-preset").selectOption({ label: n });
+  check((await p.locator("#ai-url").inputValue()) === url && (await p.locator("#ai-name").inputValue()) === n && (await p.locator("#ai-key").inputValue()) === "", `ajuste predefinido ${n}: rellena la dirección y ninguna clave`);
+}
+await p.click("#op-ok");
+await p.click('#ai-close'); check(!(await p.locator("#ai-panel").isVisible()), "el panel de AI Chat se cierra");
+
+if (process.env.BINAM_TEST_VENTAS_XLSX) {
+  const names = await p.evaluate(() => S.model.tables.map(t => t.name));
+  await openMenu();
+  await menuClick("Libro de Excel");
+  await p.fill("#gdf-path", process.env.BINAM_TEST_VENTAS_XLSX);
+  await p.click("#gdf-next");
+  await p.locator('.gdf-leaf[data-item="Ventas"] input').check();
+  await p.click("#gdf-load");
+  const loaded = await p.waitForFunction(names => S.model.tables.find(t => !names.includes(t.name)), names);
+  check((await loaded.jsonValue()).columns[0]?.type === "date", "El libro de ventas de ejemplo importa la primera columna como fecha");
+  await loaded.dispose();
+}
 
 const real = errors.filter((e) => !/status of 400/.test(e));
 check(real.length === 0, "sin errores de consola " + real.slice(0, 3).join(" | "));

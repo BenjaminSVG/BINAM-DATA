@@ -30,7 +30,7 @@ check(await p.locator("#pane-qm").count() === 0 || await p.locator("#pane-qm").i
 await p.click('.rbtn[data-act="qm"]'); await settle();
 check(await p.locator("#pane-qm").isVisible() && await p.locator("#pane-qm h2").innerText() === "Medida rápida", "abre el PANEL lateral «Medida rápida» (no un diálogo)");
 check(await p.evaluate(() => document.querySelector("#pane-qm").nextElementSibling.id === "pane-viz"), "el panel queda a la izquierda de Visualizaciones");
-check((await p.locator(".qm-copilot").innerText()).includes("Copilot puede ayudar") && (await p.locator(".qm-hint").innerText()) === "Seleccione un cálculo para crear una medida.", "aviso de Copilot y texto «Seleccione un cálculo…»");
+check((await p.locator(".qm-copilot").innerText()).includes("AI Chat puede ayudar") && (await p.locator(".qm-hint").innerText()) === "Seleccione un cálculo para crear una medida.", "aviso de AI Chat y texto «Seleccione un cálculo…»");
 check((await p.locator("#qm-calc").innerText()).includes("Seleccionar un cálculo") && await p.locator("#qm-go").isDisabled(), "desplegable «Seleccionar un cálculo» y Agregar desactivado");
 
 known = new Set(await names());

@@ -78,7 +78,7 @@ impl Model {
                 let (t, c) = self.resolve_col(e, home)?;
                 return Ok(dates_of(&t, &c, &self.distinct_visible(&t, &c, ctx)?));
             }
-            Expr::Call { name, args } if TIME_FNS.contains(&name.to_uppercase().as_str()) && !args.is_empty() => (name.to_uppercase(), args),
+            Expr::Call { name, args } if TIME_FNS.contains(&name.to_uppercase().as_str()) => (name.to_uppercase(), args),
             other => {
                 let (cols, rows) = self.to_virt(self.table_expr(other, ctx, home, vars)?)?;
                 let Some((_, Some((t, c)))) = cols.first() else { return unsupported(format!("date argument {other}")) };
@@ -104,7 +104,7 @@ impl Model {
             "DATESINPERIOD" => {
                 let start = self.scalar_date(&args[1], ctx, home, vars)?.ok_or_else(|| Unsupported("DATESINPERIOD start".into()))?;
                 let n = match self.eval(&args[2], ctx, home, vars)? {
-                    Value::Num(n) => n as i64,
+                    Value::Num(n) | Value::Currency(n) => n as i64,
                     Value::Int(n) => n,
                     _ => return unsupported("DATESINPERIOD count"),
                 };
@@ -149,7 +149,7 @@ impl Model {
             "SAMEPERIODLASTYEAR" | "DATEADD" => {
                 let (n, unit) = if up == "DATEADD" {
                     let n = match self.eval(&args[1], ctx, home, vars)? {
-                        Value::Num(n) => n as i64,
+                        Value::Num(n) | Value::Currency(n) => n as i64,
                         Value::Int(n) => n,
                         _ => return unsupported("DATEADD count"),
                     };
@@ -195,7 +195,7 @@ impl Model {
             }
             "PARALLELPERIOD" => {
                 let n = match self.eval(&args[1], ctx, home, vars)? {
-                    Value::Num(n) => n as i64,
+                    Value::Num(n) | Value::Currency(n) => n as i64,
                     Value::Int(n) => n,
                     _ => return unsupported("PARALLELPERIOD count"),
                 };

@@ -9,7 +9,7 @@ type R<T> = Result<T, Unsupported>;
 
 fn num(v: &Value) -> R<f64> {
     match v {
-        Value::Num(n) => Ok(*n),
+        Value::Num(n) | Value::Currency(n) => Ok(*n),
         Value::Int(n) => Ok(*n as f64),
         Value::Bool(b) => Ok(*b as u8 as f64),
         Value::Blank => Ok(0.0),
@@ -361,7 +361,7 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
         "ISDATETIME" => { need(1)?; b(matches!(a[0], Value::Date(_))) }
         "ISDOUBLE" => { need(1)?; b(matches!(&a[0], Value::Num(v) if v.fract() != 0.0)) }
         "ISINT64" | "ISINTEGER" => { need(1)?; b(matches!(&a[0], Value::Int(_)) || matches!(&a[0], Value::Num(v) if v.fract() == 0.0)) }
-        "ISDECIMAL" | "ISCURRENCY" => { need(1)?; b(false) }
+        "ISDECIMAL" | "ISCURRENCY" => { need(1)?; b(matches!(a[0], Value::Currency(_))) }
         "ISNONTEXT" => { need(1)?; b(!matches!(a[0], Value::Str(_))) }
         // text
         "CONTAINSSTRING" => { need(2)?; b(crate::scalar::contiene(&text(&a[0]), &text(&a[1]))) }

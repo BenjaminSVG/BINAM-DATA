@@ -353,7 +353,7 @@ impl Model {
             }
             "TOPN" => {
                 let n = match ev(0)? {
-                    Value::Num(n) => n.round(),
+                    Value::Num(n) | Value::Currency(n) => n.round(),
                     Value::Int(n) => n as f64,
                     Value::Str(s) => s.trim().parse::<f64>().map_or(f64::NAN, f64::round),
                     _ => f64::NAN,
@@ -1009,7 +1009,7 @@ impl Agg {
                 self.has_int = true;
                 self.numbers += 1;
             }
-            Value::Num(n) => {
+            Value::Num(n) | Value::Currency(n) => {
                 if let Some(n) = v.as_integer() {
                     self.integer_sum += i128::from(n);
                 } else {

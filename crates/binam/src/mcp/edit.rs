@@ -2,7 +2,7 @@
 
 use super::tools::{arg, stopped, Fail, Outcome, Project};
 use crate::limites::{vigilar, Presupuesto, COLUMN_TIMEOUT, DAX_MEMORY};
-use crate::{ai, ai_proposals, ai_tools};
+use crate::{ai_proposals, ai_tools};
 use dax_eval::Value;
 use serde_json::{json, Value as Json};
 
@@ -52,7 +52,7 @@ pub(crate) fn name_of(args: &Json, key: &str) -> Result<String, Fail> {
 
 impl Project {
     pub(crate) fn references(&self) -> Vec<String> {
-        let private = ai::analyze(&self.app);
+        let private = self.privacy();
         let mut all: Vec<String> = self.app.model.tables.iter()
             .flat_map(|t| t.cols.iter().filter(|c| !private.column(&t.name, &c.0)).map(|c| format!("{}[{}]", t.name, c.0)))
             .collect();
@@ -62,7 +62,7 @@ impl Project {
 
     pub(crate) fn table_name(&self, wanted: &str) -> Result<String, Fail> {
         let wanted = wanted.trim().trim_matches('\'');
-        let private = ai::analyze(&self.app);
+        let private = self.privacy();
         let visible: Vec<String> = self.app.model.tables.iter().filter(|t| !private.hidden(&t.name)).map(|t| t.name.clone()).collect();
         visible.iter().find(|t| same(t, wanted)).cloned().ok_or_else(|| {
             Fail::new(format!("No existe la tabla {wanted}."), "Usa una de estas tablas.").options(closest(wanted, visible.clone()))
@@ -72,7 +72,7 @@ impl Project {
     /// Columna visible (no sensible) con su nombre real.
     pub(crate) fn column(&self, reference: &str) -> Result<(String, String), Fail> {
         let (table, name) = split_ref(reference);
-        let private = ai::analyze(&self.app);
+        let private = self.privacy();
         let found = self.app.model.tables.iter()
             .filter(|t| table.is_some_and(|w| same(&t.name, w)))
             .find_map(|t| t.cols.iter().find(|c| same(&c.0, name)).map(|c| (t.name.clone(), c.0.clone())))
@@ -111,7 +111,7 @@ impl Project {
         let existing = self.app.model.measure_list().into_iter().find(|m| same(&m.0, &name)).map(|m| m.0);
         // el mismo mensaje si el nombre es visible u oculto; una medida oculta tampoco se reemplaza
         let taken = || Fail::new("Ese nombre ya está en uso.", "Usa otro nombre, o replace: true con una medida que veas en get_schema.");
-        if existing.as_ref().is_some_and(|m| !replace || ai::analyze(&self.app).measure(m)) {
+        if existing.as_ref().is_some_and(|m| !replace || self.privacy().measure(m)) {
             return Err(taken());
         }
         if self.app.model.tables.iter().any(|t| t.name == table && t.cols.iter().any(|c| same(&c.0, &name))) {

@@ -17,8 +17,9 @@ function check(ok, description) {
 }
 const SECRET = "sk-SECRET-1234567890";
 const fake = {
-  settings: { enabled: false, profile: { name: "Local", provider: "openai_compat", base_url: "http://localhost:11434", model: "llama" }, data_level: "schema", has_key: false, network_allowed: false },
-  ctxUrls: [], puts: [], key: null, tests: 0, chatBodies: [], chatStatus: null, propCalls: [],
+  settings: { enabled: false, profile: { name: "Local", provider: "openai_compat", base_url: "http://localhost:11434", model: "llama" }, data_level: "schema", has_key: false, network_allowed: false,
+    programs: { codex: { found: true, login: "codex.exe login" }, opencode: { found: false, login: null }, claude: { found: true, login: null } } },
+  ctxUrls: [], puts: [], key: null, tests: 0, chatBodies: [], chatStatus: null, propCalls: [], actions: {},
 };
 const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
@@ -30,6 +31,11 @@ async function exercise() {
     window.fetch = (input, init) => {
       const u = typeof input === "string" ? input : input.url;
       if (!u.endsWith("/api/ai/chat") || window.__chatMode !== "stream") return real(input, init);
+      const sent = JSON.parse(init.body);
+      if (sent.resume) { // el turno reanudado termina solo
+        (window.__resumes ||= []).push(sent.resume);
+        return Promise.resolve(new Response('data: {"done":true,"sent":{"schema_tables":1,"bytes":10}}\n\n', { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+      }
       window.__chatBody = JSON.parse(init.body);
       const enc = new TextEncoder();
       let ctl;
@@ -50,6 +56,10 @@ async function exercise() {
       fake.puts.push(b);
       if (b.data_level === "aggregates" && fake.settings.data_level !== "aggregates" && b.confirm_data_level !== true) return json(r, 400, { error: "confirmar nivel de datos" });
       if (b.max_rows !== undefined && !(b.max_rows >= 1 && b.max_rows <= 200)) return json(r, 400, { error: "max_rows fuera de rango" });
+      if (b.allow_sensitive && !fake.settings.allow_sensitive && b.confirm_allow_sensitive !== true) {
+        return json(r, 400, { error: "confirmar datos sensibles" });
+      }
+      if (b.allow_sensitive !== undefined) fake.settings.allow_sensitive = b.allow_sensitive;
       if (b.data_level) fake.settings.data_level = b.data_level;
       if (b.max_rows !== undefined) fake.settings.max_rows = b.max_rows;
       if (b.enabled !== undefined) fake.settings.enabled = b.enabled;
@@ -72,6 +82,7 @@ async function exercise() {
     const st = fake.chatStatus;
     return json(r, st, { error: st === 403 ? "red no permitida" : "x" });
   });
+  await page.route("**/api/ai/actions", (r) => json(r, 200, fake.actions[r.request().postDataJSON().call]));
   await page.route("**/api/ai/proposals/**", (r) => {
     const m = /\/api\/ai\/proposals\/([^/]+)\/(applied|discarded)/.exec(r.request().url());
     let body = null;
@@ -87,6 +98,7 @@ async function exercise() {
   await page.getByRole("button", { name: "Configuración", exact: true }).click();
   await page.locator(".opbox [data-c='Asistente IA']").click();
   await page.locator("#ai-enabled").waitFor();
+  check(!(await page.locator("#ai-sensitive").isChecked()), "acceso sensible apagado por defecto");
   check(await page.locator("#ai-level").isEnabled() && (await page.locator("#ai-level").inputValue()) === "schema" && await page.locator("#ai-level option").count() === 2, "nivel de datos: selector con solo esquema por defecto");
   check(await page.locator("#ai-maxrows").isDisabled(), "max_rows deshabilitado con solo esquema");
   const warn = await page.locator("#ai-warn").innerText();
@@ -118,12 +130,38 @@ async function exercise() {
   await page.locator("#ai-test").click();
   await page.waitForFunction(() => /pong/.test(document.querySelector("#ai-msg").textContent));
   check(fake.tests === 1 && /42 ms/.test(await page.locator("#ai-msg").innerText()), "«Probar conexión» llama a /api/ai/test y muestra el resultado");
+
+  // Programas instalados: piden confirmación, ocultan URL y clave, y solo se ofrecen los que existen.
+  check(await page.locator("#ai-preset option[value=opencode]").isDisabled() && await page.locator("#ai-program").isHidden(), "un programa no instalado no se puede elegir");
+  await page.locator("#ai-preset").selectOption("codex");
+  await page.locator("#ai-program-no").click();
+  check(await page.locator("#ai-program").isHidden() && await page.locator("#ai-url").isVisible(), "cancelar el aviso deja el proveedor anterior");
+  await page.locator("#ai-preset").selectOption("codex");
+  await page.locator("#ai-program-yes").click();
+  check(await page.locator("#ai-url").isHidden() && await page.locator("#ai-key").isHidden() && (await page.locator("#ai-login").innerText()) === "codex.exe login", "con Codex no hay URL ni clave y se muestra la orden de inicio de sesión");
+  await page.locator("#ai-save").click();
+  await page.waitForFunction(() => /guardados/.test(document.querySelector("#ai-msg").textContent));
+  check(fake.puts.at(-1).confirm_provider === true && fake.puts.at(-1).profile.provider === "codex", "guardar envía el proveedor y la confirmación");
+  await page.locator("#ai-preset").selectOption("claude");
+  await page.locator("#ai-program-yes").click();
+  check(await page.locator("#ai-preset option[value=claude]").innerText() === "Programa instalado (ejecuta Claude Code)" && await page.locator("#ai-name").inputValue() === "Programa instalado" && await page.locator("#ai-login").isHidden() && /Binam no pide ni lee credenciales/.test(await page.locator("#ai-program").innerText()), "el programa que ejecuta Claude Code no ofrece iniciar sesión desde Binam");
+  await page.locator("#ai-preset").selectOption({ label: "Mistral" });
+  await page.locator("#ai-save").click();
+  await page.waitForFunction(() => /guardados/.test(document.querySelector("#ai-msg").textContent) && document.querySelector("#ai-program").hidden);
+  check(fake.puts.at(-1).profile.base_url === "https://api.mistral.ai/v1" && fake.puts.at(-1).profile.provider === "openai_compat", "el ajuste de Mistral guarda su dirección como compatible con OpenAI");
+  await page.locator("#ai-preset").selectOption("");
+  await page.locator("#ai-name").fill("Mi perfil");
+  await page.locator("#ai-model").fill("modelo-x");
+  await page.locator("#ai-save").click();
+  await page.waitForFunction(() => /guardados/.test(document.querySelector("#ai-msg").textContent) && document.querySelector("#ai-program").hidden);
+  check(fake.puts.at(-1).profile.provider === "openai_compat", "se puede volver a un proveedor por clave");
   await page.locator("#op-ok").click();
 
   // --- Chat ---
   await page.locator("#ai-open").waitFor({ state: "visible" });
   await page.locator("#ai-open").click();
   await page.locator("#ai-panel").waitFor({ state: "visible" });
+  check(await page.locator("#ai-notice").isVisible() && /comprobarlas/.test(await page.locator("#ai-notice").innerText()) && /política de uso/i.test(await page.locator("#ai-notice").innerText()), "AI Chat avisa de que las respuestas pueden ser falsas");
   await page.evaluate(() => (window.__chatMode = "stream"));
   await page.locator("#ai-input").fill("¿Qué tablas hay?");
   await page.locator("#ai-send").click();
@@ -197,6 +235,12 @@ async function exercise() {
   check(/max_rows/.test(cdlg) && /nunca tablas completas/i.test(cdlg), "elegir Agregados abre un cuadro que explica qué sale (max_rows, nunca tablas completas)");
   await page.locator("#ai-agg-no").click();
   check((await page.locator("#ai-level").inputValue()) === "schema" && await page.locator("#ai-confirm").count() === 0, "cancelar el cuadro vuelve a Solo esquema");
+  await page.locator("#ai-sensitive").check();
+  await page.locator("#ai-sensitive-no").click();
+  check(!(await page.locator("#ai-sensitive").isChecked()), "cancelar mantiene apagado el acceso sensible");
+  await page.locator("#ai-sensitive").check();
+  check((await page.locator("#ai-confirm").innerText()).includes("saldrán de tu computadora"), "el permiso sensible avisa de la salida de datos");
+  await page.locator("#ai-sensitive-yes").click();
   await page.locator("#ai-level").selectOption("aggregates");
   await page.locator("#ai-agg-yes").click();
   const w2 = await page.locator("#ai-warn").innerText();
@@ -210,6 +254,7 @@ async function exercise() {
   await page.locator("#ai-save").click();
   await page.waitForFunction(() => /guardados/.test(document.querySelector("#ai-msg").textContent));
   const put = fake.puts.at(-1);
+  check(put.allow_sensitive && put.confirm_allow_sensitive === true && fake.settings.allow_sensitive, "guardar envía la confirmación explícita del permiso sensible");
   check(put.data_level === "aggregates" && put.max_rows === 7 && put.confirm_data_level === true && fake.settings.data_level === "aggregates", "guardar Agregados envía data_level, max_rows y confirm_data_level:true");
   await page.locator("#ai-ctx-btn").click();
   await page.locator("#ai-ctx-text").waitFor({ state: "visible" });
@@ -263,6 +308,18 @@ async function exercise() {
   await page.locator("#ai-ctx2-btn").click();
   await page.locator("#ai-ctx2-text").waitFor({ state: "visible" });
   check(/Tabla Ventas/.test(await page.locator("#ai-ctx2-text").innerText()), "el chat también ofrece ver el contexto enviado");
+  // Fallo reportado: la ventana de contexto no se podía cerrar. Cierra con el mismo botón, con «Cerrar» y con Esc.
+  const ctxOpen = () => page.locator("#ai-ctx2").isVisible();
+  await page.locator("#ai-ctx2-btn").click();
+  check(!(await ctxOpen()), "pulsar otra vez el botón del contexto lo cierra");
+  await page.locator("#ai-ctx2-btn").click();
+  await page.locator("#ai-ctx2-close").click({ timeout: 2000 }).catch(() => {});
+  check(!(await ctxOpen()), "el botón Cerrar del contexto lo cierra");
+  await page.locator("#ai-ctx2-btn").click();
+  await page.locator("#ai-ctx2-text").waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  check(!(await ctxOpen()), "Esc cierra el contexto");
+  check(await page.locator("#ai-input").isVisible() && await page.locator("#ai-panel").isVisible(), "cerrar el contexto no cierra el panel");
 
   // --- Fase C: tarjetas de propuesta con vista previa, aplicar, descartar y deshacer ---
   await page.evaluate(() => { GDX.dirty.on = PQ.dirty = false; return ACT.sample(); }); // descarta lo anterior sin diálogo
@@ -278,11 +335,13 @@ async function exercise() {
     await page.waitForFunction(() => window.__push);
   };
   const streamProposal = async (text, prop) => {
+    fake.actions[prop.id] = { proposal: prop };
+    const cards = await page.locator("#ai-log .ai-prop").count();
     await sendMsg(text);
-    await ev({ proposal: prop });
-    await page.evaluate(() => { window.__push('data: {"done":true,"sent":{"schema_tables":1,"bytes":10,"tool_calls":0,"rows_sent":0}}\n\n'); window.__end(); });
-    await page.waitForFunction(() => !document.querySelector("#ai-send").disabled);
-    await page.locator("#ai-log .ai-prop").last().waitFor();
+    await ev({ actions: { turn: "t1", calls: [{ id: prop.id, name: "x" }] } });
+    await page.evaluate(() => { window.__push('data: {"done":true,"sent":{"schema_tables":1,"bytes":10,"tool_calls":1,"rows_sent":0}}\n\n'); window.__end(); });
+    await page.locator("#ai-log .ai-prop").nth(cards).waitFor();
+    check(await page.locator("#ai-send").isDisabled() && await page.locator("#ai-cancel").isVisible(), "mientras no se decide no se envía otro mensaje: " + text);
   };
   const lastCard = () => page.locator("#ai-log .ai-prop").last();
   const undoKey = async () => { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await page.keyboard.press("Control+z"); };
@@ -299,6 +358,7 @@ async function exercise() {
 
   // Propuesta de visual: tarjeta con resumen y vista previa; nada se aplica sin pulsar el botón.
   const vc0 = await visCount();
+  await page.evaluate(() => (window.__resumes = []));
   await streamProposal("prop visual", { id: "pv1", kind: "visual", summary: "Columnas de ventas por categoría", payload: { type: "column", title: "Ventas por categoría IA", fields: { category: "Productos[Categoria]", values: ["Ventas"] }, position: { x: 1, y: 18, w: 9, h: 6 } } });
   const pvCard = await lastCard().innerText();
   check(/Columnas de ventas por categoría/.test(pvCard) && /Gráfico de columnas/.test(pvCard) && /Ventas por categoría IA/.test(pvCard), "la tarjeta de visual muestra resumen y vista previa (tipo, página y campos)");
@@ -307,6 +367,8 @@ async function exercise() {
   await page.waitForFunction(() => /Aplicado/.test(document.querySelector("#ai-log .ai-prop:last-child .ai-prop-t")?.textContent || ""));
   check(await page.evaluate(() => { const v = S.report.pages.flatMap((p) => p.visuals).find((x) => x.format?.title?.text === "Ventas por categoría IA"); return !!v && v.type === "column" && v.x === 1 && v.y === 18 && v.fields.groups[0].column === "Categoria" && v.fields.values[0].name === "Ventas"; }), "Aplicar crea el visual con tipo, título, posición y campos");
   check(fake.propCalls.some((c) => c.id === "pv1" && c.path === "applied" && c.body && c.body.ok === true), "se confirma con POST /api/ai/proposals/pv1/applied {ok:true}");
+  await page.waitForFunction(() => window.__resumes.length === 1);
+  check(true, "tras decidir se reanuda la conversación para que el modelo vea el resultado");
   await waitUndoReady();
   await undoUntil(() => !S.report.pages.flatMap((p) => p.visuals).some((x) => x.format?.title?.text === "Ventas por categoría IA"));
   check(true, "Ctrl+Z revierte el visual aplicado");
@@ -368,6 +430,118 @@ async function exercise() {
   await page.waitForTimeout(300);
   check(await page.locator("#ai-log .ai-prop img, #ai-log .ai-prop b").count() === 0 && await page.evaluate(() => window.__xss === undefined), "un resumen con <img onerror> se muestra como texto");
   await lastCard().getByRole("button", { name: "Descartar" }).click();
+  await page.locator("#ai-send:enabled").waitFor();
+
+  // --- Respuestas hostiles y comportamiento del chat ---
+  const external = [];
+  page.on("request", (r) => { if (/evil\.invalid/.test(r.url())) external.push(r.url()); });
+  await page.locator("#ai-clear").click();
+  check(await page.locator("#ai-welcome").isVisible() && await page.locator("#ai-welcome .ai-sug").count() === 4, "conversación nueva: bienvenida con sugerencias");
+  await page.evaluate(() => { window.__chatMode = "stream"; window.__push = null; });
+  await page.locator("#ai-welcome .ai-sug").first().click();
+  await page.waitForFunction(() => window.__push);
+  check(/tablas, medidas y relaciones/.test(await page.evaluate(() => window.__chatBody.messages.at(-1).content)) && await page.locator("#ai-welcome").isHidden(), "una sugerencia envía su texto y quita la bienvenida");
+  const waits = () => page.locator("#ai-log").evaluate((l) => l.classList.contains("ai-wait") && getComputedStyle(l, "::after").content.includes("Pensando"));
+  check(await waits(), "mientras no llega texto se indica «Pensando…»");
+  const hostile = [
+    "# <img src=x onerror=window.__xss=10>",
+    "<script>window.__xss=11</script> <iframe src=https://evil.invalid/f></iframe>",
+    "[pulsa](javascript:window.__xss=12) [web](https://evil.invalid/l) <a href=javascript:alert(1)>a</a>",
+    "![foto](https://evil.invalid/p.png) ![b](data:image/svg+xml,<svg onload=window.__xss=13>)",
+    "", "| <img src=https://evil.invalid/c.png> | b |", "|---|---|", "| <svg onload=window.__xss=14> | **<b>x</b>** |",
+    "", '```"><img src=x onerror=window.__xss=15>', "", "```html", "</code></pre><img src=https://evil.invalid/k.png>", "```",
+    "", "```dax", "Total = SUM(Ventas[Importe])", "```", "", "- uno **fuerte** y *suave* con `código`", "  - anidado", "1. primero",
+  ].join("\n");
+  await ev({ delta: hostile });
+  await page.waitForFunction(() => /primero/.test(document.querySelector("#ai-log .ai-a")?.textContent || ""));
+  check(!(await waits()), "con texto recibido desaparece «Pensando…»");
+  await ev({ done: true, sent: { schema_tables: 1, bytes: 1 } });
+  await page.evaluate(() => window.__end());
+  await page.locator("#ai-send:enabled").waitFor();
+  await page.waitForTimeout(300);
+  const bad = await page.locator("#ai-log").evaluate((l) => [...l.querySelectorAll("*")].filter((e) =>
+    ["img", "script", "iframe", "a", "object", "embed", "video", "audio", "link", "style", "form"].includes(e.localName) ||
+    [...e.attributes].some((a) => /^on|^(src|href|srcset|srcdoc)$/i.test(a.name))).length);
+  check(bad === 0 && external.length === 0 && await page.evaluate(() => window.__xss === undefined), "respuesta hostil: sin elementos activos, enlaces, imágenes, peticiones ni ejecución");
+  const shown = await page.locator("#ai-log .ai-a").innerText();
+  check(["<script>", "javascript:window.__xss=12", "![foto](https://evil.invalid/p.png)", "<iframe"].every((s) => shown.includes(s)), "la sintaxis hostil se ve como texto");
+  const marks = await page.locator("#ai-log .ai-a").evaluate((a) => ["h3", "table td", "pre code", "ul ul li", "ol li", "strong", "em", "li code"].filter((q) => !a.querySelector(q)));
+  check(!marks.length, "formato básico: título, tabla, código, listas, negrita y cursiva " + marks.join(","));
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clip = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.locator("#ai-log .ai-code").last().getByRole("button", { name: "Copiar código" }).click();
+  check(await clip() === "Total = SUM(Ventas[Importe])", "copiar bloque de código");
+  await page.locator("#ai-log").getByRole("button", { name: "Copiar mensaje" }).click();
+  check((await clip()).replace(/\r/g, "") === hostile, "copiar mensaje copia el texto original");
+
+  // Líneas enormes hechas para atascar las expresiones regulares del formato.
+  await page.evaluate(() => (window.__push = null));
+  await sendMsg("líneas enormes");
+  const started = Date.now();
+  await ev({ delta: ["| a |", " ".repeat(100000) + "x|", "```" + " ".repeat(100000) + "!", "**".repeat(20000), "*a ".repeat(20000), "fin enorme"].join("\n") });
+  await page.waitForFunction(() => /fin enorme/.test(document.querySelector("#ai-log").textContent), null, { timeout: 20000 }).catch(() => {});
+  const took = Date.now() - started;
+  check(took < 5000, "líneas enormes hostiles no atascan la interfaz (" + took + " ms)");
+  await page.evaluate(() => window.__end());
+  await page.locator("#ai-send:enabled").waitFor();
+  await page.locator("#ai-clear").click();
+  await page.evaluate(() => (window.__push = null));
+  await sendMsg("antes de reintentar");
+  await page.evaluate(() => window.__end());
+  await page.locator("#ai-send:enabled").waitFor();
+
+  // Reintentar repite la misma pregunta sin duplicarla.
+  await page.evaluate(() => (window.__push = null));
+  await sendMsg("falla una vez");
+  await ev({ delta: "a medias" });
+  await ev({ error: "proveedor caído" });
+  await page.evaluate(() => window.__end());
+  await page.locator("#ai-retry").waitFor();
+  const before = await page.evaluate(() => { const m = window.__chatBody.messages; window.__push = null; return m.length; });
+  await page.locator("#ai-retry").click();
+  await page.waitForFunction(() => window.__push);
+  const again = await page.evaluate(() => window.__chatBody.messages);
+  check(again.length === before && again.at(-1).content === "falla una vez" && await page.locator("#ai-log .ai-u").count() === 2 && await page.locator("#ai-log .ai-e, #ai-retry").count() === 0 && !/a medias/.test(await page.locator("#ai-log").innerText()), "reintentar repite la pregunta y quita el error y la respuesta a medias");
+  await ev({ delta: Array.from({ length: 80 }, (_, i) => "Línea " + i).join("\n\n") });
+  await page.waitForFunction(() => /Línea 79/.test(document.querySelector("#ai-log").textContent));
+  const atEnd = () => page.locator("#ai-log").evaluate((l) => l.scrollHeight - l.scrollTop - l.clientHeight < 40);
+  check(await atEnd(), "el chat sigue el final mientras llega la respuesta");
+  await page.locator("#ai-log").evaluate((l) => (l.scrollTop = 0));
+  await page.locator("#ai-jump").waitFor();
+  await ev({ delta: "\n\nmás" });
+  await page.waitForFunction(() => /más/.test(document.querySelector("#ai-log").textContent));
+  check(await page.locator("#ai-log").evaluate((l) => l.scrollTop === 0), "si el usuario sube, no se le arrastra al final");
+  await page.locator("#ai-jump").click();
+  check(await atEnd(), "«Ir al final» vuelve abajo");
+  await page.evaluate(() => window.__end());
+  await page.locator("#ai-send:enabled").waitFor();
+
+  // Cuadro de escritura, contexto en Opciones y ancho del panel.
+  const height = () => page.locator("#ai-input").evaluate((e) => e.offsetHeight);
+  const one = await height();
+  await page.locator("#ai-input").fill("a");
+  await page.locator("#ai-input").press("Shift+Enter");
+  await page.locator("#ai-input").press("Shift+Enter");
+  check(await height() > one && (await page.locator("#ai-input").inputValue()) === "a\n\n", "Mayús+Intro salta de línea y el cuadro crece");
+  await page.locator("#ai-input").fill("x\n".repeat(60));
+  check(await height() <= 162 && await page.locator("#ai-send").isVisible(), "el cuadro deja de crecer y no tapa el botón");
+  await page.locator("#ai-input").fill("");
+  const width = () => page.locator("#ai-panel").evaluate((e) => e.offsetWidth);
+  const w0 = await width();
+  await page.locator("#ai-grip").focus();
+  await page.keyboard.press("ArrowLeft");
+  check(await width() === w0 + 20 && await page.evaluate(() => localStorage.getItem("binam.ai.width")) === String(w0 + 20), "el panel se ensancha con el teclado y recuerda el ancho");
+  await page.getByRole("button", { name: "Configuración", exact: true }).click();
+  await page.locator(".opbox [data-c='Asistente IA']").click();
+  await page.locator("#ai-ctx-btn").click();
+  await page.locator("#ai-ctx-text").waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  check(await page.locator("#ai-ctx").isHidden() && await page.locator("#ai-settings").isVisible(), "en Opciones, Esc cierra el contexto y no la ventana");
+  await page.locator("#ai-preset").selectOption("codex");
+  await page.locator("#ai-confirm").waitFor();
+  await page.keyboard.press("Escape");
+  check(await page.locator("#ai-confirm").count() === 0 && await page.locator("#ai-preset").inputValue() !== "codex" && await page.locator("#ai-settings").isVisible(), "Esc cancela la confirmación sin cerrar Opciones");
+  await page.locator("#op-ok").click();
 }
 try {
   await exercise();

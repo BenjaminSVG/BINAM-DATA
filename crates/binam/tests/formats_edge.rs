@@ -595,7 +595,7 @@ fn culturas_distintas_importar_es_py_y_en_us_en_bim_y_tmdl() {
 fn run_pbids_js(js_expr: &str) -> Value {
     let xf = root().join("crates/binam/web/formats_extra.js").to_string_lossy().replace('\\', "/");
     let script = format!(
-        "const fs=require('fs'); globalThis.window=globalThis; eval(fs.readFileSync({:?},'utf8')); const res = (function(){{ {js_expr} }})(); console.log(JSON.stringify(res));",
+        "const fs=require('fs'); globalThis.window=globalThis; globalThis.tr=(k)=>k; eval(fs.readFileSync({:?},'utf8')); const res = (function(){{ {js_expr} }})(); console.log(JSON.stringify(res));",
         xf
     );
     let out = std::process::Command::new("node").arg("-e").arg(&script).output().expect("ejecutar node para XF.pbids");

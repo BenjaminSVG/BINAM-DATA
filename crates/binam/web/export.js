@@ -12,10 +12,11 @@ function zip(files) { // files: [{ name, data: string | Uint8Array }]
   const parts = [], cen = []; let off = 0;
   const u16 = (v, n) => v.push(n & 255, (n >> 8) & 255), u32 = (v, n) => { u16(v, n & 0xffff); u16(v, (n >>> 16) & 0xffff); };
   for (const f of files) {
-    const nm = enc.encode(f.name), d = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = crc32(d), lh = [];
-    u32(lh, 0x04034b50); u16(lh, 20); u16(lh, 0x0800); u16(lh, 0); u16(lh, 0); u16(lh, 0x21); u32(lh, crc); u32(lh, d.length); u32(lh, d.length); u16(lh, nm.length); u16(lh, 0);
+    // normalmente «store»; zipSmall entrega partes ya comprimidas (method 8, con su crc y tamaño originales)
+    const nm = enc.encode(f.name), d = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = f.method ? f.crc : crc32(d), method = f.method || 0, size = f.method ? f.size : d.length, lh = [];
+    u32(lh, 0x04034b50); u16(lh, 20); u16(lh, 0x0800); u16(lh, method); u16(lh, 0); u16(lh, 0x21); u32(lh, crc); u32(lh, d.length); u32(lh, size); u16(lh, nm.length); u16(lh, 0);
     parts.push(new Uint8Array(lh), nm, d);
-    const ch = []; u32(ch, 0x02014b50); u16(ch, 20); u16(ch, 20); u16(ch, 0x0800); u16(ch, 0); u16(ch, 0); u16(ch, 0x21); u32(ch, crc); u32(ch, d.length); u32(ch, d.length); u16(ch, nm.length); u16(ch, 0); u16(ch, 0); u16(ch, 0); u16(ch, 0); u32(ch, 0); u32(ch, off);
+    const ch = []; u32(ch, 0x02014b50); u16(ch, 20); u16(ch, 20); u16(ch, 0x0800); u16(ch, method); u16(ch, 0); u16(ch, 0x21); u32(ch, crc); u32(ch, d.length); u32(ch, size); u16(ch, nm.length); u16(ch, 0); u16(ch, 0); u16(ch, 0); u16(ch, 0); u32(ch, 0); u32(ch, off);
     cen.push(new Uint8Array(ch), nm);
     off += lh.length + nm.length + d.length;
   }
@@ -26,17 +27,28 @@ function zip(files) { // files: [{ name, data: string | Uint8Array }]
   return out;
 }
 
+/* zip con el XML comprimido: miles de zonas de PowerPoint ocupan diez veces menos */
+async function zipSmall(files) {
+  return zip(await Promise.all(files.map(async (f) => {
+    if (!/\.(xml|rels)$/.test(f.name)) return f;
+    const d = typeof f.data === "string" ? enc.encode(f.data) : f.data;
+    const packed = new Response(new Blob([d]).stream().pipeThrough(new CompressionStream("deflate-raw")));
+    return { name: f.name, method: 8, crc: crc32(d), size: d.length, data: new Uint8Array(await packed.arrayBuffer()) };
+  })));
+}
+
 /* ---------- saving ---------- */
 const hex = (u8) => { let s = ""; for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? "0" : "") + u8[i].toString(16); return s; };
-async function saveBin(name, mime, u8) {
-  if (NATV()) { const r = await NATV().call("save", { name, hex: hex(u8) }); if (r) toast("Guardado: " + r.path); return !!r; }
+async function saveBin(name, mime, u8, cifrado = false) {
+  if (!cifrado && !await PROT.exportar()) return false;
+  if (NATV()) { const r = await NATV().call("save", { name, hex: hex(u8) }); if (r) toast(tr("Guardado: ") + r.path); return !!r; }
   const a = h("a", { href: URL.createObjectURL(new Blob([u8], { type: mime })), download: name });
   document.body.append(a); a.click(); a.remove(); return true;
 }
 function xdlg(title, body, foot) { // same markup as chrome.js (its dlg is private to that file)
   document.querySelectorAll(".mdl-modal").forEach((x) => x.remove());
   const m = h("div", { class: "mdl-modal", role: "dialog", "aria-modal": "true", "aria-label": title },
-    h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": "Cerrar", onclick: () => m.remove() }, "✕")), h("div", { class: "md-b" }, body), h("div", { class: "md-f" }, foot)));
+    h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": tr("Cerrar"), onclick: () => m.remove() }, "✕")), h("div", { class: "md-b" }, body), h("div", { class: "md-f" }, foot)));
   m.addEventListener("keydown", (e) => { if (e.key === "Escape") m.remove(); });
   document.body.append(m); (m.querySelector("select,button.primary") || m).focus?.();
   return m;
@@ -46,7 +58,7 @@ const safeName = (s, d = "Informe") => (String(s || "").replace(/[^\w\- áéíó
 /* ---------- data: CSV and xlsx ---------- */
 const csvCell = (x) => { const s = x == null ? "" : String(x); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const csvText = (cols, rows) => "﻿" + [cols, ...rows].map((r) => r.map(csvCell).join(",") + "\r\n").join(""); // UTF-8 con BOM, CRLF tambien tras la ultima linea (medido en Desktop)
-const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const colL = (i) => { let s = ""; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
 const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 function xlsx(cols, rows, sheet = "Datos") {
@@ -92,7 +104,7 @@ async function dataFor(v, underlying, limit = LIMIT) {
   }
   const f = v.fields || {}, any = Object.values(f).flat().find((x) => x && x.table && S.model.tables.some((t) => t.name === x.table));
   const t = any && S.model.tables.find((x) => x.name === any.table);
-  if (!t) throw new Error("Este objeto visual no tiene una tabla con datos subyacentes");
+  if (!t) throw new Error(tr("Este objeto visual no tiene una tabla con datos subyacentes"));
   const q = { groups: t.columns.map((c) => [t.name, c.name]), measures: [], filters: filtersFor(v), limit };
   const r = await api("POST", "/api/query", q);
   return { columns: r.columns, rows: r.rows, table: t.name };
@@ -105,8 +117,8 @@ async function exportData(v, opt = {}) { // extension propia de Binam Data: .xls
 function limitWarning() { // aviso medido en Desktop: «Los datos exceden el límite» con Continuar / Cancelar
   return new Promise((ok) => {
     let done = false; const end = (r) => { if (!done) { done = true; ok(r); } };
-    const m = xdlg("Los datos exceden el límite", [h("p", {}, "Sus datos son demasiado grandes. Puede producirse algún muestreo de datos.")], []);
-    m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "ex-cont", onclick: () => { m.remove(); end(true); } }, "Continuar"), h("button", { id: "ex-cancel", onclick: () => { m.remove(); end(false); } }, "Cancelar"));
+    const m = xdlg(tr("Los datos exceden el límite"), [h("p", {}, tr("Sus datos son demasiado grandes. Puede producirse algún muestreo de datos."))], []);
+    m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "ex-cont", onclick: () => { m.remove(); end(true); } }, "Continuar"), h("button", { id: "ex-cancel", onclick: () => { m.remove(); end(false); } }, tr("Cancelar")));
     new MutationObserver((_, o) => { if (!m.isConnected) { o.disconnect(); end(false); } }).observe(document.body, { childList: true });
   });
 }
@@ -119,7 +131,7 @@ async function exportDesktop(v) { // Exportar datos como Desktop: sin dialogo pr
     // en un gráfico importado Desktop escribe los valores antes que la categoría (medido en columnas agrupadas, notes/68 R86)
     const g = v.pbi?.visualType && CARTESIAN.has(v.type) ? queryFor(v).groups.length : 0, turn = (row) => (g ? [...row.slice(g), ...row.slice(0, g)] : row);
     const ok = await saveFile(deskName(v), "text/csv", csvText(turn(d.columns), rows.map(turn)));
-    if (ok && !NATV()) toast("Datos exportados");
+    if (ok && !NATV()) toast(tr("Datos exportados"));
     return ok;
   } catch (e) { toast(e.message, true); return false; }
 }
@@ -127,37 +139,189 @@ function exportDialog(v) { return exportDesktop(v); }
 function exportDialogExt(v) { // extension propia de Binam Data (sin equivalente en Desktop): datos resumidos/subyacentes y .xlsx
   const sel = (id, opts) => h("select", { id, style: "width:100%" }, opts.map(([k, t]) => h("option", { value: k }, t)));
   const what = sel("ex-what", [["sum", "Datos resumidos"], ["sub", "Datos subyacentes"]]), fmt = sel("ex-fmt", [["xlsx", "Libro de Excel (.xlsx)"], ["csv", "Valores separados por comas (.csv)"]]);
-  const m = xdlg("Exportar datos (extensión de Binam Data)", [h("p", {}, "Selecciona los datos y el formato de exportación."), h("label", {}, "Datos"), what, h("label", {}, "Formato de archivo"), fmt,
-    h("p", { class: "muted", id: "ex-note" }, "Datos subyacentes: filas distintas de la tabla del primer campo con los filtros actuales. Límite: 150 000 filas.")], []);
-  m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "ex-ok", onclick: async () => { try { m.remove(); if (await exportData(v, { underlying: what.value === "sub", format: fmt.value }) && !NATV()) toast("Datos exportados"); } catch (e) { toast(e.message, true); } } }, "Exportar"), h("button", { onclick: () => m.remove() }, "Cancelar"));
+  const m = xdlg(tr("Exportar datos (extensión de Binam Data)"), [h("p", {}, tr("Selecciona los datos y el formato de exportación.")), h("label", {}, tr("Datos")), what, h("label", {}, tr("Formato de archivo")), fmt,
+    h("p", { class: "muted", id: "ex-note" }, tr("Datos subyacentes: filas distintas de la tabla del primer campo con los filtros actuales. Límite: 150 000 filas."))], []);
+  m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", id: "ex-ok", onclick: async () => { try { m.remove(); if (await exportData(v, { underlying: what.value === "sub", format: fmt.value }) && !NATV()) toast(tr("Datos exportados")); } catch (e) { toast(e.message, true); } } }, tr("Exportar")), h("button", { onclick: () => m.remove() }, tr("Cancelar")));
   return m;
 }
 
 /* ---------- PNG: render the page DOM through an SVG foreignObject ---------- */
-let cssCache = null;
-async function css() { if (cssCache == null) { try { cssCache = await (await fetch("/style.css")).text(); } catch { cssCache = ""; } } return cssCache; }
-const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("No se pudo dibujar la página")); i.src = src; });
+function exportStyles(doc = document) {
+  return [...doc.styleSheets].flatMap((sheet) => {
+    if (sheet.disabled || (sheet.media.mediaText && !doc.defaultView.matchMedia(sheet.media.mediaText).matches)) return [];
+    try { return [...sheet.cssRules].map((rule) => rule.cssText); }
+    catch (e) { if (e.name !== "SecurityError") throw e; return []; }
+  }).join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+}
+const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(tr("No se pudo dibujar la página"))); i.src = src; });
 const pxOf = (el, k) => parseFloat(el.style[k]) || 0;
-async function pagesToCanvas(scale = 1) { // [{ name, w, h, canvas, boxes: {id: {x,y,w,h}} }]
-  const n = await M5pdf(), root = document.getElementById("printroot"), out = [], style = (await css()).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+function pdfClip(el, page, bounds) {
+  const clip = { left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom };
+  for (; el && el !== page; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.visibility !== "visible" || style.opacity === "0") return null;
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const r = el.getBoundingClientRect();
+    const left = r.left + (el.clientLeft || 0), top = r.top + (el.clientTop || 0);
+    if (style.overflowX !== "visible") {
+      clip.left = Math.max(clip.left, left);
+      clip.right = Math.min(clip.right, left + (el instanceof SVGElement ? r.width : el.clientWidth));
+    }
+    if (style.overflowY !== "visible") {
+      clip.top = Math.max(clip.top, top);
+      clip.bottom = Math.min(clip.bottom, top + (el instanceof SVGElement ? r.height : el.clientHeight));
+    }
+  }
+  return clip;
+}
+function preparePdfPage(page) {
+  const bounds = page.getBoundingClientRect();
+  for (const table of page.querySelectorAll(".visual table")) {
+    const clip = pdfClip(table.parentElement, page, bounds);
+    if (!clip) continue;
+    const footer = table.tFoot;
+    // Los pies usan celdas sticky y pueden tapar la última fila aunque quepa en el contenedor.
+    const footTop = footer?.querySelector("td,th")?.getBoundingClientRect().top ?? clip.bottom;
+    const rows = [...table.rows].map((row) => {
+      const isFooter = row.parentElement === footer;
+      const r = (isFooter ? row.cells[0] || row : row).getBoundingClientRect();
+      const bottom = isFooter ? clip.bottom : Math.min(footTop, clip.bottom);
+      return [row, r.top < clip.top - 0.5 || r.bottom > bottom + 0.5];
+    });
+    for (const [row, hide] of rows) if (hide) row.style.visibility = "collapse";
+  }
+  const text = [];
+  const nodes = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  function add(value, rect, clip) {
+    const bottom = Math.min(rect.bottom, clip.bottom);
+    if (value.trim()) text.push({ value, x: rect.left - bounds.left, y: bottom - bounds.top,
+      w: rect.right - rect.left, h: bottom - Math.max(rect.top, clip.top) });
+  }
+  for (let node; (node = nodes.nextNode());) {
+    const el = node.parentElement, value = node.data.trim();
+    if (!value || el.closest("title,desc,defs,style,script")) continue;
+    const start = node.data.indexOf(value);
+    range.setStart(node, start); range.setEnd(node, start + value.length);
+    const boxes = range.getClientRects();
+    if (!boxes.length) continue;
+    const clip = pdfClip(el, page, bounds);
+    if (!clip) continue;
+    // La caja tipográfica puede sobresalir del renglón aunque se vea el texto.
+    const fits = (r) => r.width > 0 && r.height > 0 && r.left >= clip.left - 0.5 && r.right <= clip.right + 0.5
+      && Math.min(r.bottom, clip.bottom) - Math.max(r.top, clip.top) >= r.height / 2;
+    if (boxes.length === 1 && fits(boxes[0])) {
+      add(value.replace(/[ \t\r\n\f]+/g, " "), boxes[0], clip);
+      continue;
+    }
+    let part = "", line, offset = start;
+    for (const ch of value) {
+      range.setStart(node, offset); offset += ch.length; range.setEnd(node, offset);
+      const r = range.getBoundingClientRect(), visible = fits(r);
+      if (line && (!visible || Math.abs(line.top - r.top) > 1)) {
+        add(part, line, clip); part = ""; line = null;
+      }
+      if (!visible) continue;
+      if (!line) line = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right);
+      part += ch;
+    }
+    if (line) add(part.trim(), line, clip);
+  }
+  return text;
+}
+function exportLinks(links, count) {
+  const out = [];
+  for (const { x, y, w, h, page, url } of links || []) {
+    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue;
+    if (url !== undefined) {
+      const target = webUrl(url);
+      if (!target || target.length > 8192) continue;
+      const parsed = new URL(target);
+      if (parsed.username || parsed.password) continue;
+      out.push({ x, y, w, h, url: parsed.href });
+    } else if (Number.isInteger(page) && page >= 0 && page < count) {
+      out.push({ x, y, w, h, page });
+    }
+  }
+  return out;
+}
+function pageLinks(canvas, pageIndex) {
+  const bounds = canvas.getBoundingClientRect(), links = [];
+  const pages = S.report.pages, current = pages[pageIndex];
+  const visuals = new Map(current.visuals.map((v) => [v.id, v]));
+  function add(el, action) {
+    if (!action || action.enabled === false) return;
+    let target;
+    if (action.type === "page") {
+      const index = pages.findIndex((p) => p.id === action.target);
+      if (index < 0 || index === pageIndex) return;
+      target = { page: index };
+    } else if (action.type === "url") {
+      const url = webUrl(action.target);
+      if (!url) return;
+      target = { url };
+    } else return;
+    const clip = pdfClip(el.parentElement, canvas, bounds);
+    if (!clip || getComputedStyle(el).visibility !== "visible" || getComputedStyle(el).opacity === "0") return;
+    const r = el.getBoundingClientRect();
+    const left = Math.max(r.left, clip.left), top = Math.max(r.top, clip.top);
+    const w = Math.min(r.right, clip.right) - left, h = Math.min(r.bottom, clip.bottom) - top;
+    if (w > 0 && h > 0) links.push({ ...target, x: left - bounds.left, y: top - bounds.top, w, h });
+  }
+  for (const el of canvas.querySelectorAll(".visual[data-id]")) {
+    const v = visuals.get(el.dataset.id);
+    if (!v) continue;
+    if (["button", "shape", "image", "navigator"].includes(v.type)) add(el, v.action);
+    if (v.type === "navigator" && (v.nav?.kind || "pages") === "pages") {
+      for (const button of el.querySelectorAll(".nav-b[data-id]")) add(button, { type: "page", target: button.dataset.id });
+    }
+  }
+  return links;
+}
+async function raster(cl, w, hh, scale, style, bf) {
+  const xml = new XMLSerializer().serializeToString(cl);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hh}"><foreignObject x="0" y="0" width="${w}" height="${hh}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${hh}px;background:#fff;font-family:${bf.replace(/"/g, "'")}"><style>${style}</style>${xml}</div></foreignObject></svg>`;
+  const img = await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)), c = document.createElement("canvas");
+  c.width = Math.round(w * scale); c.height = Math.round(hh * scale);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+/* Imagen del lienzo `el`, que puede estar en otro documento del mismo origen (marco de captura de datos vivos) */
+async function canvasImage(el, w, hh, scale = 1, type = "image/png", quality = 0.95) {
+  const doc = el.ownerDocument, cl = el.cloneNode(true);
+  cl.removeAttribute("id"); cl.classList.remove("grid", "mobile"); cl.classList.add("export-canvas", "pdf-export");
+  Object.assign(cl.style, { width: `${w}px`, height: `${hh}px`, transform: "none", position: "relative", left: "0px", top: "0px" });
+  cl.querySelectorAll(".grip,.rh,.vicons,.vtools,.vint").forEach((x) => x.remove()); // .vh se queda: ocupa alto y las zonas se miden con ella
+  return blobOf(await raster(cl, w, hh, scale, exportStyles(doc), doc.defaultView.getComputedStyle(doc.body).fontFamily), type, quality);
+}
+async function pagesToCanvas(scale = 1, pdf = false, ppt = false) {
+  const n = await M5pdf(), root = document.getElementById("printroot"), out = [];
   try {
+    if (pdf || ppt) {
+      root.classList.add("pdf-export");
+      Object.assign(root.style, { display: "block", position: "fixed", left: "-100000px", top: "0", pointerEvents: "none" });
+      root.inert = true;
+    }
+    const style = exportStyles();
     const bf = getComputedStyle(document.body).fontFamily;
-    for (const sec of [...root.children]) {
+    for (const [i, sec] of [...root.children].entries()) {
       const cl = sec.firstElementChild, w = pxOf(cl, "width") || PAGE_W, hh = pxOf(cl, "height") || PAGE_MIN_H, boxes = {};
+      if (pdf || ppt) cl.classList.add("pdf-export");
+      // la etiqueta de confidencialidad viaja dentro de la imagen de cada página
+      if (S.report.sensitivity) cl.append(h("div", { class: "export-sens", style: "position:absolute;right:8px;bottom:6px;font:12px 'Segoe UI',sans-serif;color:#323130;background:#fff;border:1px solid #c8c6c4;padding:1px 6px;z-index:99999" }, tr("Confidencialidad: {0}", tr(S.report.sensitivity))));
+      const links = pdf || ppt ? pageLinks(cl, i) : [];
+      const text = pdf ? preparePdfPage(cl) : [];
       cl.querySelectorAll(".visual[data-id]").forEach((e) => { boxes[e.dataset.id] = { x: pxOf(e, "left"), y: pxOf(e, "top"), w: pxOf(e, "width"), h: pxOf(e, "height") }; });
-      const xml = new XMLSerializer().serializeToString(cl);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hh}"><foreignObject x="0" y="0" width="${w}" height="${hh}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${hh}px;background:#fff;font-family:${bf.replace(/"/g, "'")}"><style>${style}</style>${xml}</div></foreignObject></svg>`;
-      const img = await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)), c = document.createElement("canvas");
-      c.width = Math.round(w * scale); c.height = Math.round(hh * scale);
-      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      out.push({ name: sec.dataset.page, w, h: hh, canvas: c, boxes, scale });
+      const c = await raster(cl, w, hh, scale, style, bf);
+      out.push({ name: sec.dataset.page, w, h: hh, canvas: c, boxes, scale, text, links });
     }
   } finally { M5.endPdf(); }
-  if (out.length !== n) throw new Error("No se pudieron dibujar todas las páginas");
+  if (out.length !== n) throw new Error(tr("No se pudieron dibujar todas las páginas"));
   return out;
 }
 const M5pdf = () => M5.pdf({ noPrint: true });
-const blobOf = (c, type = "image/png") => new Promise((ok) => c.toBlob(async (b) => ok(new Uint8Array(await b.arrayBuffer())), type, 0.95));
+const blobOf = (c, type = "image/png", quality = 0.95) => new Promise((ok) => c.toBlob(async (b) => ok(new Uint8Array(await b.arrayBuffer())), type, quality));
 async function pagePng(pi = null, scale = 1) { // PNG bytes of every page (or only page index `pi`)
   const pages = await pagesToCanvas(scale), res = [];
   for (let i = 0; i < pages.length; i++) if (pi == null || pi === i) res.push({ name: pages[i].name, bytes: await blobOf(pages[i].canvas), w: pages[i].canvas.width, h: pages[i].canvas.height });
@@ -171,10 +335,10 @@ async function visualPng(v, scale = 1) {
     c.getContext("2d").drawImage(p.canvas, b.x * scale, b.y * scale, b.w * scale, b.h * scale, 0, 0, c.width, c.height);
     return { bytes: await blobOf(c), w: c.width, h: c.height };
   }
-  throw new Error("No se encontró el objeto visual en el informe");
+  throw new Error(tr("No se encontró el objeto visual en el informe"));
 }
 async function exportPng(opt = {}) {
-  toast("Preparando las imágenes…");
+  toast(tr("Preparando las imágenes…"));
   const base = safeName(S.report.title || $("#projname").value);
   if (opt.visual) { const r = await visualPng(opt.visual, 1); return saveBin(safeName((window.fo && fo(opt.visual, "title", "text")) || opt.visual.type) + ".png", "image/png", r.bytes); }
   const pgs = await pagePng(opt.all ? null : S.page, 1);
@@ -183,18 +347,86 @@ async function exportPng(opt = {}) {
 }
 
 /* ---------- PDF: una página por hoja, como imagen y con su tamaño (sin pasar por el cuadro de impresión, R70) ---------- */
-function pdfFile(pages) { // [{ jpg: Uint8Array, w, h, pw, ph }]: w×h en px CSS, pw×ph píxeles de la imagen
+const pdfHex = (n, digits) => n.toString(16).padStart(digits, "0");
+function pdfFonts(pages, obj) {
+  const codes = new Map();
+  for (const { text } of pages) for (const { value } of text) for (const ch of value) {
+    if (!codes.has(ch)) codes.set(ch, codes.size);
+  }
+  if (!codes.size) return { resources: "", codes };
+  // Una fuente Type 3 sin marcas usa el mismo glifo vacío para todos los
+  // caracteres. ToUnicode conserva el texto, incluso fuera de WinAnsi.
+  obj(3, "", enc.encode("600 0 d0"));
+  const chars = [...codes.keys()], fonts = [];
+  for (let i = 0; i < chars.length; i += 255) {
+    const chunk = chars.slice(i, i + 255), font = 4 + fonts.length * 2;
+    fonts.push(`/F${fonts.length} ${font} 0 R`);
+    const entries = chunk.map((ch, j) => {
+      const utf16 = ch.split("").map((c) => pdfHex(c.charCodeAt(0), 4)).join("");
+      return `<${pdfHex(j + 1, 2)}> <${utf16}>`;
+    });
+    const cmap = ["/CIDInit /ProcSet findresource begin", "12 dict begin begincmap",
+      "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+      "/CMapName /BinamText def /CMapType 2 def",
+      "1 begincodespacerange <01> <ff> endcodespacerange"];
+    for (let j = 0; j < entries.length; j += 100) {
+      const batch = entries.slice(j, j + 100);
+      cmap.push(`${batch.length} beginbfchar`, ...batch, "endbfchar");
+    }
+    cmap.push("endcmap CMapName currentdict /CMap defineresource pop end end");
+    const glyphs = chunk.map((_, j) => `/c${j}`);
+    obj(font, `/Type/Font/Subtype/Type3/FontBBox[0 -200 600 800]/FontMatrix[.001 0 0 .001 0 0]`
+      + `/CharProcs<<${glyphs.map((g) => g + " 3 0 R").join(" ")}>>`
+      + `/Encoding<</Type/Encoding/Differences[1 ${glyphs.join(" ")}]>>`
+      + `/FirstChar 1/LastChar ${chunk.length}/Widths[${chunk.map(() => 600).join(" ")}]/Resources<<>>/ToUnicode ${font + 1} 0 R`);
+    obj(font + 1, "", enc.encode(cmap.join("\n")));
+  }
+  return { resources: `/Font<<${fonts.join(" ")}>>`, codes };
+}
+function pdfText(text, codes, height, scale, margin) {
+  const num = (x) => x.toFixed(3);
+  return text.map(({ value, x, y, w, h }) => {
+    const chars = [...value], size = h * scale, baseline = height + margin - y * scale + size * 0.2;
+    let font = -1, run = "";
+    const ops = [`BT 3 Tr ${num(100 * w * scale / (chars.length * size * 0.6))} Tz 1 0 0 1 ${num(x * scale)} ${num(baseline)} Tm`];
+    for (const ch of chars) {
+      const code = codes.get(ch), next = Math.floor(code / 255);
+      if (font !== next) {
+        if (run) ops.push(`<${run}> Tj`);
+        ops.push(`/F${next} ${num(size)} Tf`);
+        font = next; run = "";
+      }
+      run += pdfHex(code % 255 + 1, 2);
+    }
+    ops.push(`<${run}> Tj ET`);
+    return ops.join(" ");
+  }).join("\n");
+}
+function pdfFile(pages) {
   const enc = new TextEncoder(), parts = [], at = [];
   let len = 0;
   const put = (x) => { const u = typeof x === "string" ? enc.encode(x) : x; parts.push(u); len += u.length; };
   const obj = (n, dict, data) => { at[n] = len; put(`${n} 0 obj\n<<${dict}${data ? `/Length ${data.length}` : ""}>>\n`); if (data) { put("stream\n"); put(data); put("\nendstream\n"); } put("endobj\n"); };
   put("%PDF-1.4\n");
   obj(1, "/Type/Catalog/Pages 2 0 R");
-  obj(2, `/Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}]`);
+  const { resources, codes } = pdfFonts(pages, obj), firstPage = Math.max(3, at.length);
+  obj(2, `/Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${firstPage + i * 3} 0 R`).join(" ")}]`);
+  let nextLink = firstPage + pages.length * 3;
   pages.forEach((p, i) => {
-    const n = 3 + i * 3, w = p.w * 0.75, h = p.h * 0.75; // 96 px = 72 pt
-    obj(n, `/Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Contents ${n + 1} 0 R/Resources<</XObject<</P ${n + 2} 0 R>>>>`);
-    obj(n + 1, "", enc.encode(`q ${w} 0 0 ${h} 0 0 cm /P Do Q`));
+    // Desktop mide 2880 pt para un lienzo de 1920 px, con unos 7,5 pt por borde vertical.
+    const scale = 1.5, margin = 7.5;
+    const n = firstPage + i * 3, w = p.w * scale, h = p.h * scale;
+    const annots = exportLinks(p.links, pages.length).map(({ x, y, w, h: height, page, url }) => {
+      const rect = [x * scale, h + margin - (y + height) * scale, (x + w) * scale, h + margin - y * scale];
+      const dest = url
+        ? `/A<</S/URI/URI<${Array.from(enc.encode(url), (b) => pdfHex(b, 2)).join("")}>>>`
+        : `/Dest[${firstPage + page * 3} 0 R/Fit]`;
+      const ref = nextLink++;
+      obj(ref, `/Type/Annot/Subtype/Link/Rect[${rect.map((v) => v.toFixed(3)).join(" ")}]/Border[0 0 0]${dest}`);
+      return `${ref} 0 R`;
+    });
+    obj(n, `/Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h + 2 * margin}]/Contents ${n + 1} 0 R/Resources<</XObject<</P ${n + 2} 0 R>>${resources}>>${annots.length ? `/Annots[${annots.join(" ")}]` : ""}`);
+    obj(n + 1, "", enc.encode(`q ${w} 0 0 ${h} 0 ${margin} cm /P Do Q\n${pdfText(p.text, codes, h, scale, margin)}`));
     obj(n + 2, `/Type/XObject/Subtype/Image/Width ${p.pw}/Height ${p.ph}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode`, p.jpg);
   });
   const xref = len;
@@ -204,22 +436,27 @@ function pdfFile(pages) { // [{ jpg: Uint8Array, w, h, pw, ph }]: w×h en px CSS
   return out;
 }
 async function exportPdf() {
-  toast("Preparando el PDF…");
+  toast(tr("Preparando el PDF…"));
   const pages = [];
-  for (const p of await pagesToCanvas(2)) pages.push({ jpg: await blobOf(p.canvas, "image/jpeg"), w: p.w, h: p.h, pw: p.canvas.width, ph: p.canvas.height });
+  for (const p of await pagesToCanvas(2, true)) pages.push({ jpg: await blobOf(p.canvas, "image/jpeg"), w: p.w, h: p.h, pw: p.canvas.width, ph: p.canvas.height, text: p.text, links: p.links });
   return saveBin(safeName(S.report.title || $("#projname").value) + ".pdf", "application/pdf", pdfFile(pages));
 }
 
 /* ---------- PowerPoint .pptx: one slide per page, the page as a picture, notes with the page's content ---------- */
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const rels = (a) => XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + a.map(([id, t, tg]) => `<Relationship Id="${id}" Type="${REL}/${t}" Target="${tg}"/>`).join("") + "</Relationships>";
+const rels = (a) => XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + a.map(([id, t, tg, external, full]) => `<Relationship Id="${id}" Type="${full || `${REL}/${t}`}" Target="${esc(tg)}"${external ? ' TargetMode="External"' : ""}/>`).join("") + "</Relationships>";
 const THEME = XH + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Binam Data"><a:themeElements><a:clrScheme name="Binam Data"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="252423"/></a:dk2><a:lt2><a:srgbClr val="F3F2F1"/></a:lt2><a:accent1><a:srgbClr val="118DFF"/></a:accent1><a:accent2><a:srgbClr val="12239E"/></a:accent2><a:accent3><a:srgbClr val="E66C37"/></a:accent3><a:accent4><a:srgbClr val="6B007B"/></a:accent4><a:accent5><a:srgbClr val="E044A7"/></a:accent5><a:accent6><a:srgbClr val="744EC2"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Binam Data"><a:majorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Binam Data"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>';
 const GRP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 const CLRMAP = '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>';
 const SW = 12192000, SH = 6858000;
-function pptx(slides) { const SH = slides.length ? Math.round(SW * slides[0].h / slides[0].w) : 6858000; // el tamaño de la diapositiva sigue la proporción de la primera página
-   // slides: [{ png: Uint8Array, w, h, notes: string }]
+const ADDIN_ID = "6f0c2a9e-3b7d-4f51-9a52-0c8d1e6b4a10"; // el mismo que tools/pptx-vivo/manifest.xml
+const WE = "http://schemas.microsoft.com/office/webextensions/webextension/2010/11";
+/* Parte del complemento de contenido ([MS-OWEXML] 2.2.7): referencia, datos (`settings.get("binamData")`) e imagen de reserva. */
+const webext = (i, data) => XH + `<we:webextension xmlns:we="${WE}" id="{B1C4D1F2-5F0A-4C8E-9D35-${String(i + 1).padStart(12, "0")}}"><we:reference id="${ADDIN_ID}" version="1.0.0.0" store="developer" storeType="Registry"/><we:alternateReferences/><we:properties><we:property name="binamData" value="${esc(JSON.stringify(data))}"/></we:properties><we:bindings/><we:snapshot xmlns:r="${REL}" r:embed="rId1"/></we:webextension>`;
+function pptx(slides, pack = zip) { const SH = slides.length ? Math.round(SW * slides[0].h / slides[0].w) : 6858000; // el tamaño de la diapositiva sigue la proporción de la primera página
+  // slides: [{ png, w, h, notes, alt?, links?, hidden?, clear?: diapositiva a la que vuelve un clic en el fondo,
+  //            hot?: [{ slide, pts: [[x,y]…] }] (zonas sobre los datos), addin?: datos del complemento }]
   const F = [], ct = [];
   const add = (name, data, type) => { F.push({ name, data }); if (type) ct.push(`<Override PartName="/${name}" ContentType="${type}"/>`); };
   const O = "application/vnd.openxmlformats-officedocument.presentationml.";
@@ -234,26 +471,59 @@ function pptx(slides) { const SH = slides.length ? Math.round(SW * slides[0].h /
   add("ppt/notesMasters/_rels/notesMaster1.xml.rels", rels([["rId1", "theme", "../theme/theme2.xml"]]));
   add("ppt/theme/theme1.xml", THEME, "application/vnd.openxmlformats-officedocument.theme+xml");
   add("ppt/theme/theme2.xml", THEME, "application/vnd.openxmlformats-officedocument.theme+xml");
+  let addins = 0;
   slides.forEach((s, i) => {
     const n = i + 1, k = Math.min(SW / s.w, SH / s.h), cx = Math.round(s.w * k), cy = Math.round(s.h * k), ox = Math.round((SW - cx) / 2), oy = Math.round((SH - cy) / 2);
-    add(`ppt/slides/slide${n}.xml`, XH + `<p:sld ${NS}><p:cSld><p:spTree>${GRP}<p:pic><p:nvPicPr><p:cNvPr id="2" name="Página ${n}" descr="${esc(s.alt || "")}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${ox}" y="${oy}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`, O + "slide+xml");
-    add(`ppt/slides/_rels/slide${n}.xml.rels`, rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", "image", `../media/image${n}.png`], ["rId3", "notesSlide", `../notesSlides/notesSlide${n}.xml`]]));
+    const links = [], media = `image${n}.${s.png[0] === 0xff ? "jpeg" : "png"}`; // JPEG en las diapositivas interactivas: pesan mucho menos
+    let shape = 3;
+    const rel = (type, target, external, full) => { const id = `rId${links.length + 4}`; links.push([id, type, target, external, full]); return id; };
+    const jump = (page) => ({ id: rel("slide", `slide${page + 1}.xml`), action: ' action="ppaction://hlinksldjump"' });
+    /* forma invisible con hipervínculo: rectángulo, o polígono (así un sector no tapa a sus vecinos) */
+    const hit = (name, { id, action }, x, y, w, h, pts) => {
+      const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+      const at = ([px, py]) => `<a:pt x="${Math.round((px - x) * k)}" y="${Math.round((py - y) * k)}"/>`;
+      const geom = pts ? `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${W}" h="${H}"><a:moveTo>${at(pts[0])}</a:moveTo>${pts.slice(1).map((p) => `<a:lnTo>${at(p)}</a:lnTo>`).join("")}<a:close/></a:path></a:pathLst></a:custGeom>` : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
+      const no = shape++;
+      return `<p:sp><p:nvSpPr><p:cNvPr id="${no}" name="${esc(name)} ${no - 2}"><a:hlinkClick r:id="${id}"${action}/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${ox + Math.round(x * k)}" y="${oy + Math.round(y * k)}"/><a:ext cx="${W}" cy="${H}"/></a:xfrm>${geom}<a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="0"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
+    };
+    let overlays = "";
+    if (Number.isInteger(s.clear)) overlays += hit(tr("Quitar la selección"), jump(s.clear), 0, 0, s.w, s.h);
+    for (const { pts, slide, rect } of s.hot || []) {
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys);
+      overlays += hit(tr("Dato"), jump(slide), x, y, Math.max(...xs) - x, Math.max(...ys) - y, rect ? null : pts);
+    }
+    for (const { x, y, w, h, page, url } of exportLinks(s.links, slides.length)) overlays += hit(tr("Vínculo"), url ? { id: rel("hyperlink", url, true), action: "" } : jump(page), x, y, w, h);
+    const pic = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="${esc(tr("Página {0}", n))}" descr="${esc(s.alt || "")}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${ox}" y="${oy}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+    let body = pic + overlays;
+    if (s.addin) {
+      /* [MS-PPTX] 2.2.13: quien entienda complementos muestra el visor; el resto, la imagen y sus zonas */
+      const part = ++addins, id = rel("webextension", `../webextensions/webextension${part}.xml`, false, "http://schemas.microsoft.com/office/2011/relationships/webextension");
+      body = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:we="${WE}" xmlns:pca="http://schemas.microsoft.com/office/powerpoint/2013/contentapp" Requires="we pca"><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="${esc(tr("Informe de Binam Data"))}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${ox}" y="${oy}"/><a:ext cx="${cx}" cy="${cy}"/></p:xfrm><a:graphic><a:graphicData uri="${WE}"><we:webextensionref r:id="${id}"/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback>${body}</mc:Fallback></mc:AlternateContent>`;
+      add(`ppt/webextensions/webextension${part}.xml`, webext(part - 1, s.addin), "application/vnd.ms-office.webextension+xml");
+      add(`ppt/webextensions/_rels/webextension${part}.xml.rels`, rels([["rId1", "image", `../media/${media}`]]));
+    }
+    add(`ppt/slides/slide${n}.xml`, XH + `<p:sld ${NS}${s.hidden ? ' show="0"' : ""}><p:cSld><p:spTree>${GRP}${body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`, O + "slide+xml");
+    add(`ppt/slides/_rels/slide${n}.xml.rels`, rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", "image", `../media/${media}`], ["rId3", "notesSlide", `../notesSlides/notesSlide${n}.xml`], ...links]));
     add(`ppt/notesSlides/notesSlide${n}.xml`, XH + `<p:notes ${NS}><p:cSld><p:spTree>${GRP}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Notas"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${String(s.notes || "").split("\n").map((l) => `<a:p><a:r><a:rPr lang="es-ES"/><a:t>${esc(l)}</a:t></a:r></a:p>`).join("")}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`, O + "notesSlide+xml");
     add(`ppt/notesSlides/_rels/notesSlide${n}.xml.rels`, rels([["rId1", "notesMaster", "../notesMasters/notesMaster1.xml"], ["rId2", "slide", `../slides/slide${n}.xml`]]));
-    F.push({ name: `ppt/media/image${n}.png`, data: s.png });
+    F.push({ name: `ppt/media/${media}`, data: s.png });
   });
-  F.unshift({ name: "[Content_Types].xml", data: XH + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>${ct.join("")}</Types>` });
-  return zip(F);
+  F.unshift({ name: "[Content_Types].xml", data: XH + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>${ct.join("")}</Types>` });
+  return pack(F);
 }
 function notesOf(pg) {
   const t = (v) => (window.fo && fo(v, "title", "text")) || "";
-  const lines = [`Página: ${pg.name || pg.id || ""}`, "Generado por Binam Data: la página es una imagen estática (los filtros, segmentaciones y marcadores no son interactivos).", ""];
+  const lines = [`Página: ${pg.name || pg.id || ""}`, tr("Generado por Binam Data: la página es una imagen estática (los filtros, segmentaciones y marcadores no son interactivos)."), ""];
   for (const v of pg.visuals) lines.push(`- ${v.type}${t(v) ? ": " + t(v) : ""}`);
   return lines.join("\n");
 }
 async function exportPptx() {
-  toast("Preparando PowerPoint…");
-  const pgs = await pagePng(null, 1.5), slides = pgs.map((p, i) => ({ png: p.bytes, w: p.w, h: p.h, notes: notesOf(S.report.pages[i]), alt: "Página " + (S.report.pages[i].name || i + 1) }));
+  toast(tr("Preparando PowerPoint…"));
+  const slides = [];
+  for (const [i, p] of (await pagesToCanvas(2, false, true)).entries()) {
+    slides.push({ png: await blobOf(p.canvas), w: p.w, h: p.h, links: p.links,
+      notes: notesOf(S.report.pages[i]), alt: tr("Página ") + (p.name || i + 1) });
+  }
   return saveBin(safeName(S.report.title || $("#projname").value) + ".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", pptx(slides));
 }
 
@@ -265,7 +535,8 @@ async function exportModel(kind) {
       // solo una carpeta elegida en el cuadro nativo queda autorizada para escribir (R72); dentro se crea «<nombre>_TMDL», sin sobrescribir
       const r = await NATV().call("pickfolder");
       if (!r || !r.path) return false;
-      const x = await api("POST", "/api/export_model", { kind, dir: r.path }); toast("Modelo TMDL guardado: " + x.dir); return true;
+      if (!await PROT.exportar()) return false;
+      const x = await api("POST", "/api/export_model", { kind, dir: r.path }); toast(tr("Modelo TMDL guardado: ") + x.dir); return true;
     }
     const x = await api("POST", "/api/export_model", { kind });
     if (kind === "bim") return await saveFile(x.files[0].path, "application/json", x.files[0].text);
@@ -274,7 +545,7 @@ async function exportModel(kind) {
 }
 
 const guard = (f) => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message || String(e), true); return false; } };
-window.OBX = { zip, crc32, xlsx, csvText, pptx, exportData, exportDialog, exportDialogExt, exportDesktop, DESK_LINES, pagePng, visualPng, exportPng, exportPptx, exportPdf, exportModel, saveBin };
+window.OBX = { zipSmall, pagesToCanvas, canvasImage, blobOf, notesOf, safeName, zip, crc32, xlsx, csvText, pptx, exportData, exportDialog, exportDialogExt, exportDesktop, DESK_LINES, pagePng, visualPng, exportPng, exportPptx, exportPdf, exportModel, saveBin };
 Object.assign(ACT, {
   pdf: guard(exportPdf), png: guard(() => exportPng({ all: false })), pngall: guard(() => exportPng({ all: true })), pptx: guard(exportPptx),
   exportext: (id) => exportDialogExt(S.report.pages.flatMap((g) => g.visuals).find((v) => v.id === (id || S.sel))),
@@ -289,14 +560,13 @@ function obxMenu() {
   const v = S.sel && visual(S.sel);
   const it = (t, fn, dis, tip) => h("button", { role: "menuitem", disabled: !!dis, title: tip || "", onclick: () => { m.remove(); fn(); } }, t);
   const m = h("div", { class: "mdl-menu", role: "menu", "data-menu": "obxext", style: `left:${r.left}px;top:${r.bottom}px` },
-    h("div", { class: "mdl-mh" }, "Extensiones propias de Binam Data"),
-    it("Imagen PNG de la página actual", () => ACT.png(), false, "PNG de la página actual"),
-    it("Imagen PNG de todas las páginas", () => ACT.pngall(), false, "Un PNG por página, en un .zip"),
-    it("PowerPoint (.pptx)", () => ACT.pptx(), false, "Una diapositiva por página, con la página como imagen y notas"),
-    it("Modelo BIM (.bim)", () => ACT.exportbim(), false, "Modelo semántico como model.bim"),
-    it("Modelo TMDL", () => ACT.exporttmdl(), false, "Modelo semántico como carpeta TMDL"),
+    h("div", { class: "mdl-mh" }, tr("Extensiones propias de Binam Data")),
+    it(tr("Imagen PNG de la página actual"), () => ACT.png(), false, tr("PNG de la página actual")),
+    it(tr("Imagen PNG de todas las páginas"), () => ACT.pngall(), false, tr("Un PNG por página, en un .zip")),
+    it("Modelo BIM (.bim)", () => ACT.exportbim(), false, tr("Modelo semántico como model.bim")),
+    it("Modelo TMDL", () => ACT.exporttmdl(), false, tr("Modelo semántico como carpeta TMDL")),
     h("hr"),
-    it("Datos de un objeto visual (.xlsx, datos subyacentes)…", () => ACT.exportext(v && v.id), !v, "Resumen/subyacentes y .xlsx del objeto visual seleccionado (extensión de Binam Data)"));
+    it(tr("Datos de un objeto visual (.xlsx, datos subyacentes)…"), () => ACT.exportext(v && v.id), !v, tr("Resumen/subyacentes y .xlsx del objeto visual seleccionado (extensión de Binam Data)")));
   document.body.append(m);
   setTimeout(() => document.addEventListener("click", () => m.remove(), { once: true }), 0);
 }

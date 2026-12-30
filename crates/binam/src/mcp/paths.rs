@@ -107,6 +107,30 @@ fn plain(path: PathBuf) -> PathBuf {
     }
 }
 
+pub(super) fn new_work_file(path: &Path, folders: &[Root]) -> Result<PathBuf, Refused> {
+    let path = check_syntax(&path.to_string_lossy(), WRITE_EXT)?;
+    no_links(&path)?;
+    let dir = path.parent().ok_or(Refused::Missing)?;
+    let parent = dir.parent().ok_or(Refused::Missing)?.canonicalize().map_err(|_| Refused::Missing)?;
+    let target = parent.join(dir.file_name().ok_or(Refused::Missing)?).join(path.file_name().ok_or(Refused::Missing)?);
+    if !inside(&target, folders) {
+        return Err(Refused::Outside);
+    }
+    Ok(plain(target))
+}
+
+pub(super) fn local_folder(text: &str, write: bool) -> Result<Root, Refused> {
+    let path = check_syntax(text, if write { WRITE_EXT } else { READ_EXT })?;
+    no_links(&path)?;
+    let dir = path.parent().ok_or(Refused::Missing)?;
+    let real = dir.canonicalize().map_err(|_| Refused::Missing)?;
+    let root = Root { shown: plain(real.clone()), real };
+    if !inside(&root.real, std::slice::from_ref(&root)) {
+        return Err(Refused::Outside);
+    }
+    Ok(root)
+}
+
 pub(crate) fn readable(text: &str, folders: &[Root]) -> Result<PathBuf, Refused> {
     let path = check_syntax(text, READ_EXT)?;
     no_links(&path)?;

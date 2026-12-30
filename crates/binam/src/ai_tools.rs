@@ -1,7 +1,7 @@
 //! Read-only DAX tools over a private snapshot with sensitive columns removed.
 
 use crate::{
-    ai::{analyze, Settings},
+    ai::Settings,
     App,
 };
 use crate::limites::{Presupuesto, DAX_MEMORY, MEMORY_MESSAGE};
@@ -31,9 +31,12 @@ pub(crate) fn definitions() -> Vec<Value> {
     ]
     .into_iter()
     .map(|(name, description, arg)| {
-        let (properties, required) = arg.map_or((json!({}), json!([])), |arg| {
+        let (mut properties, required) = arg.map_or((json!({}), json!([])), |arg| {
             (json!({(arg): {"type":"string"}}), json!([arg]))
         });
+        if name == "run_dax" {
+            properties["max_rows"] = json!({"type":"integer","minimum":1});
+        }
         json!({"type":"function", "function":{"name":name,"description":description,
             "parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})
     })
@@ -55,7 +58,7 @@ impl Tools {
 
     pub(crate) fn new(app: &App, schema: String, max_rows: usize, slot: Arc<Settings>) -> Self {
         let mut model = Model::empty();
-        let private = analyze(app);
+        let private = crate::sensitive::for_chat(app, slot.allow_sensitive);
         for table in app.model.tables.iter().filter(|t| !private.hidden(&t.name)) {
             model.set_table(
                 &table.name,
@@ -165,16 +168,23 @@ impl Tools {
             "validate_dax" => "expr",
             _ => return Output::error("Herramienta o argumentos no admitidos."),
         };
+        let run = name == "run_dax";
+        let max_rows = match args.get("max_rows") {
+            Some(value) if run => match value.as_u64().filter(|n| *n > 0) {
+                Some(n) => n.min(self.max_rows as u64) as usize,
+                None => return Output::error("El máximo de filas debe ser un entero positivo."),
+            },
+            _ => self.max_rows,
+        };
+        let expected = 1 + usize::from(run && args.contains_key("max_rows"));
         let Some(source) = args
             .get(field)
             .and_then(Value::as_str)
-            .filter(|s| args.len() == 1 && !s.trim().is_empty() && s.len() <= 4096)
+            .filter(|s| args.len() == expected && !s.trim().is_empty() && s.len() <= 4096)
         else {
             return Output::error("Argumentos DAX inválidos.");
         };
-        let run = name == "run_dax";
         let source = source.to_owned();
-        let max_rows = self.max_rows;
         self.evaluate(remaining, cancelled, move |model| {
             if run {
                 run_dax(model, &source, max_rows)

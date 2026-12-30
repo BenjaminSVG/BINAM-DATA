@@ -1,7 +1,8 @@
 //! Fase 2 (docs/PLAN-MCP.md §7): la IA trabaja sobre la ventana abierta.
-//! El servidor solo lee y valida; los cambios son propuestas que aplica la ventana (nunca se escribe por detrás).
+//! Los cambios llegan como propuestas y se ejecutan cuando la ventana las reclama.
 
 use super::config::Config;
+use super::{paths, save};
 use super::edit::name_of;
 use super::protocol::Server as _;
 use super::tools::{arg, Fail, Project};
@@ -54,6 +55,58 @@ fn read_session() -> Option<(u16, String)> {
     (!token.is_empty() && token.bytes().all(|b| b.is_ascii_hexdigit())).then(|| (port, token.to_string()))
 }
 
+fn blank_project() -> Project {
+    Project::new(Config { read: Vec::new(), write: Vec::new(), work: PathBuf::new(), schema_only: false, allow_open: false, hidden: Vec::new() })
+}
+
+/// Presta el proyecto de la ventana a las herramientas y lo devuelve.
+fn lend<T>(project: &mut Project, app: &mut App, schema_only: bool, run: impl FnOnce(&mut Project) -> T) -> Option<T> {
+    project.config.schema_only = schema_only;
+    std::mem::swap(&mut project.app, app);
+    project.open = true;
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(project)));
+    std::mem::swap(&mut project.app, app);
+    project.tools = None; // la ventana puede cambiar el modelo en cualquier momento
+    outcome.ok()
+}
+
+/// Definiciones de las herramientas del conector (para AI Chat).
+pub(crate) fn definitions() -> Vec<Json> {
+    blank_project().definitions()
+}
+
+/// Valida un cambio pedido desde AI Chat sin tocar el proyecto; el error va listo para el modelo.
+pub(crate) fn propose(app: &mut App, schema_only: bool, allow_sensitive: bool, name: &str, args: &Json) -> Result<Proposal, Json> {
+    lend(&mut blank_project(), app, schema_only, |project| { project.chat_sensitive = allow_sensitive; project.propose_edit(name, args, true).map_err(Fail::json) })
+        .unwrap_or_else(|| Err(Fail::new("Fallo interno de Binam Data.", "Inténtalo de otra forma.").json()))
+}
+
+pub(crate) fn is_query_edit(name: &str) -> bool {
+    super::cleanup::edits(name)
+}
+
+pub(crate) fn is_query_read(name: &str) -> bool {
+    super::cleanup::read_only(name)
+}
+
+/// Lista o vista previa de consultas, sin cambiar nada.
+pub(crate) fn query_read(app: &mut App, schema_only: bool, allow_sensitive: bool, name: &str, args: &Json) -> Result<Json, Json> {
+    lend(&mut blank_project(), app, schema_only, |project| { project.chat_sensitive = allow_sensitive; project.query_read(name, args, &|| false).map_err(Fail::json) })
+        .unwrap_or_else(|| Err(Fail::new("Fallo interno de Binam Data.", "Inténtalo de otra forma.").json()))
+}
+
+/// Comprueba un paso de limpieza sin aplicarlo.
+pub(crate) fn query_check(app: &mut App, allow_sensitive: bool, name: &str, args: &Json) -> Result<(), Json> {
+    lend(&mut blank_project(), app, false, |project| { project.chat_sensitive = allow_sensitive; project.query_change(name, args, &|| false).map(|_| ()).map_err(Fail::json) })
+        .unwrap_or_else(|| Err(Fail::new("Falló la validación del paso de consulta.", "Inténtalo de otra forma.").json()))
+}
+
+/// Aplica un paso de limpieza (solo cuando el usuario lo confirma): devuelve el resumen.
+pub(crate) fn query_edit(app: &mut App, allow_sensitive: bool, name: &str, args: &Json) -> Result<Json, Json> {
+    lend(&mut blank_project(), app, false, |project| { project.chat_sensitive = allow_sensitive; project.query_edit(name, args, &|| false).map_err(Fail::json) })
+        .unwrap_or_else(|| Err(Fail::new("Falló la validación del paso de consulta.", "Inténtalo de otra forma.").json()))
+}
+
 /// Estado del lado de la ventana. Apagado al arrancar.
 pub(crate) struct Bridge {
     port: u16,
@@ -103,6 +156,23 @@ impl Bridge {
             return fail(410, "La propuesta ya no está vigente.");
         };
         let queued = self.queue.remove(at);
+        if super::cleanup::edits(&queued.name) {
+            return match self.with_project(app, false, |project| project.query_edit(&queued.name, &queued.args, &|| false)) {
+                Some(Ok(result)) => {
+                    let query = app.cleanup_query_json(result["query"].as_str().unwrap_or_default());
+                    self.store.query_applied(id, result);
+                    ok(json!({"id": id, "kind": "query", "query": query, "generation": self.generation}))
+                }
+                Some(Err(error)) => {
+                    self.failed(&queued.proposal["id"], &error.error);
+                    fail(409, error.error)
+                }
+                None => {
+                    self.failed(&queued.proposal["id"], "Falló la validación del paso de consulta.");
+                    fail(500, "Falló la validación del paso de consulta.")
+                }
+            };
+        }
         match self.with_project(app, false, |project| project.propose(&queued.name, &queued.args)) {
             Some(Ok((kind, summary, payload))) => ok(json!({"id": id, "kind": kind, "summary": summary, "payload": payload, "generation": self.generation})),
             _ => {
@@ -112,18 +182,8 @@ impl Bridge {
         }
     }
 
-    /// Presta el proyecto de la ventana a las herramientas y lo devuelve.
     fn with_project<T>(&mut self, app: &mut App, schema_only: bool, run: impl FnOnce(&mut Project) -> T) -> Option<T> {
-        let project = self.project.get_or_insert_with(|| {
-            Project::new(Config { read: Vec::new(), write: Vec::new(), work: PathBuf::new(), schema_only: false, allow_open: false, hidden: Vec::new() })
-        });
-        project.config.schema_only = schema_only;
-        std::mem::swap(&mut project.app, app);
-        project.open = true;
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(project)));
-        std::mem::swap(&mut project.app, app);
-        project.tools = None; // la ventana puede cambiar el modelo en cualquier momento
-        outcome.ok()
+        lend(self.project.get_or_insert_with(blank_project), app, schema_only, run)
     }
 
     fn set_enabled(&mut self, enabled: bool) -> Result<(), &'static str> {
@@ -197,16 +257,20 @@ impl Bridge {
 
     fn call(&mut self, app: &mut App, name: &str, args: &Json, schema_only: bool) -> Json {
         self.expire();
-        if !matches!(name, "get_schema" | "run_dax") && self.queue.len() >= QUEUE {
+        let read_only = matches!(name, "get_schema" | "run_dax") || super::cleanup::read_only(name);
+        if !read_only && self.queue.len() >= QUEUE {
             return json!({"error": {"error": "Hay demasiados cambios sin aplicar.", "como_corregir": "Espera a que la ventana los aplique."}});
         }
         // Ok = propuesta para la ventana; Err = respuesta ya cerrada (lectura o fallo)
         let outcome = self.with_project(app, schema_only, |project| match name {
-            "get_schema" | "run_dax" => Err(match project.call(name, args, &|| false) {
+            _ if read_only => Err(match project.call(name, args, &|| false) {
                 Some(Ok(result)) => json!({"result": result}),
                 Some(Err(error)) => json!({"error": error}),
                 None => json!({"error": {"error": "Herramienta desconocida.", "como_corregir": "Usa get_schema o run_dax."}}),
             }),
+            _ if super::cleanup::edits(name) => project.cleanup_permission()
+                .map(|_| ("query", "Cambiar un paso de Binam Queries".into(), Json::Null))
+                .map_err(|e| json!({"error": e.json()})),
             _ => project.propose(name, args).map_err(|e| json!({"error": e.json()})),
         });
         match outcome {
@@ -228,12 +292,104 @@ impl Drop for Bridge {
     }
 }
 
-type Proposal = (&'static str, String, Json);
+pub(crate) struct FileAction {
+    project: Project,
+    args: Json,
+    serial: u64,
+}
+
+impl FileAction {
+    pub(crate) fn prepare(app: &App, name: &str, args: &Json) -> Result<(Self, Proposal), Json> {
+        Self::validate(app, name, args).map_err(Fail::json)
+    }
+
+    fn validate(app: &App, name: &str, args: &Json) -> Result<(Self, Proposal), Fail> {
+        let write = name == "save";
+        let mut project = blank_project();
+        let mut args = args.clone();
+        if !args.is_object() {
+            return Err(Fail::new("Argumentos inválidos.", "Envía un objeto de argumentos."));
+        }
+        let unavailable = || Fail::new("Ruta local no admitida.", "Usa una ruta absoluta a un archivo local admitido.");
+        let default = write && args.get("path").is_none();
+        let path = if default {
+            project.config = Config::from_args(&[]).map_err(|_| unavailable())?;
+            project.app.name = app.name.clone();
+            let proposed = project.config.work.join(format!("{}.binam", save::file_stem(&app.name)));
+            let target = if project.config.work.exists() {
+                project.target(&args)?
+            } else {
+                paths::new_work_file(&proposed, &project.config.write).map_err(|_| unavailable())?
+            };
+            if target.exists() { paths::free_name(&target) } else { target }
+        } else {
+            let text = arg(&args, "path")?;
+            let root = paths::local_folder(text, write).map_err(|_| unavailable())?;
+            if write {
+                project.config.write = vec![root];
+                project.target(&args)?
+            } else {
+                project.config.read = vec![root];
+                paths::readable(text, &project.config.read).map_err(|_| unavailable())?
+            }
+        };
+        let replacing = write && path.exists();
+        if replacing {
+            project.chat_replace = save::file_version(&path);
+            if args["replace"] != true || project.chat_replace.is_none() {
+                return Err(Fail::new("El archivo ya existe.", "Usa otro nombre o pide reemplazarlo con replace: true."));
+            }
+        } else if default && args["replace"] == true {
+            return Err(Fail::new("Para reemplazar hay que indicar el archivo.", "Envía path junto con replace, o quita replace."));
+        }
+        args["path"] = json!(path);
+        let payload = json!({"path":path,"replace":replacing,"add":args["add"] == true,
+            "open":args["open"] == true,"include_sensitive":args["include_sensitive"] == true});
+        project.config.allow_open = true;
+        project.chat_file = true;
+        let action = Self { project, args, serial: app.project_serial };
+        Ok((action, (if write { "save" } else { "open_file" }, String::new(), payload)))
+    }
+
+    pub(crate) fn apply(&mut self, app: &mut App, write: bool, allow_sensitive: bool) -> Result<Json, Json> {
+        let path = PathBuf::from(self.args["path"].as_str().unwrap_or_default());
+        let changed = || Fail::new("El informe o el archivo cambió desde la propuesta.", "Pide una nueva propuesta.").json();
+        if app.project_serial != self.serial {
+            return Err(changed());
+        }
+        let serial = app.project_serial;
+        let lang = app.lang_en;
+        let local = app.local;
+        let args = &self.args;
+        let result = lend(&mut self.project, app, false, |p| {
+            p.chat_sensitive = allow_sensitive;
+            if write { p.save(args) } else { p.open_file(args, &|| false) }
+        }).ok_or_else(changed)?.map_err(|e| {
+            let mut error = e.json();
+            if error["error"] == "No se pudo abrir el archivo de Power BI." {
+                error["error"] = json!("No se pudo abrir el archivo .pbix o .pbit.");
+            }
+            error
+        })?;
+        if !write && self.args["add"] != true {
+            app.project_serial = serial.saturating_add(1);
+            app.lang_en = lang;
+            app.local = local;
+        }
+        Ok(if write { result } else { json!({"path":path}) })
+    }
+}
+
+pub(crate) type Proposal = (&'static str, String, Json);
 
 impl Project {
     /// Valida un cambio sin tocar el proyecto.
     fn propose(&mut self, name: &str, args: &Json) -> Result<Proposal, Fail> {
-        if args["replace"] == true {
+        self.propose_edit(name, args, false)
+    }
+
+    fn propose_edit(&mut self, name: &str, args: &Json, chat: bool) -> Result<Proposal, Fail> {
+        if args["replace"] == true && !(chat && matches!(name, "create_page" | "create_measure")) {
             return Err(Fail::new("En la ventana no se reemplaza.", "Usa un nombre nuevo; el usuario puede borrar lo anterior."));
         }
         match name {
@@ -244,6 +400,9 @@ impl Project {
                     if let Some(text) = args[key].as_str().filter(|t| !t.is_empty() && t.len() <= max) {
                         payload[key] = json!(text);
                     }
+                }
+                if chat && args["replace"] == true && self.app.model.measure_list().iter().any(|m| super::edit::same(&m.0, &name)) {
+                    payload["replace"] = json!(true);
                 }
                 Ok(("measure", format!("Medida: {name}"), payload))
             }
@@ -264,11 +423,15 @@ impl Project {
                 }
                 let taken = self.app.report["pages"].as_array().into_iter().flatten()
                     .any(|p| p["name"].as_str().is_some_and(|n| super::edit::same(n, &name)));
-                if taken {
+                if taken && !(chat && args["replace"] == true) {
                     return Err(Fail::new(format!("Ya existe la página «{name}»."), "Usa otro nombre."));
                 }
                 let visuals = specs.iter().map(|s| self.window_visual(s)).collect::<Result<Vec<_>, _>>()?;
-                Ok(("page", format!("Página: {name}"), json!({"name": name, "visuals": visuals})))
+                Ok(("page", format!("Página: {name}"), {
+                    let mut payload = json!({"name": name, "visuals": visuals});
+                    if chat && taken { payload["replace"] = json!(true); }
+                    payload
+                }))
             }
             "add_visual" => {
                 let index = self.page_index(arg(args, "page")?)?;
@@ -352,6 +515,7 @@ impl Window {
             std::thread::sleep(Duration::from_millis(300));
             let outcome = self.http("GET", &format!("/api/mcp/result/{id}"), "").ok_or_else(lost)?;
             match outcome["status"].as_str() {
+                Some("applied") if outcome.get("result").is_some() => return Ok(outcome["result"].clone()),
                 Some("applied") => return Ok(json!({"aplicado": true, "deshacer": "El usuario puede deshacerlo con Ctrl+Z."})),
                 Some("failed") => return Err(Fail::new(
                     format!("La ventana no pudo aplicarlo: {}", outcome["error"].as_str().unwrap_or("sin detalle")),
@@ -362,5 +526,28 @@ impl Window {
             }
         }
         Ok(json!({"aplicado": false, "aviso": "La ventana todavía no lo ha aplicado; comprueba con get_schema antes de repetirlo."}))
+    }
+}
+
+#[cfg(test)]
+mod cleanup_tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_changes_the_query_when_the_window_claims_it() {
+        let mut bridge = Bridge::new(0);
+        let mut app = App::new();
+        app.queries.push(("T".into(), r#"let S = #table({"A"}, {{1}, {1}}) in S"#.into()));
+        let args = json!({"query":"T"});
+        let denied = bridge.call(&mut app, "remove_duplicates", &args, true);
+        assert!(denied["error"].is_object());
+
+        let pending = bridge.call(&mut app, "remove_duplicates", &args, false);
+        let id = pending["pending"].as_str().unwrap();
+        assert!(!app.queries[0].1.contains("Table.Distinct"));
+        assert_eq!(bridge.claim(&mut app, id).status, 200);
+        assert!(app.queries[0].1.contains("Table.Distinct"));
+        assert_eq!(bridge.store.outcome(id).unwrap()["result"]["rows_affected"], 1);
+        assert_eq!(bridge.claim(&mut app, id).status, 410);
     }
 }

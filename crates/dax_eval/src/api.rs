@@ -29,8 +29,8 @@ pub fn value_json(v: &Value) -> Json {
         Value::Blank => Json::Null,
         Value::Bool(b) => Json::Bool(*b),
         Value::Int(n) => Json::from(*n),
-        Value::Num(n) if n.is_finite() => serde_json::Number::from_f64(*n).map_or(Json::Null, Json::Number),
-        Value::Num(n) => Json::String(scalar::number_text(*n)),
+        Value::Num(n) | Value::Currency(n) if n.is_finite() => serde_json::Number::from_f64(*n).map_or(Json::Null, Json::Number),
+        Value::Num(n) | Value::Currency(n) => Json::String(scalar::number_text(*n)),
         Value::Str(s) => Json::String(s.clone()),
         Value::Date(d) => {
             let t = iso(*d);
@@ -70,7 +70,7 @@ fn case_cells(col: &[Value]) -> Vec<Json> {
 
 fn dtype(col: &[Value]) -> &'static str {
     match col.iter().find(|v| **v != Value::Blank) {
-        Some(Value::Num(_) | Value::Int(_)) => "number",
+        Some(Value::Num(_) | Value::Currency(_) | Value::Int(_)) => "number",
         Some(Value::Date(_)) => "datetime",
         Some(Value::Bool(_)) => "bool",
         _ => "string",
@@ -211,6 +211,78 @@ impl Model {
         case
     }
 
+    /// When every result is a SUM over one fact table, combinations without
+    /// fact rows cannot survive the visual's all-blank suppression.
+    fn visual_sum_combos(&self, groups: &[(String, String)], parsed: &[Expr], ctx: &Ctx) -> R<Option<Vec<Vec<Value>>>> {
+        if parsed.is_empty() || !self.calc_groups.is_empty() {
+            return Ok(None);
+        }
+        let mut source: Option<String> = None;
+        for expr in parsed {
+            let measure;
+            let expr = if let Expr::Bracket(name) = expr {
+                let Some((_, formula)) = self.measures.get(&name.to_lowercase()) else { return Ok(None) };
+                measure = self.parsed(formula)?;
+                measure.as_ref()
+            } else {
+                expr
+            };
+            let Expr::Call { name, args } = expr else { return Ok(None) };
+            let [Expr::Column { table, col, level: None }] = args.as_slice() else { return Ok(None) };
+            if !name.eq_ignore_ascii_case("SUM") || source.as_deref().is_some_and(|s| !s.eq_ignore_ascii_case(table)) {
+                return Ok(None);
+            }
+            if self.table(table)?.col(col).is_none() {
+                return Ok(None);
+            }
+            source = Some(table.clone());
+        }
+        let Some(source) = source else { return Ok(None) };
+        let fact = self.table(&source)?;
+        let dimensions: HashSet<_> = groups.iter().map(|(t, _)| t.to_lowercase())
+            .filter(|t| !t.eq_ignore_ascii_case(&fact.name)).collect();
+        if dimensions.is_empty() {
+            return Ok(None);
+        }
+        for dim in dimensions {
+            let mut incoming = self.rels.iter().filter(|r| r.active && r.to.0.eq_ignore_ascii_case(&dim));
+            let Some(rel) = incoming.next() else { return Ok(None) };
+            if !rel.from.0.eq_ignore_ascii_case(&fact.name) || incoming.next().is_some()
+                || self.rels.iter().any(|r| r.active && r.from.0.eq_ignore_ascii_case(&dim))
+            {
+                return Ok(None);
+            }
+            let Some(keys) = self.table(&dim)?.col(&rel.to.1) else { return Ok(None) };
+            if keys.iter().map(|v| self.join_key(v.key(), true)).collect::<HashSet<_>>().len() != keys.len() {
+                return Ok(None);
+            }
+        }
+        for (t, c) in groups {
+            if self.table(t)?.col(c).is_none() {
+                return Ok(None);
+            }
+        }
+        let fields: Vec<_> = groups.iter().map(|(t, c)| Expr::Column { table: t.clone(), col: c.clone(), level: None }).collect();
+        let mut seen = HashSet::new();
+        let mut combos = Vec::new();
+        let mut collect = |row| -> R<()> {
+            eval_checkpoint()?;
+            let values = fields.iter().map(|field| self.group_value(&fact.name, row, field, ctx)).collect::<R<Vec<_>>>()?;
+            if seen.insert(values.iter().map(Value::key).collect::<Vec<_>>()) {
+                if combos.len() == more::MAX_COMBOS {
+                    return more::too_many_group_combos();
+                }
+                combos.push(values);
+            }
+            Ok(())
+        };
+        match self.rows_in(&fact.name, ctx)? {
+            Some(rows) => rows.iter().try_for_each(|&row| collect(row as usize))?,
+            None => (0..fact.rows()).try_for_each(&mut collect)?,
+        }
+        Ok(Some(combos))
+    }
+
     /// Visual query: distinct group combinations that exist under the filters, measures per combination,
     /// rows with every measure blank removed (SUMMARIZECOLUMNS behavior), sorted and limited.
     pub fn query(&self, q: &Query) -> R<QueryResult> {
@@ -228,7 +300,11 @@ impl Model {
         }
         let parsed: Vec<Expr> = q.measures.iter().map(|(_, src, _)| parse(src).map_err(|e| Unsupported(format!("#{e}")))).collect::<R<_>>()?;
         // candidate combinations
-        let combos: Vec<Vec<Value>> = if q.groups.is_empty() { vec![vec![]] } else { self.group_combos(&q.groups, &base)? };
+        let combos = if q.groups.is_empty() {
+            vec![vec![]]
+        } else {
+            self.group_combos_or(&q.groups, &base, || self.visual_sum_combos(&q.groups, &parsed, &base))?
+        };
         let mut rows = vec![];
         for combo in combos {
             let mut ctx = base.clone();

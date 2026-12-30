@@ -22,6 +22,7 @@ pub(crate) fn is_info_fn(f: &str) -> bool {
 /// Engine data type code of a column, inferred from its values.
 fn type_code(col: &[Value]) -> i64 {
     match col.iter().find(|v| **v != Value::Blank) {
+        Some(Value::Currency(_)) => 10,
         Some(Value::Num(_) | Value::Int(_)) if col.iter().all(|v| matches!(v, Value::Num(n) if n.fract() == 0.0) || matches!(v, Value::Blank | Value::Int(_))) => 6,
         Some(Value::Num(_) | Value::Int(_)) => 8,
         Some(Value::Date(_)) => 9,

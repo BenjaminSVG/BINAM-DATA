@@ -10,33 +10,33 @@
 const EL = (() => {
   const P = (d) => `<path d="${d}"/>`;
   const SHAPES = [
-    ["Rectángulos", [
+    [tr("Rectángulos"), [
       ["rect", "Rectángulo", `<rect x="0" y="0" width="100" height="100"/>`],
       ["rrect", "Rectángulo redondeado", `<rect x="0" y="0" width="100" height="100" rx="16" ry="16"/>`],
-      ["snip1", "Rectángulo con una esquina cortada", P("M0 0H78L100 22V100H0Z")],
-      ["snip2", "Rectángulo con esquinas superiores cortadas", P("M22 0H78L100 22V100H0V22Z")],
-      ["round1", "Rectángulo con una esquina redondeada", P("M0 0H70A30 30 0 0 1 100 30V100H0Z")],
-      ["round2", "Rectángulo con esquinas superiores redondeadas", P("M30 0H70A30 30 0 0 1 100 30V100H0V30A30 30 0 0 1 30 0Z")]]],
-    ["Formas básicas", [
+      ["snip1", tr("Rectángulo con una esquina cortada"), P("M0 0H78L100 22V100H0Z")],
+      ["snip2", tr("Rectángulo con esquinas superiores cortadas"), P("M22 0H78L100 22V100H0V22Z")],
+      ["round1", tr("Rectángulo con una esquina redondeada"), P("M0 0H70A30 30 0 0 1 100 30V100H0Z")],
+      ["round2", tr("Rectángulo con esquinas superiores redondeadas"), P("M30 0H70A30 30 0 0 1 100 30V100H0V30A30 30 0 0 1 30 0Z")]]],
+    [tr("Formas básicas"), [
       ["ellipse", "Elipse", `<ellipse cx="50" cy="50" rx="50" ry="50"/>`],
-      ["pill", "Píldora", `<rect x="0" y="20" width="100" height="60" rx="30" ry="30"/>`],
-      ["triangle", "Triángulo", P("M50 0L100 100H0Z")],
-      ["rtriangle", "Triángulo rectángulo", P("M0 0L100 100H0Z")],
+      ["pill", tr("Píldora"), `<rect x="0" y="20" width="100" height="60" rx="30" ry="30"/>`],
+      ["triangle", tr("Triángulo"), P("M50 0L100 100H0Z")],
+      ["rtriangle", tr("Triángulo rectángulo"), P("M0 0L100 100H0Z")],
       ["parallelogram", "Paralelogramo", P("M25 0H100L75 100H0Z")],
       ["trapezoid", "Trapecio", P("M20 0H80L100 100H0Z")],
-      ["pentagon", "Pentágono", P("M50 0L100 38L81 100H19L0 38Z")],
-      ["hexagon", "Hexágono", P("M25 0H75L100 50L75 100H25L0 50Z")],
-      ["octagon", "Octágono", P("M30 0H70L100 30V70L70 100H30L0 70V30Z")],
-      ["heart", "Corazón", P("M50 92C-20 42 14 0 50 28C86 0 120 42 50 92Z")],
+      ["pentagon", tr("Pentágono"), P("M50 0L100 38L81 100H19L0 38Z")],
+      ["hexagon", tr("Hexágono"), P("M25 0H75L100 50L75 100H25L0 50Z")],
+      ["octagon", tr("Octágono"), P("M30 0H70L100 30V70L70 100H30L0 70V30Z")],
+      ["heart", tr("Corazón"), P("M50 92C-20 42 14 0 50 28C86 0 120 42 50 92Z")],
       ["bubble", "Bocadillo", P("M0 0H100V75H40L20 100V75H0Z")],
       ["line", "Línea", `<line x1="0" y1="100" x2="100" y2="0"/>`]]],
-    ["Flechas de bloque", [
+    [tr("Flechas de bloque"), [
       ["arrowr", "Flecha derecha", P("M0 30H60V0L100 50L60 100V70H0Z")],
       ["arrowl", "Flecha izquierda", P("M100 30H40V0L0 50L40 100V70H100Z")],
       ["arrowu", "Flecha arriba", P("M30 100V40H0L50 0L100 40H70V100Z")],
       ["arrowd", "Flecha abajo", P("M30 0V60H0L50 100L100 60H70V0Z")],
-      ["arrowp", "Flecha pentágono", P("M0 0H70L100 50L70 100H0Z")],
-      ["chevron", "Cheurón", P("M0 0H65L100 50L65 100H0L35 50Z")]]],
+      ["arrowp", tr("Flecha pentágono"), P("M0 0H70L100 50L70 100H0Z")],
+      ["chevron", tr("Cheurón"), P("M0 0H65L100 50L65 100H0L35 50Z")]]],
   ];
   const FLAT = SHAPES.flatMap(([, l]) => l);
   // fill/stroke/width come from the project file (untrusted): only a plain colour and a number may reach the markup (no attribute injection)
@@ -257,7 +257,7 @@ const EL = (() => {
   function forgetImages() { remote.clear(); slow.clear(); }
   function remoteImage(url, cls, style) {
     if (typeof url !== "string" || !/^https:\/\//i.test(url)) return null;
-    const ph = h("span", { class: cls + " ph", title: "Imagen externa no cargada: la red está desactivada" }); // sin red no se descarga (notes/68 R62)
+    const ph = h("span", { class: cls + " ph", title: tr("Imagen externa no cargada: la red está desactivada") }); // sin red no se descarga (notes/68 R62)
     fetchImage(url).then((src) => {
       if (!src) return;
       const img = dataImage(src, cls);
@@ -322,10 +322,10 @@ const EL = (() => {
   const FITS = [["Ajustar", "contain"], ["Rellenar", "cover"], ["Estirar", "fill"], ["Normal", "none"]];
   DRAW.image = (v, body) => {
     body.className = "vb image-vb";
-    const pick = () => { const f = h("input", { type: "file", accept: "image/*" }); f.onchange = () => { const file = f.files[0]; if (!file) return; if (file.size > 4e6) return toast("La imagen supera 4 MB", true); const r = new FileReader(); r.onload = () => { v.src = String(r.result); saveReport(); redrawVisual(v); }; r.readAsDataURL(file); }; f.click(); };
+    const pick = () => { const f = h("input", { type: "file", accept: "image/*" }); f.onchange = () => { const file = f.files[0]; if (!file) return; if (file.size > 4e6) return toast(tr("La imagen supera 4 MB"), true); const r = new FileReader(); r.onload = () => { v.src = String(r.result); saveReport(); redrawVisual(v); }; r.readAsDataURL(file); }; f.click(); };
     const ctl = h("div", { class: "img-ctl" },
-      h("button", { type: "button", "aria-label": "Examinar imagen", onclick: pick }, "Examinar…"),
-      h("select", { "aria-label": "Ajuste de imagen", onchange: (e) => { v.fit = e.target.value; saveReport(); redrawVisual(v); } }, FITS.map(([t, k]) => h("option", { value: k, selected: (v.fit || "contain") === k }, t))));
+      h("button", { type: "button", "aria-label": tr("Examinar imagen"), onclick: pick }, "Examinar…"),
+      h("select", { "aria-label": tr("Ajuste de imagen"), onchange: (e) => { v.fit = e.target.value; saveReport(); redrawVisual(v); } }, FITS.map(([t, k]) => h("option", { value: k, selected: (v.fit || "contain") === k }, t))));
     if (safeImageSrc(v.src)) {
       const img = document.createElement("img");
       img.setAttribute("src", v.src); img.setAttribute("alt", String(v.alt || "Imagen"));
@@ -333,7 +333,7 @@ const EL = (() => {
       img.setAttribute("style", `width:100%;height:100%;object-fit:${fit};opacity:${op}`); // valores de lista cerrada y número: sin texto libre
       body.classList.add("has-img"); body.append(img);
     }
-    else body.append(h("div", { class: "img-ph" }, h("p", {}, "Seleccionar imagen en el panel de formato en Estilo"), h("span", { class: "img-ic" }, "🖼")));
+    else body.append(h("div", { class: "img-ph" }, h("p", {}, tr("Seleccionar imagen en el panel de formato en Estilo")), h("span", { class: "img-ic" }, "🖼")));
     body.append(ctl);
   };
 
@@ -345,7 +345,7 @@ const EL = (() => {
     setTimeout(() => document.addEventListener("click", () => m.remove(), { once: true }), 0);
   };
   ACT.shapes = () => {
-    const m = h("div", { class: "mdl-menu shapes-menu", role: "menu", "aria-label": "Formas" }, SHAPES.map(([t, l]) => h("div", { class: "shp-sec" }, h("h4", {}, t),
+    const m = h("div", { class: "mdl-menu shapes-menu", role: "menu", "aria-label": tr("Formas") }, SHAPES.map(([t, l]) => h("div", { class: "shp-sec" }, h("h4", {}, t),
       h("div", { class: "shp-grid" }, l.map(([k, name, d]) => h("button", { type: "button", "data-shape": k, title: name, "aria-label": name, onclick: () => { m.remove(); insert("shape", { shape: k }); } })
         ))))); // el icono se rellena abajo
     m.querySelectorAll("button[data-shape]").forEach((b) => { b.innerHTML = svgOf(b.dataset.shape, "none", "currentColor", 1.2).replace('width="100%" height="100%"', 'width="22" height="22"'); });
@@ -353,6 +353,6 @@ const EL = (() => {
   };
   ACT.image = () => insert("image");
   const fitWidth = () => { const w = $("#canvaswrap"); if (w && w.clientWidth) { S.z = clampZ((w.clientWidth - 32) / PAGE_W); applyZoom(); } };
-  ACT.fit = () => { const m = h("div", { class: "mdl-menu", role: "menu" }, [["Ajustar a la página", () => fitZoom()], ["Ajustar al ancho", fitWidth], ["Tamaño real", () => setZoom(100)]].map(([t, fn]) => h("button", { type: "button", onclick: () => { m.remove(); fn(); } }, t))); menuAt(m); };
+  ACT.fit = () => { const m = h("div", { class: "mdl-menu", role: "menu" }, [["Ajustar a la página", () => fitZoom()], [tr("Ajustar al ancho"), fitWidth], [tr("Tamaño real"), () => setZoom(100)]].map(([t, fn]) => h("button", { type: "button", onclick: () => { m.remove(); fn(); } }, t))); menuAt(m); };
   return { SHAPES, svgOf, fitWidth, pbiShape, textRuns, drawElement, styleTile, imageSpec, dataImage, remoteImage, forgetImages, reportImage, applyCustomFill, applyContainerImage, styleReportImage };
 })();

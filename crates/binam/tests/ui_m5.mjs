@@ -299,6 +299,13 @@ await p.keyboard.press("Control+z"); await settle(600);
 check((await p.evaluate(() => page().visuals.length)) === nvis, "undo removes an added visual");
 await p.keyboard.press("Control+y"); await settle(400);
 
+// acciones seguidas (antes de 250 ms) son pasos distintos
+const antes = await p.evaluate(() => page().visuals.length);
+await p.evaluate(async () => { addVisual("card"); await new Promise((r) => setTimeout(r, 60)); addVisual("card"); });
+await p.keyboard.press("Control+z"); await settle(600);
+check((await p.evaluate(() => page().visuals.length)) === antes + 1, "dos inserciones seguidas se deshacen de una en una");
+await p.keyboard.press("Control+z"); await settle(600);
+
 // ---------- 8. command palette ----------
 await p.keyboard.press("Control+k");
 check(await p.locator("#palette #pal-in").isVisible(), "Ctrl+K opens the command palette");

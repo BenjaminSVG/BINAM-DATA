@@ -24,7 +24,11 @@ fn now_secs() -> i64 {
 }
 
 /// Proposed cap, not measured against Desktop. High enough that two-dimension visuals of normal reports fit.
-const MAX_COMBOS: usize = 2_000_000;
+pub(crate) const MAX_COMBOS: usize = 2_000_000;
+
+pub(crate) fn too_many_group_combos<T>() -> R<T> {
+    unsupported("Demasiadas combinaciones de grupos (más de 2 000 000). Agrupa por menos columnas o filtra antes.")
+}
 
 impl Model {
     fn name_of(&self, args: &[Expr], home: &str) -> R<Value> {
@@ -110,6 +114,15 @@ impl Model {
     /// Rows of `groups` (columns) that exist: tuples per source table, crossed across tables (auto-exists), under `ctx`.
     /// Fails above MAX_COMBOS: a partial result would look complete.
     pub(crate) fn group_combos(&self, groups: &[(String, String)], ctx: &Ctx) -> R<Vec<Vec<Value>>> {
+        self.group_combos_or(groups, ctx, || Ok(None))
+    }
+
+    pub(crate) fn group_combos_or(
+        &self,
+        groups: &[(String, String)],
+        ctx: &Ctx,
+        on_limit: impl FnOnce() -> R<Option<Vec<Vec<Value>>>>,
+    ) -> R<Vec<Vec<Value>>> {
         let mut per_table: Vec<(Vec<usize>, Vec<Vec<Value>>)> = vec![];
         let mut order: Vec<String> = vec![];
         for (i, (t, _)) in groups.iter().enumerate() {
@@ -151,12 +164,19 @@ impl Model {
             }
             per_table[k].1 = rows;
         }
+        let count = per_table.iter().fold(1usize, |count, (_, rows)| count.saturating_mul(rows.len()));
+        if count > MAX_COMBOS {
+            return match on_limit()? {
+                Some(rows) => Ok(rows),
+                None => too_many_group_combos(),
+            };
+        }
+        if count == 0 {
+            return Ok(vec![]);
+        }
         // cross product of the per-table tuples, back in the order the columns were written
         let mut acc: Vec<Vec<(usize, Value)>> = vec![vec![]];
         for (idxs, rows) in &per_table {
-            if acc.len().saturating_mul(rows.len()) > MAX_COMBOS {
-                return unsupported("Demasiadas combinaciones de grupos (más de 2 000 000). Agrupa por menos columnas o filtra antes.");
-            }
             acc = acc.into_iter().flat_map(|p| rows.iter().map(move |r| p.iter().cloned().chain(idxs.iter().copied().zip(r.iter().cloned())).collect::<Vec<_>>()))
                 .enumerate().map(|(i, p)| {
                     if i % 1024 == 0 { eval_checkpoint()?; }
@@ -281,7 +301,7 @@ impl Model {
                                 Some(d) => Value::Date(d),
                                 None => return scalar::dax_err(&format!("Cannot convert value '{s}' of type Text to type Date.")),
                             },
-                            ("INTEGER", Value::Num(n)) => Value::Num(n.trunc()),
+                            ("INTEGER", Value::Num(n) | Value::Currency(n)) => Value::Num(n.trunc()),
                             (_, v) => v,
                         });
                     }
@@ -491,7 +511,7 @@ impl Model {
             "TODAY" | "UTCTODAY" => Value::Date(now_secs().div_euclid(86400) * 86400),
             "NOW" | "UTCNOW" => Value::Date(now_secs()),
             "EARLIER" | "EARLIEST" => {
-                let n = if args.len() > 1 { match ev(1)? { Value::Num(n) => n as usize, Value::Int(n) => usize::try_from(n).unwrap_or(0), _ => 1 } } else { 1 };
+                let n = if args.len() > 1 { match ev(1)? { Value::Num(n) | Value::Currency(n) => n as usize, Value::Int(n) => usize::try_from(n).unwrap_or(0), _ => 1 } } else { 1 };
                 self.earlier_value(&args[0], n.max(1), f == "EARLIEST", ctx)?
             }
             "RANK" | "ROWNUMBER" => match self.rank_value(f, args, ctx, home, vars)? {
@@ -522,7 +542,7 @@ impl Model {
                     if !(flows.iter().any(|f| f.0 > 0.0) && flows.iter().any(|f| f.0 < 0.0)) {
                         return Err(Unsupported("#XIRR needs positive and negative cash flows".into()));
                     }
-                    let guess = if args.len() > 3 { match ev(3)? { Value::Num(g) => g, Value::Int(g) => g as f64, _ => 0.1 } } else { 0.1 };
+                    let guess = if args.len() > 3 { match ev(3)? { Value::Num(g) | Value::Currency(g) => g, Value::Int(g) => g as f64, _ => 0.1 } } else { 0.1 };
                     let mut r = guess;
                     for _ in 0..200 {
                         let h = 1e-7;
@@ -540,7 +560,7 @@ impl Model {
             "AVERAGEA" | "MAXA" | "MINA" => {
                 // text counts as 0, TRUE as 1, blanks are ignored
                 let (t, c) = self.resolve_col(&args[0], home)?;
-                let v: Vec<f64> = self.visible(&t, &c, ctx)?.iter().filter_map(|x| match x { Value::Num(n) => Some(*n), Value::Int(n) => Some(*n as f64), Value::Bool(b) => Some(*b as u8 as f64), Value::Str(_) => Some(0.0), _ => None }).collect();
+                let v: Vec<f64> = self.visible(&t, &c, ctx)?.iter().filter_map(|x| match x { Value::Num(n) | Value::Currency(n) => Some(*n), Value::Int(n) => Some(*n as f64), Value::Bool(b) => Some(*b as u8 as f64), Value::Str(_) => Some(0.0), _ => None }).collect();
                 if v.is_empty() { Value::Blank } else {
                     Value::Num(match f { "AVERAGEA" => v.iter().sum::<f64>() / v.len() as f64, "MAXA" => v.iter().cloned().fold(f64::MIN, f64::max), _ => v.iter().cloned().fold(f64::MAX, f64::min) })
                 }
@@ -612,11 +632,11 @@ impl Model {
             },
             s if stats::COLUMN_STATS.contains(&s) => {
                 let (t, c) = self.resolve_col(&args[0], home)?;
-                if s == "MEDIAN" && self.table(&t)?.col(&c).is_some_and(|v| v.iter().any(|v| !matches!(v, Value::Num(_) | Value::Int(_) | Value::Blank))) {
+                if s == "MEDIAN" && self.table(&t)?.col(&c).is_some_and(|v| v.iter().any(|v| !matches!(v, Value::Num(_) | Value::Currency(_) | Value::Int(_) | Value::Blank))) {
                     return scalar::dax_err("MEDIAN does not support expressions of type string/Boolean/date.");
                 }
-                let nums: Vec<f64> = self.visible(&t, &c, ctx)?.iter().filter_map(|v| if matches!(v, Value::Num(_) | Value::Int(_) | Value::Date(_)) { scalar::num(v).ok() } else { None }).collect();
-                let k = if args.len() > 1 { match ev(1)? { Value::Num(n) => Some(n), Value::Int(n) => Some(n as f64), _ => None } } else { None };
+                let nums: Vec<f64> = self.visible(&t, &c, ctx)?.iter().filter_map(|v| if matches!(v, Value::Num(_) | Value::Currency(_) | Value::Int(_) | Value::Date(_)) { scalar::num(v).ok() } else { None }).collect();
+                let k = if args.len() > 1 { match ev(1)? { Value::Num(n) | Value::Currency(n) => Some(n), Value::Int(n) => Some(n as f64), _ => None } } else { None };
                 stats::aggregate(s, &nums, k)?
             }
             s if stats::x_to_plain(s).is_some() => {
@@ -624,7 +644,7 @@ impl Model {
                 let mut nums = vec![];
                 self.each_row(&tbl, ctx, |_, c| {
                     match self.eval(&args[1], c, home, vars)? {
-                        Value::Num(n) => nums.push(n),
+                        Value::Num(n) | Value::Currency(n) => nums.push(n),
                         Value::Int(n) => nums.push(n as f64),
                         // la mediana y los percentiles cuentan los vacios como 0; las demas los saltan (medido, tests/tienda)
                         Value::Blank if s == "MEDIANX" || s.starts_with("PERCENTILEX") => nums.push(0.0),
@@ -634,7 +654,7 @@ impl Model {
                     }
                     Ok(())
                 })?;
-                let k = if args.len() > 2 { match ev(2)? { Value::Num(n) => Some(n), Value::Int(n) => Some(n as f64), _ => None } } else { None };
+                let k = if args.len() > 2 { match ev(2)? { Value::Num(n) | Value::Currency(n) => Some(n), Value::Int(n) => Some(n as f64), _ => None } } else { None };
                 stats::aggregate(stats::x_to_plain(s).unwrap(), &nums, k)?
             }
             "CONCATENATEX" => {

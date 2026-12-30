@@ -154,7 +154,7 @@ function startVisualFrame(pkg) {
         const plugins = new Function("powerbi", "window", "document",
           pkg.script + "\n;return powerbi.visuals.plugins;")(powerbi, window, document);
         const plugin = plugins?.[pkg.guid];
-        if (typeof plugin?.create !== "function") throw new Error("No se encontró el complemento registrado para este GUID.");
+        if (typeof plugin?.create !== "function") throw new Error(tr("No se encontró el complemento registrado para este GUID."));
         visual = plugin.create({ element: root, host });
       }
       for (const data of value.dataViews) {

@@ -16,7 +16,7 @@ const MDL = (() => {
     svg("path", { d: "M1.5 8s2.3-4.5 6.5-4.5S14.5 8 14.5 8s-2.3 4.5-6.5 4.5S1.5 8 1.5 8z" }), svg("circle", { cx: 8, cy: 8, r: 2 }), svg("path", { d: "M2.5 2.5l11 11" }));
 
   let saving = 0;
-  function save() { const mine = ++saving; return api("PUT", "/api/meta", M()).catch((e) => mine === saving && toast("No se pudo guardar el modelo: " + e.message, true)); }
+  function save() { const mine = ++saving; return api("PUT", "/api/meta", M()).catch((e) => mine === saving && toast(tr("No se pudo guardar el modelo: ") + e.message, true)); }
   function setMeta(k, key, patch) {
     const b = bucket(k); b[key] = { ...(b[key] || {}), ...patch };
     for (const f of Object.keys(b[key])) if (b[key][f] === undefined || b[key][f] === false || b[key][f] === "") delete b[key][f];
@@ -142,9 +142,9 @@ const MDL = (() => {
         ico(x.k === "meas" ? "calc" : x.type === "number" ? "sigma" : x.type === "date" ? "cal" : "abc", 12), h("span", {}, x.n), x.k === "col" && isSens(`${t.name}[${x.n}]`) ? sensTag() : null, hid ? eyeOff() : null);
     });
     return h("div", { class: "mcard" + (sel && sel.t === t.name && sel.k === "table" ? " sel" : "") + (ti.hidden ? " hid" : "") + (window.DQ ? DQ.cls(t.name) : ""), "data-t": t.name, style: `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px` },
-      h("div", { class: "mc-h", title: t.name + (window.DQ ? "\n" + DQ.tip(t.name) : "") }, ico(ti.date ? "cal" : "table", 14), window.DQ ? DQ.badge(t.name) : null, h("span", { class: "mc-n" }, t.name), cards().db && !ti.expr ? h("span", { class: "mc-db", title: "Base de datos" }, S.model.name || "Binam Data") : null, ti.hidden ? eyeOff(13) : null,
-        h("button", { class: "mc-m", "aria-label": "Más opciones de " + t.name, title: "Más opciones", "data-t": t.name }, ico("more", 14))),
-      h("div", { class: "mc-b" }, rows), h("button", { class: "mc-c", "data-t": t.name, title: col ? "Expandir" : "Contraer", "aria-label": (col ? "Expandir " : "Contraer ") + t.name }, ico(col ? "chevD" : "caretUp", 12)));
+      h("div", { class: "mc-h", title: t.name + (window.DQ ? "\n" + DQ.tip(t.name) : "") }, ico(ti.date ? "cal" : "table", 14), window.DQ ? DQ.badge(t.name) : null, h("span", { class: "mc-n" }, t.name), cards().db && !ti.expr ? h("span", { class: "mc-db", title: tr("Base de datos") }, S.model.name || "Binam Data") : null, ti.hidden ? eyeOff(13) : null,
+        h("button", { class: "mc-m", "aria-label": tr("Más opciones de {0}", t.name), title: tr("Más opciones"), "data-t": t.name }, ico("more", 14))),
+      h("div", { class: "mc-b" }, rows), h("button", { class: "mc-c", "data-t": t.name, title: col ? tr("Expandir") : tr("Contraer"), "aria-label": col ? tr("Expandir {0}", t.name) : tr("Contraer {0}", t.name) }, ico(col ? "chevD" : "caretUp", 12)));
   }
 
   function render() {
@@ -161,16 +161,16 @@ const MDL = (() => {
 
   function renderTabs() {
     const bar = $("#mdl-tabs"); if (!bar) return;
-    const rename = (i, name) => { const nm = prompt("Nombre del diseño", name); if (nm) { layouts()[i].name = nm; save(); renderTabs(); } };
-    const tab = (name, i) => h("button", { class: "pg" + (S.mdlLayout === i ? " on" : ""), "data-layout": i, title: i < 0 ? "Todas las tablas" : "Doble clic para renombrar · clic derecho para más",
+    const rename = async (i, name) => { const nm = await DLG.prompt(tr("Nombre del diseño"), name); if (nm) { layouts()[i].name = nm; save(); renderTabs(); } };
+    const tab = (name, i) => h("button", { class: "pg" + (S.mdlLayout === i ? " on" : ""), "data-layout": i, title: i < 0 ? tr("Todas las tablas") : tr("Doble clic para renombrar · clic derecho para más"),
       onclick: () => { S.mdlLayout = i; sel = null; S.mz = null; render(); },
       ondblclick: () => i >= 0 && rename(i, name),
       oncontextmenu: (e) => { if (i < 0) return; e.preventDefault(); menu(e.clientX, e.clientY, [["Cambiar nombre", () => rename(i, name), 0, "abc"],
         ["Duplicar", () => { const L = layouts()[i]; layouts().push({ name: name + " (copia)", tables: [...L.tables], pos: JSON.parse(JSON.stringify(L.pos || {})) }); save(); S.mdlLayout = layouts().length - 1; render(); }, 0, "qdup"],
-        ["Eliminar", () => { layouts().splice(i, 1); save(); S.mdlLayout = -1; render(); }, 0, "trash"]]); } }, name);
+        ["Eliminar", () => { layouts().splice(i, 1); save(); S.mdlLayout = -1; render(); }, 0, "trash"]]); } }, i < 0 ? tr(name) : name);
     bar.replaceChildren(h("div", { class: "pg-wrap" }, tab("Todas las tablas", -1), layouts().map((L, i) => tab(L.name, i))),
-      h("button", { class: "pg-add", id: "mdl-add-layout", title: "Nuevo diseño", "aria-label": "Nuevo diseño", onclick: () => {
-        layouts().push({ name: "Diseño " + (layouts().length + 1), tables: S.model.tables.map((t) => t.name), pos: JSON.parse(JSON.stringify(M().pos || {})) });
+      h("button", { class: "pg-add", id: "mdl-add-layout", title: tr("Nuevo diseño"), "aria-label": tr("Nuevo diseño"), onclick: () => {
+        layouts().push({ name: tr("Diseño ") + (layouts().length + 1), tables: S.model.tables.map((t) => t.name), pos: JSON.parse(JSON.stringify(M().pos || {})) });
         save(); S.mdlLayout = layouts().length - 1; S.mz = null; render();
       } }, ico("plus", 13)));
   }
@@ -178,7 +178,7 @@ const MDL = (() => {
   /* ---------- context menu ---------- */
   function menu(x, y, items) {
     document.querySelectorAll(".mdl-menu").forEach((m) => m.remove());
-    const m = h("div", { class: "mdl-menu", role: "menu" }, items.map(([label, fn, dis, ic]) => h("button", { role: "menuitem", disabled: !!dis || !fn, class: ic ? "mi-ic" : "", onclick: () => { m.remove(); fn(); } }, ic ? ico(ic, 14) : null, label)));
+    const m = h("div", { class: "mdl-menu", role: "menu" }, items.map(([label, fn, dis, ic]) => h("button", { role: "menuitem", disabled: !!dis || !fn, class: ic ? "mi-ic" : "", onclick: () => { m.remove(); fn(); } }, ic ? ico(ic, 14) : null, tr(label))));
     document.body.append(m);
     m.style.left = Math.min(x, innerWidth - m.offsetWidth - 4) + "px"; m.style.top = Math.min(y, innerHeight - m.offsetHeight - 4) + "px";
     setTimeout(() => document.addEventListener("mousedown", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("mousedown", off); } }), 0);
@@ -188,25 +188,25 @@ const MDL = (() => {
     const ti = info("tables", name), L = curLayout();
     menu(x, y, [ // medido en Desktop 2.158 (pq2/p_cardctx.png); iconos como en el menú contextual de Desktop
       ["Agregar tablas relacionadas", null, 0, "relations"], ["Nueva medida", null, 0, "calc"], ["Nueva columna", null, 0, "newcol"], ["Actualizar", null, 0, "refresh"], ["Editar consulta", null, 0, "qadv"],
-      ["Administrar relaciones", () => manage(), 0, "relations"], ["Actualización incremental", null, 0, "refresh"], ["Administrar agregaciones", null, 0, "qagg"], ["Seleccionar columnas", () => select({ k: "table", t: name }), 0, "table"], ["Seleccionar medidas", null, 0, "calc"],
-      ["Eliminar del modelo", null, 0, "trash"],
-      [ti.hidden ? "Mostrar en la vista de informes" : "Ocultar en la vista de informes", () => { setMeta("tables", name, { hidden: !ti.hidden }); changed(); }, 0, ti.hidden ? "eye" : "eyeoff"],
+      [tr("Administrar relaciones"), () => manage(), 0, "relations"], [tr("Actualización incremental"), null, 0, "refresh"], [tr("Administrar agregaciones"), null, 0, "qagg"], [tr("Seleccionar columnas"), () => select({ k: "table", t: name }), 0, "table"], [tr("Seleccionar medidas"), null, 0, "calc"],
+      ["Eliminar del modelo", () => removeFromModel(name, () => deleteTable(name)), 0, "trash"],
+      [ti.hidden ? tr("Mostrar en la vista de informes") : tr("Ocultar en la vista de informes"), () => { setMeta("tables", name, { hidden: !ti.hidden }); changed(); }, 0, ti.hidden ? "eye" : "eyeoff"],
       ["Mostrar todos", () => { (S.model.tables || []).forEach((t) => setMeta("tables", t.name, { hidden: false })); changed(); }, 0, "table"],
       ["Contraer todo", () => collapseAll(true), 0, "caretUp"], ["Expandir todo", () => collapseAll(false), 0, "chevD"],
-      [ti.date ? "Quitar marca de tabla de fechas" : "Marcar como tabla de fechas", () => (ti.date ? unmarkDate(name).then(changed) : markDate(name)), 0, "cal"],
-      ...(L ? [["Quitar de este diseño", () => { L.tables = L.tables.filter((x) => x !== name); save(); render(); }, 0, "minus"]] : []),
+      [ti.date ? "Quitar marca de tabla de fechas" : tr("Marcar como tabla de fechas"), () => (ti.date ? unmarkDate(name).then(changed) : markDate(name)), 0, "cal"],
+      ...(L ? [[tr("Quitar de este diseño"), () => { L.tables = L.tables.filter((x) => x !== name); save(); render(); }, 0, "minus"]] : []),
       ["Propiedades", () => select({ k: "table", t: name }), 0, "qprops"],
     ]);
   }
   function collapseAll(v) { shown().forEach((t) => setMeta("tables", t.name, { collapsed: v })); changed(); }
-  const SENS_NOTE = "La IA no recibe sus valores ni los de columnas con el mismo nombre o derivadas de ella. No protege el archivo de origen, el informe guardado ni lo escrito a mano en títulos, filtros o fórmulas.";
+  const SENS_NOTE = tr("La IA no recibe sus valores ni los de columnas con el mismo nombre o derivadas de ella. No protege el archivo de origen, el informe guardado ni lo escrito a mano en títulos, filtros o fórmulas.");
   const isSens = (id) => (S.model.sensitive || []).includes(id.toLowerCase());
   async function setSensitive(id, on) {
     // solo la marca de esta columna, en un único guardado: las de otras columnas son del usuario
     const model = await setMeta("cols", id, { sensitive: on });
     if (!model) return;
     S.model.sensitive = model.sensitive; renderAll();
-    if (on) toast(`«${id}» marcada como sensible. ${SENS_NOTE} Guarda el proyecto para conservar la marca.`);
+    if (on) toast(tr("«{0}» marcada como sensible. {1} Guarda el proyecto para conservar la marca.", id, SENS_NOTE));
     else toast(isSens(id) ? `«${id}» sigue siendo sensible: otra columna marcada la cubre (mismo nombre o derivada).` : `«${id}» ya no está marcada como sensible.`);
   }
   // Marcas cuya columna ya no existe (renombrada o borrada): siguen ocultando por nombre y solo se quitan desde aquí.
@@ -214,13 +214,15 @@ const MDL = (() => {
     const have = new Set(S.model.tables.flatMap((t) => t.columns.map((c) => `${t.name}[${c.name}]`.toLowerCase())));
     return Object.entries((S.model.meta && S.model.meta.cols) || {}).filter(([k, v]) => v.sensitive && !have.has(k.toLowerCase())).map(([k]) => k);
   }
-  const orphanList = () => orphanMarks().map((id) => h("p", { class: "pr-note pr-orphan" }, `Marca de una columna que ya no existe: ${id} `,
-    h("button", { type: "button", "data-orphan": id, onclick: () => setSensitive(id, false) }, "Quitar marca")));
-  const sensTag = () => h("span", { class: "sens", title: "Columna sensible. " + SENS_NOTE }, "Sensible");
+  const orphanList = () => orphanMarks().map((id) => h("p", { class: "pr-note pr-orphan" }, tr("Marca de una columna que ya no existe: {0} ", id),
+    h("button", { type: "button", "data-orphan": id, onclick: () => setSensitive(id, false) }, tr("Quitar marca"))));
+  const sensTag = () => h("span", { class: "sens", title: tr("Columna sensible. ") + SENS_NOTE }, "Sensible");
   function colMenu(x, y, t, c, k) {
     const key = k === "col" ? "cols" : "measures", id = k === "col" ? `${t}[${c}]` : c, hid = info(key, id).hidden;
     const sens = k === "col" && isSens(id);
-    menu(x, y, [[hid ? "Mostrar en la vista de informes" : "Ocultar en la vista de informes", () => { setMeta(key, id, { hidden: !hid }); changed(); }, 0, hid ? "eye" : "eyeoff"], ...(k === "col" ? [[sens ? "Quitar marca de sensible" : "Marcar como sensible", () => { setSensitive(id, !sens); }]] : []), ["Propiedades", () => select({ k, t, c }), 0, "qprops"]]);
+    menu(x, y, [[hid ? tr("Mostrar en la vista de informes") : tr("Ocultar en la vista de informes"), () => { setMeta(key, id, { hidden: !hid }); changed(); }, 0, hid ? "eye" : "eyeoff"], ...(k === "col" ? [[sens ? "Quitar marca de sensible" : "Marcar como sensible", () => { setSensitive(id, !sens); }]] : []), ["Propiedades", () => select({ k, t, c }), 0, "qprops"],
+      ["Cambiar nombre", () => askRename(k === "col" ? { kind: "column", table: t, column: c } : { kind: "measure", name: c }), k === "col" && colFixed(t), "abc"],
+      ["Eliminar del modelo", () => removeFromModel(c, k === "col" ? () => deleteColumn(t, c) : async () => { S.model = await api("DELETE", "/api/measures?name=" + encodeURIComponent(c)); renderAll(); }), k === "col" && colFixed(t), "trash"]]);
   }
 
   /* ---------- selection / properties pane ---------- */
@@ -230,30 +232,37 @@ const MDL = (() => {
     vp().querySelectorAll(".mc-r").forEach((x) => x.classList.toggle("hot", x.dataset.k === "col" && [r.from, r.to].some((e) => e[0] === x.dataset.t && e[1] === x.dataset.c)));
     vp().querySelectorAll(".mcard.sel").forEach((x) => x.classList.remove("sel")); renderProps();
   }
-  function select(s) { sel = s; S.mdlSel = (s && s.t) || null; render(); }
-  const sw = (id, on, onchange) => h("label", { class: "sw" }, h("input", { type: "checkbox", id, checked: on, onchange: (e) => { e.target.parentNode.lastChild.textContent = e.target.checked ? "Sí" : "No"; onchange(e.target.checked); } }), h("span", { class: "sl" }), h("span", {}, on ? "Sí" : "No"));
+  function select(s) {
+    sel = s; S.mdlSel = (s && s.t) || null;
+    render();
+    if (S.view === "model" && s?.k === "col") {
+      MST.tab = "Herramientas de columna";
+      setMenu(S.view);
+    }
+  }
+  const sw = (id, on, onchange) => h("label", { class: "sw" }, h("input", { type: "checkbox", id, checked: on, onchange: (e) => { e.target.parentNode.lastChild.textContent = e.target.checked ? tr("Sí") : "No"; onchange(e.target.checked); } }), h("span", { class: "sl" }), h("span", {}, on ? tr("Sí") : "No"));
   const field = (label, el) => h("div", { class: "pr-f" }, h("label", { class: "pr-l" }, label), el);
   const section = (title, ...kids) => h("details", { class: "pr-s", open: true }, h("summary", {}, title), h("div", { class: "pr-b" }, kids));
-  const desc = (key, id, text) => field("Descripción", h("textarea", { class: "pr-desc", id: "pr-desc", rows: 2, "aria-label": "Descripción", onchange: (e) => setMeta(key, id, { desc: e.target.value }) }, text));
-  const FORMATS = [["", "General"], ["int", "Número entero"], ["dec", "Número decimal"], ["cur", "Moneda"], ["pct", "Porcentaje"]];
-  const TYPES_ES = { number: "Número decimal", int64: "Número entero", decimal: "Número decimal", currency: "Número decimal fijo", percentage: "Porcentaje", date: "Fecha", datetime: "Fecha/hora", time: "Hora", datetimezone: "Fecha/hora/zona horaria", text: "Texto", bool: "Verdadero/falso", measure: "Medida" };
+  const desc = (key, id, text) => field(tr("Descripción"), h("textarea", { class: "pr-desc", id: "pr-desc", rows: 2, "aria-label": tr("Descripción"), onchange: (e) => setMeta(key, id, { desc: e.target.value }) }, text));
+  const FORMATS = [["", "General"], ["int", tr("Número entero")], ["dec", tr("Número decimal")], ["cur", "Moneda"], ["pct", "Porcentaje"]];
+  const TYPES_ES = { number: tr("Número decimal"), int64: tr("Número entero"), decimal: tr("Número decimal"), currency: tr("Número decimal fijo"), percentage: "Porcentaje", date: "Fecha", datetime: tr("Fecha/hora"), time: "Hora", datetimezone: tr("Fecha/hora/zona horaria"), text: "Texto", bool: tr("Verdadero/falso"), measure: "Medida" };
   const NUM_T = new Set(["number", "int64", "decimal", "currency", "percentage", "measure"]);
   function fmtSection(key, id, type) {
     const f = info(key, id).fmt || {};
-    const dec = h("input", { type: "number", min: 0, max: 10, id: "pr-dec", "aria-label": "Posiciones decimales", value: f.d ?? 2, onchange: () => { const t = $("#pr-fmt").value; setMeta(key, id, { fmt: t ? { t, d: +dec.value } : undefined }); renderCanvas(); } });
+    const dec = h("input", { type: "number", min: 0, max: 10, id: "pr-dec", "aria-label": tr("Posiciones decimales"), value: f.d ?? 2, onchange: () => { const t = $("#pr-fmt").value; setMeta(key, id, { fmt: t ? { t, d: +dec.value } : undefined }); renderCanvas(); } });
     const num = NUM_T.has(type);
-    return section("Formato", field("Tipo de datos", h("input", { value: TYPES_ES[type] || type, readonly: true, "aria-label": "Tipo de datos" })),
-      num ? field("Formato", h("select", { id: "pr-fmt", "aria-label": "Formato", onchange: (e) => { setMeta(key, id, { fmt: e.target.value ? { t: e.target.value, d: +dec.value } : undefined }); renderCanvas(); } }, FORMATS.map(([v, l]) => h("option", { value: v, selected: (f.t || "") === v }, l)))) : null,
-      num ? field("Posiciones decimales", dec) : null,
-      num ? field("Cadena de formato", h("input", { id: "pr-fstr", "aria-label": "Cadena de formato", placeholder: "#,0.00;(#,0.00)", value: f.s || "", onchange: (e) => { setMeta(key, id, { fmt: e.target.value.trim() ? { s: e.target.value.trim() } : undefined }); renderCanvas(); } })) : null);
+    return section("Formato", field("Tipo de datos", h("input", { value: TYPES_ES[type] || type, readonly: true, "aria-label": tr("Tipo de datos") })),
+      num ? field("Formato", h("select", { id: "pr-fmt", "aria-label": tr("Formato"), onchange: (e) => { setMeta(key, id, { fmt: e.target.value ? { t: e.target.value, d: +dec.value } : undefined }); renderCanvas(); } }, FORMATS.map(([v, l]) => h("option", { value: v, selected: (f.t || "") === v }, tr(l))))) : null,
+      num ? field(tr("Posiciones decimales"), dec) : null,
+      num ? field(tr("Cadena de formato"), h("input", { id: "pr-fstr", "aria-label": tr("Cadena de formato"), placeholder: "#,0.00;(#,0.00)", value: f.s || "", onchange: (e) => { setMeta(key, id, { fmt: e.target.value.trim() ? { s: e.target.value.trim() } : undefined }); renderCanvas(); } })) : null);
   }
   function renderProps() {
     const b = $("#propbody"); if (!b) return;
     const rels = S.model.relationships;
     if (!sel) { // medido en Desktop 2.158 (pq2/o_model.png): sección «Tarjetas» con tres interruptores
       const cf = cards();
-      const sw = (k, label) => h("div", { class: "pr-sw" }, h("div", {}, label), h("label", {}, h("input", { type: "checkbox", checked: cf[k], onchange: (e) => { cf[k] = e.target.checked; e.target.nextSibling.textContent = cf[k] ? "Sí" : "No"; saveReport(); render(); } }), h("span", {}, cf[k] ? "Sí" : "No")));
-      b.replaceChildren(section("Tarjetas", sw("db", "Mostrar base de datos en el encabezado cuando sea aplicable"), sw("rel", "Mostrar campos relacionados cuando la tarjeta se contrae"), sw("pin", "Anclar campos relacionados a la parte superior de la tarjeta"))); return;
+      const sw = (k, label) => h("div", { class: "pr-sw" }, h("div", {}, label), h("label", {}, h("input", { type: "checkbox", checked: cf[k], onchange: (e) => { cf[k] = e.target.checked; e.target.nextSibling.textContent = cf[k] ? tr("Sí") : "No"; saveReport(); render(); } }), h("span", {}, cf[k] ? tr("Sí") : "No")));
+      b.replaceChildren(section(tr("Tarjetas"), sw("db", tr("Mostrar base de datos en el encabezado cuando sea aplicable")), sw("rel", tr("Mostrar campos relacionados cuando la tarjeta se contrae")), sw("pin", tr("Anclar campos relacionados a la parte superior de la tarjeta")))); return;
     }
     if (sel.k === "rel") {
       const r = rels[sel.i]; if (!r) { sel = null; return renderProps(); }
@@ -263,34 +272,34 @@ const MDL = (() => {
     const t = tableOf(sel.t); if (!t) { sel = null; return renderProps(); }
     if (sel.k === "table") {
       const ti = info("tables", t.name), nrel = rels.filter((r) => r.from[0] === t.name || r.to[0] === t.name).length;
-      b.replaceChildren(section("General", field("Nombre", h("input", { value: t.name, readonly: true, "aria-label": "Nombre de la tabla" })), desc("tables", t.name, ti.desc || ""),
-        field("Oculta en la vista de informes", sw("pr-hid", !!ti.hidden, (v) => { setMeta("tables", t.name, { hidden: v }); changed(); })),
-        field("Tabla de fechas", h("div", { class: "row0" }, h("span", {}, ti.date ? `Sí (${ti.date})` : "No"), h("button", { id: "pr-date", onclick: () => (ti.date ? unmarkDate(t.name).then(changed) : markDate(t.name)) }, ti.date ? "Quitar marca" : "Marcar como tabla de fechas"))),
-        MET.synField("tables", t.name, "", "Sinónimos")),
+      b.replaceChildren(section("General", field("Nombre", h("input", { value: t.name, readonly: true, "aria-label": tr("Nombre de la tabla") })), desc("tables", t.name, ti.desc || ""),
+        field(tr("Oculta en la vista de informes"), sw("pr-hid", !!ti.hidden, (v) => { setMeta("tables", t.name, { hidden: v }); changed(); })),
+        field(tr("Tabla de fechas"), h("div", { class: "row0" }, h("span", {}, ti.date ? `Sí (${ti.date})` : "No"), h("button", { id: "pr-date", onclick: () => (ti.date ? unmarkDate(t.name).then(changed) : markDate(t.name)) }, ti.date ? tr("Quitar marca") : tr("Marcar como tabla de fechas")))),
+        MET.synField("tables", t.name, "", tr("Sinónimos"))),
       section("Avanzadas", window.DQ ? field("Modo de almacenamiento", DQ.select(t.name)) : null, h("p", {}, `${nloc(t.rows)} filas · ${t.columns.length} columnas · ${nrel} relaciones`), ti.expr ? h("pre", { class: "pr-code", innerHTML: daxHtml(ti.expr) }) : null));
       return;
     }
     if (sel.k === "col") {
       const c = t.columns.find((x) => x.name === sel.c); if (!c) { sel = null; return renderProps(); }
       const id = `${t.name}[${c.name}]`, ci = info("cols", id);
-      b.replaceChildren(section("General", field("Nombre", h("input", { value: c.name, readonly: true, "aria-label": "Nombre de la columna" })), field("Tabla", h("input", { value: t.name, readonly: true })), desc("cols", id, ci.desc || ""),
-        MET.synField("cols", id, `${t.name}|${c.name}`, "Sinónimos"), MET.folderField("column", t.name, c.name, ci.folder),
-        field("Oculta en la vista de informes", sw("pr-hid", !!ci.hidden, (v) => { setMeta("cols", id, { hidden: v }); changed(); })),
-        field("Columna sensible (no enviar a la IA)", sw("pr-sens", isSens(id), (v) => setSensitive(id, v))), h("p", { class: "pr-note" }, SENS_NOTE), orphanList()),
+      b.replaceChildren(section("General", field("Nombre", h("input", { value: c.name, readonly: true, "aria-label": tr("Nombre de la columna") })), field("Tabla", h("input", { value: t.name, readonly: true })), desc("cols", id, ci.desc || ""),
+        MET.synField("cols", id, `${t.name}|${c.name}`, tr("Sinónimos")), MET.folderField("column", t.name, c.name, ci.folder),
+        field(tr("Oculta en la vista de informes"), sw("pr-hid", !!ci.hidden, (v) => { setMeta("cols", id, { hidden: v }); changed(); })),
+        field(tr("Columna sensible (no enviar a la IA)"), sw("pr-sens", isSens(id), (v) => setSensitive(id, v))), h("p", { class: "pr-note" }, SENS_NOTE), orphanList()),
       fmtSection("cols", id, c.dtype || c.type),
       section("Avanzadas",
         MET.catField(t.name, c.name, c.type, ci.cat),
-        field("Ordenar por columna", h("select", { id: "pr-sortby", "aria-label": "Ordenar por columna", onchange: (e) => colSortBy(t.name, c.name, e.target.value) }, [h("option", { value: "" }, "Ninguna"), ...t.columns.filter((x) => x.name !== c.name).map((x) => h("option", { value: x.name, selected: x.name === ci.sortby }, x.name))])),
-        field("Resumir por", h("select", { id: "pr-summ", "aria-label": "Resumir por", onchange: (e) => colSummarize(t.name, c.name, e.target.value) }, SUMM_OPTS.map(([v, l]) => h("option", { value: v, selected: (ci.summarize || "") === v }, l))))),
-      ci.expr ? section("Expresión DAX", h("pre", { class: "pr-code", innerHTML: daxHtml(ci.expr) })) : null);
+        field("Ordenar por columna", h("select", { id: "pr-sortby", "aria-label": tr("Ordenar por columna"), onchange: (e) => colSortBy(t.name, c.name, e.target.value) }, [h("option", { value: "" }, "Ninguna"), ...t.columns.filter((x) => x.name !== c.name).map((x) => h("option", { value: x.name, selected: x.name === ci.sortby }, x.name))])),
+        field("Resumir por", h("select", { id: "pr-summ", "aria-label": tr("Resumir por"), onchange: (e) => colSummarize(t.name, c.name, e.target.value) }, SUMM_OPTS.map(([v, l]) => h("option", { value: v, selected: (ci.summarize || "") === v }, l))))),
+      ci.expr ? section(tr("Expresión DAX"), h("pre", { class: "pr-code", innerHTML: daxHtml(ci.expr) })) : null);
       return;
     }
     const m = S.model.measures.find((x) => x.name === sel.c); if (!m) { sel = null; return renderProps(); }
     const mi = info("measures", m.name);
-    b.replaceChildren(section("General", field("Nombre", h("input", { value: m.name, readonly: true, "aria-label": "Nombre de la medida" })), field("Tabla principal", h("input", { value: m.home, readonly: true })), desc("measures", m.name, mi.desc || ""),
-      MET.synField("measures", m.name, `|${m.name}`, "Sinónimos"), MET.folderField("measure", "", m.name, mi.folder),
-      field("Oculta en la vista de informes", sw("pr-hid", !!mi.hidden, (v) => { setMeta("measures", m.name, { hidden: v }); changed(); }))),
-    fmtSection("measures", m.name, "measure"), section("Expresión DAX", h("pre", { class: "pr-code", innerHTML: daxHtml(m.expression) }), h("button", { id: "pr-edit-meas", onclick: () => editMeasure(m.name) }, "Editar en la barra de fórmulas")));
+    b.replaceChildren(section("General", field("Nombre", h("input", { value: m.name, readonly: true, "aria-label": tr("Nombre de la medida") })), field("Tabla principal", h("input", { value: m.home, readonly: true })), desc("measures", m.name, mi.desc || ""),
+      MET.synField("measures", m.name, `|${m.name}`, tr("Sinónimos")), MET.folderField("measure", "", m.name, mi.folder),
+      field(tr("Oculta en la vista de informes"), sw("pr-hid", !!mi.hidden, (v) => { setMeta("measures", m.name, { hidden: v }); changed(); }))),
+    fmtSection("measures", m.name, "measure"), section(tr("Expresión DAX"), h("pre", { class: "pr-code", innerHTML: daxHtml(m.expression) }), h("button", { id: "pr-edit-meas", onclick: () => editMeasure(m.name) }, tr("Editar en la barra de fórmulas"))));
   }
 
   /* ---------- relationships: properties pane, edit dialog, manage dialog, delete ---------- */
@@ -316,36 +325,36 @@ const MDL = (() => {
       if (st.t[0] === st.t[1]) { err.textContent = "Elige dos tablas distintas."; return; }
       try {
         const nr = await commitRel(r, [st.t[0], st.c[0]], [st.t[1], st.c[1]], st.card, st.act, st.dir === "both", st.sec);
-        sel = { k: "rel", i: nr.i }; renderAll(); toast("Relación actualizada");
+        sel = { k: "rel", i: nr.i }; renderAll(); toast(tr("Relación actualizada"));
       } catch (e) { err.textContent = e.message; }
     } }, "Aplicar cambios");
     const touch = () => { dirty = true; apply.disabled = false; err.textContent = ""; };
     const opt = (list, cur) => list.map(([v, l]) => h("option", { value: v, selected: v === cur }, l));
-    const tsel = (k) => h("select", { id: "pr-rel-t" + k, "aria-label": "Tabla", onchange: (e) => { st.t[k] = e.target.value; st.c[k] = tableOf(st.t[k]).columns[0]?.name; touch(); draw(); } }, opt(S.model.tables.map((x) => [x.name, x.name]), st.t[k]));
-    const csel = (k) => h("select", { id: "pr-rel-c" + k, "aria-label": "Columna", onchange: (e) => { st.c[k] = e.target.value; touch(); } }, opt((tableOf(st.t[k])?.columns || []).map((x) => [x.name, x.name]), st.c[k]));
+    const tsel = (k) => h("select", { id: "pr-rel-t" + k, "aria-label": tr("Tabla"), onchange: (e) => { st.t[k] = e.target.value; st.c[k] = tableOf(st.t[k]).columns[0]?.name; touch(); draw(); } }, opt(S.model.tables.map((x) => [x.name, x.name]), st.t[k]));
+    const csel = (k) => h("select", { id: "pr-rel-c" + k, "aria-label": tr("Columna"), onchange: (e) => { st.c[k] = e.target.value; touch(); } }, opt((tableOf(st.t[k])?.columns || []).map((x) => [x.name, x.name]), st.c[k]));
     const pair = (k) => h("div", { class: "pr-2" }, field("Tabla", tsel(k)), field("Columna", csel(k)));
     const swt = (id, on, dis, fn) => { const l = sw(id, on, fn); l.querySelector("input").disabled = dis; return l; };
     function draw() {
       const one = st.card === "one-one";
       b.replaceChildren(section("Relación", pair(0),
-        field("Cardinality", h("select", { id: "pr-rel-card", "aria-label": "Cardinality", onchange: (e) => { st.card = e.target.value; if (st.card === "one-one") st.dir = "both"; touch(); draw(); } },
-          opt([["many-one", "Varios a uno (*:1)"], ["one-many", "Uno a varios (1:*)"], ["one-one", "Uno a uno (1:1)"], ["many-many", "Varios a varios (*:*)"]], st.card))),
+        field("Cardinality", h("select", { id: "pr-rel-card", "aria-label": tr("Cardinality"), onchange: (e) => { st.card = e.target.value; if (st.card === "one-one") st.dir = "both"; touch(); draw(); } },
+          opt([["many-one", tr("Varios a uno (*:1)")], ["one-many", tr("Uno a varios (1:*)")], ["one-one", tr("Uno a uno (1:1)")], ["many-many", tr("Varios a varios (*:*)")]], st.card))),
         pair(1),
-        field("Activar esta relación", swt("pr-rel-act", st.act, false, (v) => { st.act = v; touch(); })),
-        field("Dirección de filtro cruzado", h("select", { id: "pr-rel-dir", "aria-label": "Dirección de filtro cruzado", disabled: one, onchange: (e) => { st.dir = e.target.value; if (st.dir !== "both") st.sec = false; touch(); draw(); } }, opt([["single", "Único"], ["both", "Ambos"]], st.dir))),
-        field("Aplicar filtro de seguridad en ambas direcciones", swt("pr-rel-sec", st.sec && st.dir === "both", st.dir !== "both", (v) => { st.sec = v; touch(); })),
+        field(tr("Activar esta relación"), swt("pr-rel-act", st.act, false, (v) => { st.act = v; touch(); })),
+        field(tr("Dirección de filtro cruzado"), h("select", { id: "pr-rel-dir", "aria-label": tr("Dirección de filtro cruzado"), disabled: one, onchange: (e) => { st.dir = e.target.value; if (st.dir !== "both") st.sec = false; touch(); draw(); } }, opt([["single", "Único"], ["both", "Ambos"]], st.dir))),
+        field(tr("Aplicar filtro de seguridad en ambas direcciones"), swt("pr-rel-sec", st.sec && st.dir === "both", st.dir !== "both", (v) => { st.sec = v; touch(); })),
         h("div", { class: "pr-ap" }, apply), err));
     }
     draw();
   }
   async function delRel(i) {
-    if (!confirm("¿Eliminar esta relación?")) return;
+    if (!await DLG.confirm(tr("¿Eliminar esta relación?"), { ok: "Eliminar", danger: true })) return;
     const r = S.model.relationships[i]; delete bucket("rels")[relKey(r)];
     S.model = await api("DELETE", "/api/relationships?i=" + i); sel = null; save(); renderAll();
   }
   const modal = (title, body, foot, cls = "") => {
     document.querySelectorAll(".mdl-modal").forEach((x) => x.remove());
-    const m = h("div", { class: "mdl-modal", role: "dialog", "aria-modal": "true", "aria-label": title }, h("div", { class: "md-box " + cls }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": "Cerrar", onclick: () => m.remove() }, ico("xmark", 14))), h("div", { class: "md-b" }, body), h("div", { class: "md-f" }, foot)));
+    const m = h("div", { class: "mdl-modal", role: "dialog", "aria-modal": "true", "aria-label": title }, h("div", { class: "md-box " + cls }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": tr("Cerrar"), onclick: () => m.remove() }, ico("xmark", 14))), h("div", { class: "md-b" }, body), h("div", { class: "md-f" }, foot)));
     m.addEventListener("keydown", (e) => { if (e.key === "Escape") m.remove(); });
     document.body.append(m); return m;
   };
@@ -368,8 +377,8 @@ const MDL = (() => {
           h("tbody", {}, pv.rows.map((row) => h("tr", {}, row.map((x, j) => h("td", { class: (pv.columns[j] === st.c[k] ? "on " : "") + (typeof x === "number" ? "num" : "") }, x === null ? "" : typeof x === "number" ? fmt(x) : String(x)))))))));
     }
     await Promise.all([paint(0), paint(1)]);
-    const cardSel = h("select", { id: "rel-card", "aria-label": "Cardinalidad" }, [["many-one", "Varios a uno (*:1)"], ["one-one", "Uno a uno (1:1)"], ["one-many", "Uno a varios (1:*)"], ["many-many", "Varios a varios (*:*)"]].map(([v, l]) => h("option", { value: v, selected: v === card0 }, l)));
-    const dirSel = h("select", { id: "rel-dir", "aria-label": "Dirección del filtro cruzado" }, [["single", "Única"], ["both", "Ambas"]].map(([v, l]) => h("option", { value: v, selected: (rel && rel.both ? "both" : "single") === v }, l)));
+    const cardSel = h("select", { id: "rel-card", "aria-label": tr("Cardinalidad") }, [["many-one", tr("Varios a uno (*:1)")], ["one-one", tr("Uno a uno (1:1)")], ["one-many", tr("Uno a varios (1:*)")], ["many-many", tr("Varios a varios (*:*)")]].map(([v, l]) => h("option", { value: v, selected: v === card0 }, l)));
+    const dirSel = h("select", { id: "rel-dir", "aria-label": tr("Dirección del filtro cruzado") }, [["single", tr("Única")], ["both", tr("Ambas")]].map(([v, l]) => h("option", { value: v, selected: (rel && rel.both ? "both" : "single") === v }, l)));
     const act = h("input", { type: "checkbox", id: "rel-act", checked: rel ? rel.active : true });
     cardSel.onchange = () => { if (cardSel.value === "one-one") dirSel.value = "both"; };
     const ok = h("button", { class: "primary", id: "rel-ok", onclick: async () => {
@@ -377,12 +386,12 @@ const MDL = (() => {
       if (from[0] === to[0]) { err.textContent = "Elige dos tablas distintas."; return; }
       try {
         const nr = await commitRel(rel, from, to, cardSel.value, act.checked, dirSel.value === "both", rel && (bucket("rels")[relKey(rel)] || {}).sec);
-        kept = true; m.remove(); sel = { k: "rel", i: nr.i }; renderAll(); toast(rel ? "Relación actualizada" : "Relación creada");
+        kept = true; m.remove(); sel = { k: "rel", i: nr.i }; renderAll(); toast(rel ? tr("Relación actualizada") : tr("Relación creada"));
       } catch (e) { err.textContent = e.message; }
-    } }, "Aceptar");
-    const m = modal(rel ? "Editar relación" : "Crear relación", [h("p", { class: "muted" }, "Elige las tablas y haz clic en el encabezado de la columna que las relaciona."), h("div", { class: "rd-ps" }, panels),
-      h("div", { class: "rd-o" }, field("Cardinalidad", cardSel), field("Dirección del filtro cruzado", dirSel), h("label", { class: "rd-a" }, act, "Activar esta relación")), err],
-    [rel ? h("button", { class: "danger", id: "rel-del2", onclick: async () => { kept = true; m.remove(); await delRel(rel.i); } }, "Eliminar") : null, h("span", { class: "sp" }), ok, h("button", { id: "rel-cancel", onclick: () => m.remove() }, "Cancelar")], "wide");
+    } }, tr("Aceptar"));
+    const m = modal(rel ? tr("Editar relación") : tr("Crear relación"), [h("p", { class: "muted" }, tr("Elige las tablas y haz clic en el encabezado de la columna que las relaciona.")), h("div", { class: "rd-ps" }, panels),
+      h("div", { class: "rd-o" }, field(tr("Cardinalidad"), cardSel), field(tr("Dirección del filtro cruzado"), dirSel), h("label", { class: "rd-a" }, act, tr("Activar esta relación"))), err],
+    [rel ? h("button", { class: "danger", id: "rel-del2", onclick: async () => { kept = true; m.remove(); await delRel(rel.i); } }, tr("Eliminar")) : null, h("span", { class: "sp" }), ok, h("button", { id: "rel-cancel", onclick: () => m.remove() }, tr("Cancelar"))], "wide");
     if (back) { // Cancelar, Escape o ✕ vuelven a quien abrió el diálogo
       const mo = new MutationObserver(() => {
         if (m.isConnected) return;
@@ -398,30 +407,30 @@ const MDL = (() => {
     const list = h("div", { class: "rd-list" });
     const draw = () => {
       const rs = S.model.relationships;
-      list.replaceChildren(h("table", { class: "grid rd-tab" }, h("thead", {}, h("tr", {}, ["Activa", "De: tabla (columna)", "Hacia: tabla (columna)", "Cardinalidad", "Filtro"].map((x) => h("th", {}, x)))),
+      list.replaceChildren(h("table", { class: "grid rd-tab" }, h("thead", {}, h("tr", {}, [tr("Activa"), tr("De: tabla (columna)"), tr("Hacia: tabla (columna)"), tr("Cardinalidad"), tr("Filtro")].map((x) => h("th", {}, x)))),
         h("tbody", {}, rs.length ? rs.map((r) => h("tr", { "data-i": r.i, class: pick === r.i ? "on" : "", onclick: () => { pick = r.i; draw(); }, ondblclick: () => { m.remove(); relDialog({ i: r.i }, manage); } },
-          h("td", {}, r.active ? ico("chk", 12) : ""), h("td", {}, `${r.from[0]} (${r.from[1]})`), h("td", {}, `${r.to[0]} (${r.to[1]})`), h("td", {}, { "many-one": "*:1", "one-one": "1:1", "many-many": "*:*" }[cardOf(r)]), h("td", {}, r.both ? "Ambas" : "Única"))) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "Sin relaciones."))])));
+          h("td", {}, r.active ? ico("chk", 12) : ""), h("td", {}, `${r.from[0]} (${r.from[1]})`), h("td", {}, `${r.to[0]} (${r.to[1]})`), h("td", {}, { "many-one": "*:1", "one-one": "1:1", "many-many": "*:*" }[cardOf(r)]), h("td", {}, r.both ? tr("Ambas") : tr("Única")))) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, tr("Sin relaciones.")))])));
     };
-    const m = modal("Administrar relaciones", list, [h("button", { class: "primary", id: "rel-new", onclick: () => { m.remove(); const [a, b] = S.model.tables; if (a && b) relDialog({ from: [a.name, a.columns[0] && a.columns[0].name], to: [b.name, b.columns[0] && b.columns[0].name] }, manage); } }, "Nueva relación…"),
-      h("button", { id: "rel-edit", onclick: () => { if (pick != null) { m.remove(); relDialog({ i: pick }, manage); } } }, "Editar…"), h("button", { id: "rel-del", onclick: async () => { if (pick != null) { m.remove(); await delRel(pick); } } }, "Eliminar"), h("span", { class: "sp" }), h("button", { id: "rel-close", onclick: () => m.remove() }, "Cerrar")], "wide");
+    const m = modal(tr("Administrar relaciones"), list, [h("button", { class: "primary", id: "rel-new", onclick: () => { m.remove(); const [a, b] = S.model.tables; if (a && b) relDialog({ from: [a.name, a.columns[0] && a.columns[0].name], to: [b.name, b.columns[0] && b.columns[0].name] }, manage); } }, tr("Nueva relación…")),
+      h("button", { id: "rel-edit", onclick: () => { if (pick != null) { m.remove(); relDialog({ i: pick }, manage); } } }, tr("Editar…")), h("button", { id: "rel-del", onclick: async () => { if (pick != null) { m.remove(); await delRel(pick); } } }, tr("Eliminar")), h("span", { class: "sp" }), h("button", { id: "rel-close", onclick: () => m.remove() }, tr("Cerrar"))], "wide");
     draw();
   }
 
   /* ---------- date table ---------- */
   function markDate(name) {
     const t = tableOf(name), dates = t.columns.filter((c) => c.type === "date");
-    if (!dates.length) return toast(`«${name}» no tiene columnas de fecha`, true);
-    const pick = h("select", { id: "date-col", "aria-label": "Columna de fecha" }, dates.map((c) => h("option", { value: c.name }, c.name)));
+    if (!dates.length) return toast(tr("«{0}» no tiene columnas de fecha", name), true);
+    const pick = h("select", { id: "date-col", "aria-label": tr("Columna de fecha") }, dates.map((c) => h("option", { value: c.name }, c.name)));
     const err = h("div", { class: "md-err", id: "date-err" });
-    const m = modal("Marcar como tabla de fechas", [h("p", {}, `Elige la columna de fecha de «${name}». Debe tener valores únicos y sin vacíos.`), pick, err],
+    const m = modal(tr("Marcar como tabla de fechas"), [h("p", {}, tr("Elige la columna de fecha de «{0}». Debe tener valores únicos y sin vacíos.", name)), pick, err],
       [h("span", { class: "sp" }), h("button", { class: "primary", id: "date-ok", onclick: async () => {
         try {
           const r = await api("GET", `/api/table?limit=1000000&name=${encodeURIComponent(name)}`), k = r.columns.indexOf(pick.value), vals = r.rows.map((x) => x[k]);
-          if (vals.some((v) => v === null || v === "")) throw new Error("La columna contiene valores vacíos.");
-          if (new Set(vals).size !== vals.length) throw new Error("La columna contiene fechas duplicadas.");
-          S.model = await api("POST", "/api/datetable", { table: name, column: pick.value }); m.remove(); changed(); toast(`«${name}» marcada como tabla de fechas`);
+          if (vals.some((v) => v === null || v === "")) throw new Error(tr("La columna contiene valores vacíos."));
+          if (new Set(vals).size !== vals.length) throw new Error(tr("La columna contiene fechas duplicadas."));
+          S.model = await api("POST", "/api/datetable", { table: name, column: pick.value }); m.remove(); changed(); toast(tr("«{0}» marcada como tabla de fechas", name));
         } catch (e) { err.textContent = e.message; }
-      } }, "Aceptar"), h("button", { onclick: () => m.remove() }, "Cancelar")]);
+      } }, tr("Aceptar")), h("button", { onclick: () => m.remove() }, tr("Cancelar"))]);
   }
 
   /* ---------- pointer interaction ---------- */
@@ -553,7 +562,7 @@ const MDL = (() => {
   window.renderModel = render;
   window.mdlTab = () => {};
   ACT.relations = () => { setView("model"); manage(); };
-  ACT.markdate = () => { const t = S.view === "data" ? S.dataTable : S.mdlSel; if (t) markDate(t); else toast("Selecciona una tabla", true); };
+  ACT.markdate = () => { const t = S.view === "data" ? S.dataTable : S.mdlSel; if (t) markDate(t); else toast(tr("Selecciona una tabla"), true); };
   document.addEventListener("DOMContentLoaded", () => {
     wire();
     $("#fieldtree").addEventListener("dblclick", (e) => { // in the model view a double click on a table adds it to the current layout
@@ -577,7 +586,7 @@ const MDL = (() => {
     if (!S.model || S.dtab === "model") return;
     const box = document.querySelector("#fieldtree"); if (!box) return;
     const head = (el) => el.querySelector(":scope > .thead");
-    const grp = [...box.children].find((el) => el.classList.contains("tbl") && head(el)?.textContent.trim() === "Medidas" && el.querySelectorAll(".field").length && ![...el.querySelectorAll(".field")].some((f) => !f.classList.contains("measure")));
+    const grp = [...box.children].find((el) => el.classList.contains("tbl") && el.hasAttribute("data-measures") && el.querySelectorAll(".field").length && ![...el.querySelectorAll(".field")].some((f) => !f.classList.contains("measure")));
     if (!grp) return;
     const q = ($("#fieldsearch")?.value || "").toLowerCase();
     const byName = () => new Map([...box.children].filter((el) => el.classList.contains("tbl") && el !== grp).map((el) => [head(el).textContent.trim(), el]));

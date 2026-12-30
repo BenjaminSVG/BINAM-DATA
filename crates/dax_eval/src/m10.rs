@@ -190,7 +190,7 @@ fn as_const(e: &Expr) -> Option<bool> {
 
 fn num_or_err(v: &Value) -> R<f64> {
     match v {
-        Value::Num(n) => Ok(*n),
+        Value::Num(n) | Value::Currency(n) => Ok(*n),
         Value::Int(n) => Ok(*n as f64),
         Value::Blank => Ok(0.0),
         Value::Bool(b) => Ok(*b as u8 as f64),
@@ -211,24 +211,19 @@ impl Model {
     }
 
     fn natural_join(&self, outer: bool, args: &[Expr], ctx: &Ctx, home: &str, vars: &HashMap<String, Value>) -> R<Tbl> {
-        let (mut lc, lr) = self.to_virt(self.table_expr(&args[0], ctx, home, vars)?)?;
-        let (mut rc, rr) = self.to_virt(self.table_expr(&args[1], ctx, home, vars)?)?;
-        // engine-verified: SELECTCOLUMNS output has no lineage, so it never joins on lineage
-        for (c, a) in [(&mut lc, &args[0]), (&mut rc, &args[1])] {
-            if selectcolumns_root(a) {
-                c.iter_mut().for_each(|x| x.1 = None);
-            }
-        }
+        let (lc, lr) = self.to_virt(self.table_expr(&args[0], ctx, home, vars)?)?;
+        let (rc, rr) = self.to_virt(self.table_expr(&args[1], ctx, home, vars)?)?;
         // (left col, right col, same column -> merged)
-        let mut pairs: Vec<(usize, usize, bool)> = vec![];
-        for (i, (_, ll)) in lc.iter().enumerate() {
-            for (j, (_, rl)) in rc.iter().enumerate() {
-                if let (Some(a), Some(b)) = (ll, rl) {
-                    if a == b {
-                        pairs.push((i, j, true));
-                    } else if self.related_cols(a, b) {
-                        pairs.push((i, j, false));
-                    }
+        let mut pairs = vec![];
+        let projected = args.iter().any(selectcolumns_root);
+        for (i, (left_name, ll)) in lc.iter().enumerate() {
+            for (j, (right_name, rl)) in rc.iter().enumerate() {
+                let same_name = left_name.eq_ignore_ascii_case(right_name);
+                match (ll, rl) {
+                    (Some(a), Some(b)) if a == b && same_name => pairs.push((i, j, true)),
+                    (Some(a), Some(b)) if !projected && a != b && self.related_cols(a, b) => pairs.push((i, j, false)),
+                    (None, None) if same_name => pairs.push((i, j, true)),
+                    _ => {}
                 }
             }
         }
@@ -570,7 +565,7 @@ impl Model {
                     }
                     _ => {
                         let k = match ev(1)? {
-                            Value::Num(n) => n as i64,
+                            Value::Num(n) | Value::Currency(n) => n as i64,
                             Value::Int(n) => n,
                             _ => return dax_err("PATHITEM position must be a number"),
                         };

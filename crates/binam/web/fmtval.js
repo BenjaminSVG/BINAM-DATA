@@ -286,7 +286,9 @@
 
   /* Unidades de presentación. "auto": tarjetas y valores sueltos («$318 mil»). "axis": ejes y etiquetas de datos, que saltan a la unidad siguiente
      una cifra antes: con un máximo de 640 000 Desktop escribe «$0.5 mill.» y «$0.64 mill.» (medido en Retail, notes/68 R61). */
-  const SCALES = [[1e12, " bill."], [1e9, " mil M"], [1e6, " mill."], [1e3, " mil"]];
+  // en inglés salen como en Desktop en inglés (T, bn, M, K); fmt_corpus carga este archivo sin traductor
+  const T = typeof tr === "function" ? tr : (s) => s;
+  const SCALES = [[1e12, T(" bill.")], [1e9, T(" mil M")], [1e6, T(" mill.")], [1e3, T(" mil")]];
   const scaleFor = (units, magnitude) => (units === "auto" ? SCALES.find(([n]) => magnitude >= n) : units === "axis" ? SCALES.find(([n]) => magnitude >= (n > 1e3 ? n / 10 : n)) : SCALES.find(([n]) => n === Number(units)));
 
   const api = {
@@ -321,6 +323,7 @@
       return 2;
     },
     /** Con una unidad mayor que el valor más alto hacen falta decimales («$0.64 mill.»). */
+    scaleOf: (units, magnitude) => scaleFor(units, magnitude)?.[0] ?? 1,
     needsDecimals: (units, magnitude) => magnitude < (scaleFor(units, magnitude)?.[0] ?? 0),
     /** value: number | boolean | {ole} | Date | string | null */
     format(v, fmt, culture) {

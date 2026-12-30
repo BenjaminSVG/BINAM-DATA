@@ -1,4 +1,5 @@
 "use strict";
+const pqClean = (op, ...args) => PQ_CLEAN_TEMPLATES[op].replace(/\$(\d)/g, (_, i) => args[i]);
 /* Binam Data Power Query view: query list, ribbon, data grid with column profile, applied steps, formula bar and dialogs.
    Every UI action appends a step of M text to the current query; the M text is the single source of truth. */
 
@@ -158,9 +159,9 @@ function menuEl(items, depth = 0) {
   for (const it of items) {
     if (!it) continue;
     if (it === "-") { box.append(h("div", { class: "pq-sep" })); continue; }
-    if (it.hd) { box.append(h("div", { class: "pq-mh" }, it.hd)); continue; }
-    const row = h("div", { class: "pq-mi" + (it.dis ? " dis" : "") + (it.on ? " on" : "") + (it.big ? " lg" : ""), role: "menuitem", title: it.tip || (it.dis ? "Aún no disponible en Binam Data" : null) },
-      h("span", { class: "mi-i" }, it.typeIcon ? gl(it.typeIcon) : it.on ? ico("qcheck", 12) : it.i ? ico(it.i, it.big ? 24 : 16) : null), h("span", { class: "mi-l" }, it.l), it.sub ? ico("chevR", 11) : null);
+    if (it.hd) { box.append(h("div", { class: "pq-mh" }, tr(it.hd))); continue; }
+    const row = h("div", { class: "pq-mi" + (it.dis ? " dis" : "") + (it.on ? " on" : "") + (it.big ? " lg" : ""), role: "menuitem", title: (it.tip && tr(it.tip)) || (it.dis ? tr("Aún no disponible en Binam Data") : null) },
+      h("span", { class: "mi-i" }, it.typeIcon ? gl(it.typeIcon) : it.on ? ico("qcheck", 12) : it.i ? ico(it.i, it.big ? 24 : 16) : null), h("span", { class: "mi-l" }, it.l == null ? it.l : (it.raw ? it.l : tr(it.l))), it.sub ? ico("chevR", 11) : null);
     if (it.sub) {
       row.setAttribute("aria-haspopup", "menu");
       let subEl = null;
@@ -211,15 +212,16 @@ document.addEventListener("keydown", (e) => {
 /* ================= dialogs ================= */
 function pqDlg(title, body, o = {}) {
   closePop();
+  title = tr(title);
   return new Promise((res) => {
     const err = h("div", { class: "pq-derr", role: "alert" });
     const done = (v) => { back.remove(); res(v); };
     const tryClose = async () => { if (o.guard && !(await o.guard())) { const f = box.querySelector("input,textarea,select"); if (f) f.focus(); return; } done(null); };
-    const okb = h("button", { class: "primary", "data-ok": "1", onclick: async () => { err.textContent = ""; try { const v = o.onok ? await o.onok() : true; if (v !== false) done(v === undefined ? true : v); } catch (e) { err.textContent = e.message || String(e); } } }, o.ok || "Aceptar");
+    const okb = h("button", { class: "primary", "data-ok": "1", onclick: async () => { err.textContent = ""; try { const v = o.onok ? await o.onok() : true; if (v !== false) done(v === undefined ? true : v); } catch (e) { err.textContent = e.message || String(e); } } }, tr(o.ok || "Aceptar"));
     const box = h("div", { class: "pq-dlg" + (o.wide ? " wide" : "") + (o.cls ? " " + o.cls : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
-      h("div", { class: "pq-dh" }, h("span", {}, title), h("button", { class: "ghost x", "aria-label": "Cerrar", onclick: tryClose }, ico("qx", 12))),
+      h("div", { class: "pq-dh" }, h("span", {}, title), h("button", { class: "ghost x", "aria-label": tr("Cerrar"), onclick: tryClose }, ico("qx", 12))),
       h("div", { class: "pq-db" }, body), err,
-      h("div", { class: "pq-df" }, o.extra || null, h("span", { class: "grow" }), o.ok === null ? null : okb, o.cancel === null ? null : h("button", { onclick: () => done(null) }, o.cancel || "Cancelar")));
+      h("div", { class: "pq-df" }, o.extra || null, h("span", { class: "grow" }), o.ok === null ? null : okb, o.cancel === null ? null : h("button", { onclick: () => done(null) }, tr(o.cancel || tr("Cancelar")))));
     const back = h("div", { class: "pq-back", onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); tryClose(); } else if (e.key === "Enter" && !e.shiftKey && !/TEXTAREA|BUTTON/.test(e.target.tagName) && !e.target.closest(".no-enter")) { e.preventDefault(); okb.click(); } } }, box);
     document.body.append(back);
     const f = box.querySelector("input:not([type=checkbox]):not([type=radio]),textarea,select") || okb;
@@ -259,10 +261,10 @@ async function form(title, fields, o = {}) {
   });
   if (o.intro) rows.unshift(h("p", { class: "muted pq-intro" }, o.intro));
   const get = () => Object.fromEntries(Object.entries(ctl).map(([k, { f, c }]) => [k, f.type === "check" ? c.box.checked : f.type === "cols" ? c.get() : f.type === "number" ? (c.value === "" ? NaN : +c.value) : c.value]));
-  const r = await pqDlg(title, h("div", { class: "pq-form" }, rows), { ok: o.ok, wide: o.wide, onok: () => { const v = get(); if (o.check) { const m = o.check(v); if (m) throw new Error(m); } return v; } });
+  const r = await pqDlg(title, h("div", { class: "pq-form" }, rows), { ok: o.ok, wide: o.wide, onok: () => { const v = get(); if (o.check) { const m = o.check(v); if (m) throw new Error(tr(m)); } return v; } });
   return r === null ? null : r;
 }
-const confirmDlg = (title, msg, ok = "Aceptar") => pqDlg(title, h("p", { class: "pq-msg" }, msg), { ok }).then((r) => r !== null);
+const confirmDlg = (title, msg, ok = tr("Aceptar")) => pqDlg(title, h("p", { class: "pq-msg" }, msg), { ok }).then((r) => r !== null);
 
 /* ================= column profile (from the previewed rows) ================= */
 const TYNAME = { text: "Texto", int: "Número entero", num: "Número decimal", cur: "Divisa", pct: "Porcentaje", bool: "Verdadero/Falso", date: "Fecha", datetime: "Fecha/Hora", dtz: "Fecha/hora/zona", time: "Tiempo", dur: "Duración", bin: "Binario", list: "Lista", rec: "Registro", tab: "Tabla", any: "Cualquiera" };
@@ -330,6 +332,22 @@ function slashDate(v, culture) {
   const [d, mo] = /^en-US$/i.test(culture) ? [+m[2], +m[1]] : [+m[1], +m[2]], x = new Date(Date.UTC(+m[3], mo - 1, d));
   return x.getUTCMonth() === mo - 1 && x.getUTCDate() === d;
 }
+/* números escritos como texto: con los separadores de la cultura («1.234,50» en es-ES) o, si no encajan, con punto decimal (en-US).
+   `culture` es la que hay que pasar a la conversión; null = no depende de ella */
+function numberReading(vals) {
+  const culture = pqCulture(), parts = new Intl.NumberFormat(culture, { useGrouping: "always" }).formatToParts(1000000.5);
+  const sep = (type, other) => (parts.find((p) => p.type === type)?.value || other).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const d = sep("decimal", "."), g = sep("group", ",");
+  const local = new RegExp(`^-?(\\d+|[1-9]\\d{0,2}(${g}\\d{3})+)(${d}\\d+)?$`);
+  if (vals.every((v) => local.test(v))) {
+    const marked = vals.some((v) => /[^\d-]/.test(v));
+    return { type: vals.some((v) => new RegExp(d).test(v)) ? "type number" : "Int64.Type", culture: marked ? culture : null };
+  }
+  // en es-ES, «1.234» junto a «12.5» es ambiguo: se queda como texto
+  const grouped = new RegExp(`^-?[1-9]\\d{0,2}(\\.\\d{3})+$`);
+  if (vals.every((v) => /^-?\d+(\.\d+)?$/.test(v)) && !(g === "\\." && vals.some((v) => grouped.test(v)))) return { type: "type number", culture: vals.some((v) => v.includes(".")) ? "en-US" : null };
+  return null;
+}
 /* guess the type of a text column from the previewed values */
 function detectType(i) {
   const vals = PQ.run.rows.map((r) => r[i]).filter((v) => !cellEmpty(v) && !iserr(v));
@@ -338,9 +356,11 @@ function detectType(i) {
   if (vals.every((v) => typeof v === "boolean")) return "type logical";
   if (!vals.every((v) => typeof v === "string")) return null;
   if (vals.every((v) => /^-?\d+$/.test(v.trim()) && v.trim().length < 16)) return "Int64.Type";
-  if (vals.every((v) => /^-?\d+([.]\d+)?$/.test(v.trim()))) return "type number";
+  const num = numberReading(vals.map((v) => v.trim()));
+  if (num) return num.type;
   if (vals.every((v) => /^\d{4}-\d\d-\d\d(?:T00:00:00)?$/.test(v.trim()) || slashDate(v.trim(), pqCulture()))) return "type date";
-  if (vals.every((v) => /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?/.test(v.trim()))) return "type datetime";
+  // fecha y hora, aunque alguna fila sea una medianoche y venga como solo fecha
+  if (vals.every((v) => /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?.*)?$/.test(v.trim())) && vals.some((v) => v.includes("T"))) return "type datetime";
   if (vals.every((v) => /^(true|false)$/i.test(v.trim()))) return "type logical";
   return "type text";
 }
@@ -359,7 +379,7 @@ async function refresh() {
   PQ.steps = parsed ? parsed.steps : [];
   if (PQ.sel >= PQ.steps.length || PQ.sel < 0) PQ.sel = Math.max(0, PQ.steps.length - 1);
   const names = PQ.steps.map((s) => s.name), selName = PQ.steps.length ? names[PQ.sel] : null, oth = others();
-  setStatusMsg("Cargando vista previa…");
+  setStatusMsg(tr("Cargando vista previa…"));
   const t0 = performance.now();
   const [r, st] = await Promise.allSettled([api("POST", "/api/m/run", { m: q.m, step: selName, limit: 1000, queries: oth }), PQ.steps.length ? api("POST", "/api/m/steps", { m: q.m, steps: names, queries: oth }) : Promise.resolve({ steps: [] })]);
   if (my !== PQ.tok) return;
@@ -381,21 +401,21 @@ function commit(text, sel) {
   if (sel != null) PQ.sel = sel;
   return refresh();
 }
-function wrapped(q) { return parseLet(q.m) || { steps: [{ name: "Origen", expr: q.m.trim() || '""' }], result: "Origen" }; }
+function wrapped(q) { return parseLet(q.m) || { steps: [{ name: tr("Origen"), expr: q.m.trim() || '""' }], result: "Origen" }; }
 /* append steps (or insert after the selected one): defs = [[baseName, P => expr], ...] */
 async function addSteps(defs, o = {}) {
   const q = curQ();
-  if (!q) { toast("Crea o selecciona una consulta primero", true); return; }
-  if (isParam(q.m)) { toast("Un parámetro no admite transformaciones", true); return; }
+  if (!q) { toast(tr("Crea o selecciona una consulta primero"), true); return; }
+  if (isParam(q.m)) { toast(tr("Un parámetro no admite transformaciones"), true); return; }
   const parsed = wrapped(q), steps = parsed.steps;
   let idx = Math.min(PQ.sel, steps.length - 1);
   if (idx < 0) idx = steps.length - 1;
   const atEnd = idx === steps.length - 1;
-  if (!atEnd && !(await confirmDlg("Insertar paso", "Está insertando un paso intermedio. Los pasos posteriores pueden dejar de funcionar. ¿Insertar paso?", "Insertar"))) return;
+  if (!atEnd && !(await confirmDlg(tr("Insertar paso"), tr("Está insertando un paso intermedio. Los pasos posteriores pueden dejar de funcionar. ¿Insertar paso?"), "Insertar"))) return;
   const taken = steps.map((s) => s.name), ins = [];
   let prev = steps[idx].name;
   for (const [base, make] of defs) {
-    const nm = uniqName(base, taken.concat(ins.map((x) => x.name)));
+    const nm = uniqName(tr(base), taken.concat(ins.map((x) => x.name)));
     ins.push({ name: nm, expr: make(mId(prev)) });
     prev = nm;
   }
@@ -417,11 +437,11 @@ function renameStep(i, nn) {
   nn = (nn || "").trim();
   const old = PQ.steps[i].name;
   if (!nn || nn === old) return;
-  if (PQ.steps.some((s, k) => k !== i && s.name === nn)) { toast("Ya existe un paso con ese nombre", true); return; }
+  if (PQ.steps.some((s, k) => k !== i && s.name === nn)) { toast(tr("Ya existe un paso con ese nombre"), true); return; }
   return mutate((p) => { p.steps[i].name = nn; p.steps.forEach((s) => (s.expr = renameIn(s.expr, old, nn))); p.result = renameIn(p.result, old, nn); });
 }
 function deleteStep(i, toEnd) {
-  if (PQ.steps.length <= 1 && !toEnd) { toast("La consulta necesita al menos un paso", true); return; }
+  if (PQ.steps.length <= 1 && !toEnd) { toast(tr("La consulta necesita al menos un paso"), true); return; }
   return mutate((p) => {
     if (toEnd) { p.steps.splice(i); if (!p.steps.length) return false; p.result = mId(p.steps[p.steps.length - 1].name); return; }
     const d = p.steps[i], before = p.steps.slice(0, i).map((s) => s.name), input = inputOf(d.expr, before);
@@ -447,7 +467,7 @@ function moveStep(i, dir) {
   }, j);
 }
 async function insertAfter(i) {
-  const nm = uniqName("Paso insertado", PQ.steps.map((s) => s.name));
+  const nm = uniqName(tr("Paso insertado"), PQ.steps.map((s) => s.name));
   await mutate((p) => {
     const old = p.steps[i].name;
     for (let k = i + 1; k < p.steps.length; k++) p.steps[k].expr = renameIn(p.steps[k].expr, old, nm);
@@ -465,8 +485,19 @@ function setStepExpr(i, expr) {
 const selStepName = () => (PQ.steps.length ? PQ.steps[Math.min(PQ.sel, PQ.steps.length - 1)].name : null);
 
 /* ================= queries ================= */
-const uniqQuery = (base) => uniqName(base, PQ.list.map((q) => q.name));
-function newQuery(name, m, group) {
+// también contra las tablas del modelo sin consulta (ejemplo, CSV): una consulta nueva no puede reemplazarlas
+const uniqQuery = (base) => {
+  const taken = PQ.list.map((q) => q.name).concat((S.model?.tables || []).map((t) => t.name)), low = new Set(taken.map((n) => n.toLowerCase()));
+  let name = base;
+  for (let k = 1; low.has(name.toLowerCase()); k++) name = base + k;
+  return name;
+};
+/* Nombres que la app escribe en el M que genera (pasos y variables), en el idioma de la interfaz; las cadenas y el código del usuario no se tocan */
+const M_EN = { Origen: "Source", "Navegación": "Navigation", Quitadas: "Removed", Tablas: "Tables", Encabezados: "Headers", '#"Encabezados promovidos"': '#"Promoted Headers"',
+  '#"Tipo cambiado"': '#"Changed Type"', '#"Convertido en tabla"': '#"Converted to Table"' };
+const localM = (m) => (I18N.lang !== "en" ? m : m.replace(/#?"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_]*/gu, (t) => (Object.hasOwn(M_EN, t) ? M_EN[t] : t)));
+function newQuery(name, m, group, keep) {
+  if (!keep) m = localM(m); // keep: la consulta es copia o texto del usuario
   const q = { name: uniqQuery(name), m, group: group || null, noload: false };
   PQ.list.push(q); PQ.cur = q.name; PQ.sel = Math.max(0, (parseLet(m)?.steps.length || 1) - 1); PQ.selCols = []; PQ.dirty = true;
   return refresh();
@@ -475,22 +506,34 @@ function selectQuery(name) { PQ.cur = name; PQ.sel = 1e9; PQ.selCols = []; PQ.an
 function renameQuery(q, nn) {
   nn = (nn || "").trim();
   if (!nn || nn === q.name) return;
-  if (PQ.list.some((x) => x !== q && x.name.toLowerCase() === nn.toLowerCase())) { toast("Ya existe una consulta con ese nombre", true); return; }
+  if (PQ.list.some((x) => x !== q && x.name.toLowerCase() === nn.toLowerCase())) { toast(tr("Ya existe una consulta con ese nombre"), true); return; }
   const old = q.name;
   PQ.list.forEach((x) => { if (x !== q) x.m = renameIn(x.m, old, nn); });
   q.name = nn; if (PQ.cur === old) PQ.cur = nn;
   PQ.dirty = true; refresh();
 }
 async function deleteQuery(q) {
-  if (!(await confirmDlg("Eliminar consulta", `¿Eliminar la consulta «${q.name}»?` + (PQ.list.some((x) => x !== q && renameIn(x.m, q.name, "\u0001") !== x.m) ? " Otras consultas hacen referencia a ella y dejarán de funcionar." : ""), "Eliminar"))) return;
+  if (!(await confirmDlg(tr("Eliminar consulta"), `¿Eliminar la consulta «${q.name}»?` + (PQ.list.some((x) => x !== q && renameIn(x.m, q.name, "\u0001") !== x.m) ? tr(" Otras consultas hacen referencia a ella y dejarán de funcionar.") : ""), "Eliminar"))) return;
   PQ.list = PQ.list.filter((x) => x !== q);
   if (PQ.cur === q.name) PQ.cur = PQ.list.length ? PQ.list[0].name : null;
   PQ.dirty = true; PQ.sel = 1e9; refresh();
 }
-const dupQuery = (q) => newQuery(q.name + " (2)", q.m, q.group);
+/* «Crear función...» (documentado: los parámetros que usa la consulta pasan a ser argumentos; sin parámetros, función sin argumentos).
+   Los argumentos se llaman como los parámetros, así que el cuerpo queda igual. La función no se carga en el modelo. */
+const M_PTYPES = { Number: "number", Text: "text", Date: "date", DateTime: "datetime", Logical: "logical" };
+async function createFunction(q) {
+  const params = PQ.list.filter((x) => x !== q && isParam(x.m) && renameIn(q.m, x.name, "\u0001") !== q.m);
+  const v = await form(tr("Crear función"), [{ id: "n", label: tr("Nombre de la función"), value: "fn " + q.name }], { check: (x) => (!x.n.trim() ? tr("Escribe un nombre") : PQ.list.some((y) => y.name.toLowerCase() === x.n.trim().toLowerCase()) ? tr("Ya existe una consulta con ese nombre") : "") });
+  if (!v) return;
+  const arg = (p) => { const t = M_PTYPES[/Type\s*=\s*"([^"]*)"/.exec(p.m)?.[1]]; return mId(p.name) + (t ? " as " + t : ""); };
+  const fn = { name: v.n.trim(), m: `(${params.map(arg).join(", ")}) =>\n${q.m}`, group: q.group || null, noload: true };
+  PQ.list.push(fn); PQ.cur = fn.name; PQ.sel = 1e9; PQ.selCols = []; PQ.dirty = true;
+  return refresh();
+}
+const dupQuery = (q) => newQuery(q.name + " (2)", q.m, q.group, true);
 const refQuery = (q) => newQuery(q.name + " (2)", `let\n    Origen = ${mId(q.name)}\nin\n    Origen`, q.group);
 async function groupQuery(q, g) {
-  if (g === "\u0000new") { const v = await form("Nuevo grupo", [{ id: "n", label: "Nombre del grupo", value: "" }], { check: (v) => (v.n.trim() ? "" : "Escribe un nombre") }); if (!v) return; g = v.n.trim(); }
+  if (g === "\u0000new") { const v = await form("Nuevo grupo", [{ id: "n", label: tr("Nombre del grupo"), value: "" }], { check: (v) => (v.n.trim() ? "" : "Escribe un nombre") }); if (!v) return; g = v.n.trim(); }
   q.group = g || null; PQ.dirty = true; renderQueries();
 }
 const groupNames = () => [...new Set(PQ.list.map((q) => q.group).filter(Boolean).concat(PQ.groups))];
@@ -513,9 +556,9 @@ function paramInfo(m) {
 }
 function paramLit(value, type) {
   if (type === "Text") return mStr(value);
-  if (type === "Number" || type === "Int") { if (!isNum(value)) throw new Error("Escribe un número válido"); return mNum(value); }
-  if (type === "Date") { const x = String(value).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (!x) throw new Error("La fecha debe ser AAAA-MM-DD"); return `#date(${+x[1]}, ${+x[2]}, ${+x[3]})`; }
-  if (type === "DateTime") { const x = String(value).match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/); if (!x) throw new Error("La fecha y hora debe ser AAAA-MM-DD HH:MM:SS"); return `#datetime(${+x[1]}, ${+x[2]}, ${+x[3]}, ${+x[4]}, ${+x[5]}, ${+(x[6] || 0)})`; }
+  if (type === "Number" || type === "Int") { if (!isNum(value)) throw new Error(tr("Escribe un número válido")); return mNum(value); }
+  if (type === "Date") { const x = String(value).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (!x) throw new Error(tr("La fecha debe ser AAAA-MM-DD")); return `#date(${+x[1]}, ${+x[2]}, ${+x[3]})`; }
+  if (type === "DateTime") { const x = String(value).match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/); if (!x) throw new Error(tr("La fecha y hora debe ser AAAA-MM-DD HH:MM:SS")); return `#datetime(${+x[1]}, ${+x[2]}, ${+x[3]}, ${+x[4]}, ${+x[5]}, ${+(x[6] || 0)})`; }
   if (type === "Logical") return /^(true|verdadero|1)$/i.test(String(value).trim()) ? "true" : "false";
   return isNum(value) ? mNum(value) : mStr(value);
 }
@@ -529,58 +572,58 @@ function paramM(value, type, required = true, o = {}) {
 }
 /* ================= transformations (each appends M steps) ================= */
 function needCols(n = 1) {
-  if (!PQ.run || !PQ.run.columns.length) { toast("No hay una tabla en la vista previa", true); return null; }
-  if (PQ.selCols.length < n) { toast(n > 1 ? `Selecciona al menos ${n} columnas` : "Selecciona una columna primero", true); return null; }
+  if (!PQ.run || !PQ.run.columns.length) { toast(tr("No hay una tabla en la vista previa"), true); return null; }
+  if (PQ.selCols.length < n) { toast(n > 1 ? `Selecciona al menos ${n} columnas` : tr("Selecciona una columna primero"), true); return null; }
   return PQ.selCols.filter((c) => colNames().includes(c));
 }
-const needTable = () => (PQ.run && PQ.run.columns.length ? true : (toast("No hay una tabla en la vista previa", true), false));
+const needTable = () => (PQ.run && PQ.run.columns.length ? true : (toast(tr("No hay una tabla en la vista previa"), true), false));
 const tyOfKind = (k) => ({ int: "Int64.Type", number: "type nullable number", text: "type nullable text", bool: "type nullable logical", date: "type nullable date", datetime: "type nullable datetime" }[k] || "type any");
 const tyExprOf = (i) => ({ int: "Int64.Type", num: "type number", cur: "Currency.Type", pct: "Percentage.Type", text: "type text", bool: "type logical", date: "type date", datetime: "type datetime", dtz: "type datetimezone", time: "type time", dur: "type duration" }[tyKey(i)]);
 const numField = (id, label, value) => ({ id, label, type: "number", value });
-const posInt = (v, k = "n") => (Number.isFinite(v[k]) && v[k] >= 0 ? "" : "Escribe un número válido");
+const posInt = (v, k = "n") => (Number.isFinite(v[k]) && v[k] >= 0 ? "" : tr("Escribe un número válido"));
 
 const TX = "type text", I64 = "Int64.Type", NUM = "type number", DTY = "type date";
 const pqFn = (l, n, ref, ty, o = {}) => ({ l, n, ref, ty, ...o });
 const nOp = (l, n, op, def, ty = NUM) => ({ l: l + "...", n, p: [numField("v", "Valor", def)], call: (x, v) => `${x} ${op} ${v.v}`, ty });
-const delimSkip = (l, n, fnm) => ({ l, n, p: [{ id: "d", label: "Delimitador" }, numField("k", "Número de delimitadores que se omitirán", 0)], call: (x, v) => `${fnm}(${x}, ${mStr(v.d)}${v.k ? ", " + v.k : ""})`, ty: TX });
+const delimSkip = (l, n, fnm) => ({ l, n, p: [{ id: "d", label: tr("Delimitador") }, numField("k", tr("Número de delimitadores que se omitirán"), 0)], call: (x, v) => `${fnm}(${x}, ${mStr(v.d)}${v.k ? ", " + v.k : ""})`, ty: TX });
 const OPS = {
   format: [
-    pqFn("minúsculas", "Texto en minúsculas", "Text.Lower", TX), pqFn("MAYÚSCULAS", "Texto en mayúsculas", "Text.Upper", TX),
-    pqFn("Poner En Mayúsculas Cada Palabra", "Cada palabra en mayúscula", "Text.Proper", TX), pqFn("Recortar", "Texto recortado", "Text.Trim", TX), pqFn("Limpiar", "Texto limpio", "Text.Clean", TX), "-",
-    { l: "Agregar prefijo", n: "Prefijo agregado", p: [{ id: "v", label: "Valor" }], call: (x, v) => `${mStr(v.v)} & ${x}`, ty: TX },
-    { l: "Agregar sufijo", n: "Sufijo agregado", p: [{ id: "v", label: "Valor" }], call: (x, v) => `${x} & ${mStr(v.v)}`, ty: TX }],
+    pqFn(tr("minúsculas"), "Texto en minúsculas", "Text.Lower", TX), pqFn("MAYÚSCULAS", "Texto en mayúsculas", "Text.Upper", TX),
+    pqFn(tr("Poner En Mayúsculas Cada Palabra"), "Cada palabra en mayúscula", "Text.Proper", TX), pqFn("Recortar", "Texto recortado", "Text.Trim", TX), pqFn("Limpiar", "Texto limpio", "Text.Clean", TX), "-",
+    { l: tr("Agregar prefijo"), n: "Prefijo agregado", p: [{ id: "v", label: tr("Valor") }], call: (x, v) => `${mStr(v.v)} & ${x}`, ty: TX },
+    { l: tr("Agregar sufijo"), n: "Sufijo agregado", p: [{ id: "v", label: tr("Valor") }], call: (x, v) => `${x} & ${mStr(v.v)}`, ty: TX }],
   extract: [
-    { l: "Longitud", n: "Longitud insertada", call: (x) => `Text.Length(${x})`, ty: I64 },
-    { l: "Primeros caracteres...", n: "Primeros caracteres extraídos", p: [numField("n", "Recuento", 1)], call: (x, v) => `Text.Start(${x}, ${v.n})`, ty: TX },
-    { l: "Últimos caracteres...", n: "Últimos caracteres extraídos", p: [numField("n", "Recuento", 1)], call: (x, v) => `Text.End(${x}, ${v.n})`, ty: TX },
-    { l: "Intervalo...", n: "Intervalo extraído", p: [numField("i", "Índice inicial", 0), numField("n", "Número de caracteres", 1)], call: (x, v) => `Text.Middle(${x}, ${v.i}, ${v.n})`, ty: TX }, "-",
-    delimSkip("Texto antes del delimitador...", "Texto antes del delimitador", "Text.BeforeDelimiter"),
-    delimSkip("Texto después del delimitador...", "Texto después del delimitador", "Text.AfterDelimiter"),
-    { l: "Texto entre delimitadores...", n: "Texto entre delimitadores", p: [{ id: "a", label: "Delimitador inicial" }, { id: "b", label: "Delimitador final" }], call: (x, v) => `Text.BetweenDelimiters(${x}, ${mStr(v.a)}, ${mStr(v.b)})`, ty: TX }],
-  parse: [pqFn("JSON", "Analizado como JSON", "Json.Document", null), { l: "XML", dis: true, tip: "El motor de Binam Data aún no analiza XML" }],
+    { l: tr("Longitud"), n: "Longitud insertada", call: (x) => `Text.Length(${x})`, ty: I64 },
+    { l: tr("Primeros caracteres..."), n: "Primeros caracteres extraídos", p: [numField("n", "Recuento", 1)], call: (x, v) => `Text.Start(${x}, ${v.n})`, ty: TX },
+    { l: tr("Últimos caracteres..."), n: "Últimos caracteres extraídos", p: [numField("n", "Recuento", 1)], call: (x, v) => `Text.End(${x}, ${v.n})`, ty: TX },
+    { l: tr("Intervalo..."), n: "Intervalo extraído", p: [numField("i", tr("Índice inicial"), 0), numField("n", tr("Número de caracteres"), 1)], call: (x, v) => `Text.Middle(${x}, ${v.i}, ${v.n})`, ty: TX }, "-",
+    delimSkip(tr("Texto antes del delimitador..."), tr("Texto antes del delimitador"), "Text.BeforeDelimiter"),
+    delimSkip(tr("Texto después del delimitador..."), tr("Texto después del delimitador"), "Text.AfterDelimiter"),
+    { l: tr("Texto entre delimitadores..."), n: "Texto entre delimitadores", p: [{ id: "a", label: tr("Delimitador inicial") }, { id: "b", label: tr("Delimitador final") }], call: (x, v) => `Text.BetweenDelimiters(${x}, ${mStr(v.a)}, ${mStr(v.b)})`, ty: TX }],
+  parse: [pqFn("JSON", "Analizado como JSON", "Json.Document", null), pqFn("XML", "Analizado como XML", "Xml.Tables", null)],
   date: [
     pqFn("Solo fecha", "Solo fecha", "DateTime.Date", DTY), "-",
-    { l: "Año", sub: [pqFn("Año", "Año", "Date.Year", I64), pqFn("Inicio del año", "Inicio del año", "Date.StartOfYear", DTY), pqFn("Fin del año", "Fin del año", "Date.EndOfYear", DTY)] },
-    { l: "Trimestre", sub: [pqFn("Trimestre del año", "Trimestre del año", "Date.QuarterOfYear", I64), pqFn("Inicio del trimestre", "Inicio del trimestre", "Date.StartOfQuarter", DTY), pqFn("Fin del trimestre", "Fin del trimestre", "Date.EndOfQuarter", DTY)] },
-    { l: "Mes", sub: [pqFn("Mes", "Mes", "Date.Month", I64), pqFn("Inicio del mes", "Inicio del mes", "Date.StartOfMonth", DTY), pqFn("Fin del mes", "Fin del mes", "Date.EndOfMonth", DTY), pqFn("Días del mes", "Días del mes", "Date.DaysInMonth", I64), pqFn("Nombre del mes", "Nombre del mes", "Date.MonthName", TX)] },
-    { l: "Semana", sub: [pqFn("Semana del año", "Semana del año", "Date.WeekOfYear", I64), pqFn("Semana del mes", "Semana del mes", "Date.WeekOfMonth", I64), pqFn("Inicio de la semana", "Inicio de la semana", "Date.StartOfWeek", DTY), pqFn("Fin de la semana", "Fin de la semana", "Date.EndOfWeek", DTY)] },
-    { l: "Día", sub: [pqFn("Día", "Día", "Date.Day", I64), pqFn("Día de la semana", "Día de la semana", "Date.DayOfWeek", I64), pqFn("Día del año", "Día del año", "Date.DayOfYear", I64), pqFn("Inicio del día", "Inicio del día", "Date.StartOfDay", DTY), pqFn("Fin del día", "Fin del día", "Date.EndOfDay", DTY), pqFn("Nombre del día", "Nombre del día", "Date.DayOfWeekName", TX)] }],
+    { l: tr("Año"), sub: [pqFn("Año", "Año", "Date.Year", I64), pqFn("Inicio del año", "Inicio del año", "Date.StartOfYear", DTY), pqFn("Fin del año", "Fin del año", "Date.EndOfYear", DTY)] },
+    { l: tr("Trimestre"), sub: [pqFn("Trimestre del año", "Trimestre del año", "Date.QuarterOfYear", I64), pqFn("Inicio del trimestre", "Inicio del trimestre", "Date.StartOfQuarter", DTY), pqFn("Fin del trimestre", "Fin del trimestre", "Date.EndOfQuarter", DTY)] },
+    { l: tr("Mes"), sub: [pqFn("Mes", "Mes", "Date.Month", I64), pqFn("Inicio del mes", "Inicio del mes", "Date.StartOfMonth", DTY), pqFn("Fin del mes", "Fin del mes", "Date.EndOfMonth", DTY), pqFn("Días del mes", "Días del mes", "Date.DaysInMonth", I64), pqFn("Nombre del mes", "Nombre del mes", "Date.MonthName", TX)] },
+    { l: tr("Semana"), sub: [pqFn("Semana del año", "Semana del año", "Date.WeekOfYear", I64), pqFn("Semana del mes", "Semana del mes", "Date.WeekOfMonth", I64), pqFn("Inicio de la semana", "Inicio de la semana", "Date.StartOfWeek", DTY), pqFn("Fin de la semana", "Fin de la semana", "Date.EndOfWeek", DTY)] },
+    { l: tr("Día"), sub: [pqFn("Día", "Día", "Date.Day", I64), pqFn("Día de la semana", "Día de la semana", "Date.DayOfWeek", I64), pqFn("Día del año", "Día del año", "Date.DayOfYear", I64), pqFn("Inicio del día", "Inicio del día", "Date.StartOfDay", DTY), pqFn("Fin del día", "Fin del día", "Date.EndOfDay", DTY), pqFn("Nombre del día", "Nombre del día", "Date.DayOfWeekName", TX)] }],
   time: [pqFn("Solo hora", "Solo hora", "DateTime.Time", "type time"), "-", pqFn("Hora", "Hora", "Time.Hour", I64), pqFn("Minuto", "Minuto", "Time.Minute", I64), pqFn("Segundo", "Segundo", "Time.Second", I64), "-",
     pqFn("Inicio de la hora", "Inicio de la hora", "Time.StartOfHour", "type time"), pqFn("Fin de la hora", "Fin de la hora", "Time.EndOfHour", "type time")],
   dur: [pqFn("Días", "Días", "Duration.Days", I64), pqFn("Horas", "Horas", "Duration.Hours", I64), pqFn("Minutos", "Minutos", "Duration.Minutes", I64), pqFn("Segundos", "Segundos", "Duration.Seconds", I64), "-",
-    { l: "Duración total de años", n: "Años totales", call: (x) => `Duration.TotalDays(${x}) / 365`, ty: NUM }, pqFn("Duración total de días", "Días totales", "Duration.TotalDays", NUM), pqFn("Duración total de horas", "Horas totales", "Duration.TotalHours", NUM),
-    pqFn("Duración total de minutos", "Minutos totales", "Duration.TotalMinutes", NUM), pqFn("Duración total de segundos", "Segundos totales", "Duration.TotalSeconds", NUM), "-",
-    { l: "Multiplicar...", n: "Duración multiplicada", p: [numField("v", "Valor", 2)], call: (x, v) => `${x} * ${v.v}`, ty: "type duration" }, { l: "Dividir...", n: "Duración dividida", p: [numField("v", "Valor", 2)], call: (x, v) => `${x} / ${v.v}`, ty: "type duration" }],
-  std: [nOp("Agregar", "Suma", "+", 1), nOp("Multiplicar", "Multiplicación", "*", 1), nOp("Restar", "Resta", "-", 1), nOp("Dividir", "División", "/", 1),
-    { l: "Dividir (entero)...", n: "División entera", p: [numField("v", "Valor", 1)], call: (x, v) => `Number.IntegerDivide(${x}, ${v.v})`, ty: I64 },
-    { l: "Módulo...", n: "Resto", p: [numField("v", "Valor", 2)], call: (x, v) => `Number.Mod(${x}, ${v.v})`, ty: NUM },
-    { l: "Porcentaje...", n: "Porcentaje", p: [numField("v", "Valor", 10)], call: (x, v) => `${x} * ${v.v} / 100`, ty: NUM },
-    { l: "Porcentaje de...", n: "Porcentaje de", p: [numField("v", "Valor", 100)], call: (x, v) => `${x} / ${v.v} * 100`, ty: NUM }],
-  sci: [pqFn("Valor absoluto", "Valor absoluto", "Number.Abs", NUM), { l: "Potencia...", n: "Potencia", p: [numField("v", "Exponente", 2)], call: (x, v) => `Number.Power(${x}, ${v.v})`, ty: NUM },
+    { l: tr("Duración total de años"), n: "Años totales", call: (x) => `Duration.TotalDays(${x}) / 365`, ty: NUM }, pqFn(tr("Duración total de días"), "Días totales", "Duration.TotalDays", NUM), pqFn(tr("Duración total de horas"), "Horas totales", "Duration.TotalHours", NUM),
+    pqFn(tr("Duración total de minutos"), "Minutos totales", "Duration.TotalMinutes", NUM), pqFn(tr("Duración total de segundos"), "Segundos totales", "Duration.TotalSeconds", NUM), "-",
+    { l: tr("Multiplicar..."), n: "Duración multiplicada", p: [numField("v", "Valor", 2)], call: (x, v) => `${x} * ${v.v}`, ty: "type duration" }, { l: tr("Dividir..."), n: "Duración dividida", p: [numField("v", "Valor", 2)], call: (x, v) => `${x} / ${v.v}`, ty: "type duration" }],
+  std: [nOp("Agregar", "Suma", "+", 1), nOp("Multiplicar", tr("Multiplicación"), "*", 1), nOp("Restar", "Resta", "-", 1), nOp("Dividir", tr("División"), "/", 1),
+    { l: tr("Dividir (entero)..."), n: "División entera", p: [numField("v", "Valor", 1)], call: (x, v) => `Number.IntegerDivide(${x}, ${v.v})`, ty: I64 },
+    { l: tr("Módulo..."), n: "Resto", p: [numField("v", "Valor", 2)], call: (x, v) => `Number.Mod(${x}, ${v.v})`, ty: NUM },
+    { l: tr("Porcentaje..."), n: "Porcentaje", p: [numField("v", "Valor", 10)], call: (x, v) => `${x} * ${v.v} / 100`, ty: NUM },
+    { l: tr("Porcentaje de..."), n: "Porcentaje de", p: [numField("v", "Valor", 100)], call: (x, v) => `${x} / ${v.v} * 100`, ty: NUM }],
+  sci: [pqFn("Valor absoluto", "Valor absoluto", "Number.Abs", NUM), { l: tr("Potencia..."), n: "Potencia", p: [numField("v", "Exponente", 2)], call: (x, v) => `Number.Power(${x}, ${v.v})`, ty: NUM },
     pqFn("Raíz cuadrada", "Raíz cuadrada", "Number.Sqrt", NUM), pqFn("Exponente", "Exponente", "Number.Exp", NUM), pqFn("Logaritmo", "Logaritmo", "Number.Log10", NUM), pqFn("Logaritmo natural", "Logaritmo natural", "Number.Ln", NUM), pqFn("Factorial", "Factorial", "Number.Factorial", NUM)],
   trig: [["Seno", "Sin"], ["Coseno", "Cos"], ["Tangente", "Tan"], ["Arcoseno", "Asin"], ["Arcocoseno", "Acos"], ["Arcotangente", "Atan"]].map(([n, f]) => pqFn(n, n, "Number." + f, NUM)),
   round: [pqFn("Redondear hacia arriba", "Redondeado hacia arriba", "Number.RoundUp", I64), pqFn("Redondear hacia abajo", "Redondeado hacia abajo", "Number.RoundDown", I64),
-    { l: "Redondear...", n: "Redondeado", p: [numField("d", "Posiciones decimales", 0)], call: (x, v) => `Number.Round(${x}, ${v.d})`, ty: NUM }],
+    { l: tr("Redondear..."), n: "Redondeado", p: [numField("d", "Posiciones decimales", 0)], call: (x, v) => `Number.Round(${x}, ${v.d})`, ty: NUM }],
   info: [pqFn("Es par", "Es par", "Number.IsEven", "type logical"), pqFn("Es impar", "Es impar", "Number.IsOdd", "type logical"), pqFn("Signo", "Signo", "Number.Sign", I64)],
 };
 const opMenu = (mode, key) => OPS[key].map(function m(op) { return op === "-" ? "-" : op.dis ? { l: op.l, dis: true, tip: op.tip } : op.sub ? { l: op.l, sub: op.sub.map(m) } : { l: op.l, fn: () => applyOp(mode, op) }; });
@@ -589,15 +632,15 @@ async function applyOp(mode, op) {
   const cols = needCols();
   if (!cols) return;
   let v = {};
-  if (op.p) { v = await form(op.l.replace("...", ""), op.p.map((p) => ({ ...p })), { check: (x) => (op.p.some((p) => p.type === "number" && !Number.isFinite(x[p.id])) ? "Escribe un número válido" : "") }); if (!v) return; }
+  if (op.p) { v = await form(op.l.replace("...", ""), op.p.map((p) => ({ ...p })), { check: (x) => (op.p.some((p) => p.type === "number" && !Number.isFinite(x[p.id])) ? tr("Escribe un número válido") : "") }); if (!v) return; }
   const call = op.call || ((x) => `${op.ref}(${x})`);
   if (mode === "t") {
     const fn = op.ref && !op.p ? op.ref : `each ${call("_", v)}`;
-    return addStep(op.n, (P) => `Table.TransformColumns(${P}, ${mList(cols.map((c) => `{${mStr(c)}, ${fn}${op.ty ? ", " + op.ty : ""}}`))})`);
+    return addStep(op.n, (P) => pqClean("text", P, mList(cols.map((c) => op.ty === TX ? pqClean("text_column", mStr(c), fn) : `{${mStr(c)}, ${fn}${op.ty ? ", " + op.ty : ""}}`))));
   }
   const taken = colNames().slice();
   return addSteps(cols.map((c) => {
-    const nm = uniqName(cols.length > 1 ? `${op.n} - ${c}` : op.n, taken);
+    const nm = uniqName(cols.length > 1 ? `${tr(op.n)} - ${c}` : tr(op.n), taken);
     taken.push(nm);
     return [op.n, (P) => `Table.AddColumn(${P}, ${mStr(nm)}, each ${call(mFld(c), v)}${op.ty ? ", " + op.ty : ""})`];
   }));
@@ -612,13 +655,13 @@ function applyStat(mode, s) {
   const cols = needCols();
   if (!cols) return;
   if (mode === "t") return addStep(s[2], (P) => statExpr(s, `${P}${mFld(cols[0])}`));
-  const nm = uniqName(s[0], colNames());
+  const nm = uniqName(tr(s[0]), colNames());
   return addStep(s[0], (P) => `Table.AddColumn(${P}, ${mStr(nm)}, each ${statExpr(s, mList(cols.map(mFld)))}${s[3] ? ", " + s[3] : ""})`);
 }
 const statMenu = (mode) => STATS.map((s) => ({ l: s[0], fn: () => applyStat(mode, s) }));
-const askN = (title, label, def = 1) => form(title, [numField("n", label, def)], { check: (v) => (Number.isInteger(v.n) && v.n >= 0 ? "" : "Escribe un número entero") });
+const askN = (title, label, def = 1) => form(title, [numField("n", label, def)], { check: (v) => (Number.isInteger(v.n) && v.n >= 0 ? "" : tr("Escribe un número entero")) });
 const DELIMS = [[",", "Coma"], [";", "Punto y coma"], [":", "Dos puntos"], ["=", "Signo igual"], [" ", "Espacio"], ["\t", "Tabulación"], ["custom", "Personalizado"]];
-const joinKinds = [["JoinKind.LeftOuter", "Externa izquierda (todas de la primera, coincidencias de la segunda)"], ["JoinKind.RightOuter", "Externa derecha (todas de la segunda, coincidencias de la primera)"], ["JoinKind.FullOuter", "Externa completa (todas las filas de ambas)"], ["JoinKind.Inner", "Interna (solo filas coincidentes)"], ["JoinKind.LeftAnti", "Anti izquierda (solo filas de la primera)"], ["JoinKind.RightAnti", "Anti derecha (solo filas de la segunda)"]];
+const joinKinds = [["JoinKind.LeftOuter", tr("Externa izquierda (todas de la primera, coincidencias de la segunda)")], ["JoinKind.RightOuter", tr("Externa derecha (todas de la segunda, coincidencias de la primera)")], ["JoinKind.FullOuter", tr("Externa completa (todas las filas de ambas)")], ["JoinKind.Inner", "Interna (solo filas coincidentes)"], ["JoinKind.LeftAnti", tr("Anti izquierda (solo filas de la primera)")], ["JoinKind.RightAnti", tr("Anti derecha (solo filas de la segunda)")]];
 const queryColsCache = {};
 async function queryCols(name) {
   const q = PQ.list.find((x) => x.name === name);
@@ -630,30 +673,31 @@ function condExpr(c, op, raw, k) {
   const x = mFld(c), numeric = isNumKey(tyKey(colNames().indexOf(c))) || k === "int" || k === "number";
   const isDate = /date/.test(k);
   let lit;
-  if (isDate) { const m = String(raw).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/) || String(raw).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) throw new Error("Fecha no válida (usa AAAA-MM-DD)"); lit = /^\d{4}/.test(raw) ? `#date(${+m[1]}, ${+m[2]}, ${+m[3]})` : `#date(${+m[3]}, ${+m[2]}, ${+m[1]})`; if (k !== "date") lit = lit.replace("#date(", "#datetime(").replace(")", ", 0, 0, 0)"); }
+  if (isDate) { const m = String(raw).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/) || String(raw).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) throw new Error(tr("Fecha no válida (usa AAAA-MM-DD)")); lit = /^\d{4}/.test(raw) ? `#date(${+m[1]}, ${+m[2]}, ${+m[3]})` : `#date(${+m[3]}, ${+m[2]}, ${+m[1]})`; if (k !== "date") lit = lit.replace("#date(", "#datetime(").replace(")", ", 0, 0, 0)"); }
   else if (numeric && isNum(raw)) lit = mNum(raw);
   else lit = raw === "null" && !numeric ? "null" : mStr(raw);
-  return { "=": `${x} = ${lit}`, "<>": `${x} <> ${lit}`, ">": `${x} > ${lit}`, ">=": `${x} >= ${lit}`, "<": `${x} < ${lit}`, "<=": `${x} <= ${lit}`,
-    starts: `Text.StartsWith(${x}, ${lit})`, nstarts: `not Text.StartsWith(${x}, ${lit})`, ends: `Text.EndsWith(${x}, ${lit})`, nends: `not Text.EndsWith(${x}, ${lit})`, contains: `Text.Contains(${x}, ${lit})`, ncontains: `not Text.Contains(${x}, ${lit})` }[op];
+  const textFn = { starts: "Text.StartsWith", ends: "Text.EndsWith", contains: "Text.Contains" };
+  const fn = textFn[op.replace(/^n/, "")];
+  return fn ? pqClean("text_compare", op.startsWith("n") ? "not " : "", fn, x, lit) : pqClean("compare", x, op, lit);
 }
 
 const A = {
-  removeCols() { const c = needCols(); if (c) return addStep("Columnas quitadas", (P) => `Table.RemoveColumns(${P}, ${mCols(c)})`); },
+  removeCols() { const c = needCols(); if (c) return addStep("Columnas quitadas", (P) => pqClean("remove", P, mCols(c))); },
   keepCols() { const c = needCols(); if (c) return addStep("Otras columnas quitadas", (P) => `Table.SelectColumns(${P}, ${mCols(c)})`); },
   async chooseCols() {
     if (!needTable()) return;
-    const v = await form("Elegir columnas", [{ id: "c", label: "Elija las columnas que desea mantener", type: "cols", options: colNames(), value: colNames() }], { check: (x) => (x.c.length ? "" : "Elige al menos una columna") });
+    const v = await form("Elegir columnas", [{ id: "c", label: tr("Elija las columnas que desea mantener"), type: "cols", options: colNames(), value: colNames() }], { check: (x) => (x.c.length ? "" : tr("Elige al menos una columna")) });
     if (v && v.c.length < colNames().length) return addStep("Otras columnas quitadas", (P) => `Table.SelectColumns(${P}, ${mCols(v.c)})`);
   },
-  async dropTop() { const v = await askN("Quitar filas superiores", "Número de filas", ""); if (v) return addStep("Filas superiores quitadas", (P) => `Table.Skip(${P}, ${v.n})`); },
-  async dropBottom() { const v = await askN("Quitar filas inferiores", "Número de filas", 1); if (v) return addStep("Filas inferiores quitadas", (P) => `Table.RemoveLastN(${P}, ${v.n})`); },
-  async keepTop() { const v = await askN("Conservar las primeras filas", "Número de filas", 100); if (v) return addStep("Se mantuvieron las primeras filas", (P) => `Table.FirstN(${P}, ${v.n})`); },
-  async keepBottom() { const v = await askN("Conservar las últimas filas", "Número de filas", 100); if (v) return addStep("Se mantuvieron las últimas filas", (P) => `Table.LastN(${P}, ${v.n})`); },
+  async dropTop() { const v = await askN("Quitar filas superiores", tr("Número de filas"), ""); if (v) return addStep("Filas superiores quitadas", (P) => `Table.Skip(${P}, ${v.n})`); },
+  async dropBottom() { const v = await askN("Quitar filas inferiores", tr("Número de filas"), 1); if (v) return addStep("Filas inferiores quitadas", (P) => `Table.RemoveLastN(${P}, ${v.n})`); },
+  async keepTop() { const v = await askN(tr("Conservar las primeras filas"), tr("Número de filas"), 100); if (v) return addStep("Se mantuvieron las primeras filas", (P) => `Table.FirstN(${P}, ${v.n})`); },
+  async keepBottom() { const v = await askN(tr("Conservar las últimas filas"), tr("Número de filas"), 100); if (v) return addStep("Se mantuvieron las últimas filas", (P) => `Table.LastN(${P}, ${v.n})`); },
   async keepRange() {
-    const v = await form("Conservar rango de filas", [numField("a", "Primera fila", 1), numField("n", "Número de filas", 100)], { check: (x) => (x.a >= 1 && x.n >= 0 ? "" : "Valores no válidos") });
+    const v = await form("Conservar rango de filas", [numField("a", "Primera fila", 1), numField("n", tr("Número de filas"), 100)], { check: (x) => (x.a >= 1 && x.n >= 0 ? "" : tr("Valores no válidos")) });
     if (v) return addStep("Se mantuvo el rango de filas", (P) => `Table.Range(${P}, ${v.a - 1}, ${v.n})`);
   },
-  distinct() { if (!needTable()) return; const c = PQ.selCols.filter((x) => colNames().includes(x)); return addStep("Duplicados quitados", (P) => (c.length ? `Table.Distinct(${P}, ${mCols(c)})` : `Table.Distinct(${P})`)); },
+  distinct() { if (!needTable()) return; const c = PQ.selCols.filter((x) => colNames().includes(x)); return addStep("Duplicados quitados", (P) => pqClean("distinct", P, c.length ? ", " + mCols(c) : "")); },
   dropBlank() { if (needTable()) return addStep("Filas en blanco quitadas", (P) => `Table.SelectRows(${P}, each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null})))`); },
   async promote() {
     if (!needTable()) return;
@@ -675,36 +719,40 @@ const A = {
         return "{" + col + ", " + ty + "}";
       });
       if (changed.size === selected.size) {
-        const append = h("button", {}, "Añadir un nuevo paso");
+        const append = h("button", {}, tr("Añadir un nuevo paso"));
         let add = false;
         append.onclick = () => { add = true; append.closest(".pq-dlg").querySelector("[data-ok]").click(); };
-        const ok = await pqDlg("Cambiar tipo de columna", h("p", {}, "Ya existe una conversión de tipo para la selección. ¿Desea sustituirla o añadir un nuevo paso?"), {ok:"Sustituir la actual", extra:append});
+        const ok = await pqDlg("Cambiar tipo de columna", h("p", {}, tr("Ya existe una conversión de tipo para la selección. ¿Desea sustituirla o añadir un nuevo paso?")), {ok:tr("Sustituir la actual"), extra:append});
         if (!ok) return;
         if (!add) return mutate(p => { p.steps[last].expr = replacement; }, last);
       }
     }
-    return addStep("Tipo cambiado", P => "Table.TransformColumnTypes(" + P + ", " + mList(c.map(x => "{" + mStr(x) + ", " + ty + "}")) + ")");
+    return addStep("Tipo cambiado", P => pqClean("type", P, mList(c.map(x => "{" + mStr(x) + ", " + ty + "}")), ""));
   },
   detect() {
     if (!needTable()) return;
     const c = [];
     colNames().forEach((n, i) => { if (PQ.selCols.length && !PQ.selCols.includes(n)) return; if (["any", "text"].includes(tyKey(i)) || !PQ.run.types[i] || PQ.run.types[i] === "any") { const t = detectType(i); if (t) c.push([n, t]); } });
-    if (!c.length) { toast("No se detectó ningún tipo nuevo"); return; }
-    // El motor hereda la cultura de Windows y en es-ES «12.50» sería 1250: los decimales con punto que reconoce detectType se leen con en-US.
-    // Las fechas con barras van aparte, con la cultura que ha decidido el orden día/mes; el resto no depende de la cultura.
-    const has = (n, ch) => PQ.run.rows.some((r) => { const x = r[colNames().indexOf(n)]; return typeof x === "string" && x.includes(ch); });
-    const dates = c.filter(([n, t]) => t === "type date" && has(n, "/")), rest = c.filter((x) => !dates.includes(x));
-    const step = (L, culture) => (P) => `Table.TransformColumnTypes(${P}, ${mList(L.map(([n, t]) => `{${mStr(n)}, ${t}}`))}${culture ? ", " + mStr(culture) : ""})`;
-    return addSteps([
-      ...(rest.length ? [["Tipo cambiado", step(rest, rest.some(([n, t]) => t === "type number" && has(n, ".")) && "en-US")]] : []),
-      ...(dates.length ? [[rest.length ? "Tipo cambiado con configuración regional" : "Tipo cambiado", step(dates, pqCulture())]] : []),
-    ]);
+    if (!c.length) { toast(tr("No se detectó ningún tipo nuevo")); return; }
+    // La conversión lleva la cultura con la que se han reconocido los números o el orden día/mes; el resto no depende de ella.
+    const texts = (n) => PQ.run.rows.map((r) => r[colNames().indexOf(n)]).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
+    const groups = new Map();
+    for (const x of c) {
+      const [n, t] = x, v = texts(n);
+      const culture = t === "type date" ? (v.some((s) => s.includes("/")) ? pqCulture() : "") : /number|Int64/.test(t) && v.length ? numberReading(v)?.culture || "" : "";
+      groups.set(culture, [...(groups.get(culture) || []), x]);
+    }
+    // las columnas que no dependen de la cultura van en el mismo paso que las numéricas que sí (un solo «Tipo cambiado» siempre que se pueda)
+    const host = [...groups.keys()].find((k) => k && !groups.get(k).every(([, t]) => t === "type date"));
+    if (host && groups.has("")) { groups.set(host, c.filter((x) => groups.get("").includes(x) || groups.get(host).includes(x))); groups.delete(""); }
+    const step = (L, culture) => (P) => pqClean("type", P, mList(L.map(([n, t]) => `{${mStr(n)}, ${t}}`)), culture ? ", " + mStr(culture) : "");
+    return addSteps([...groups].sort(([a], [b]) => !!a - !!b).map(([culture, L], i) => [i ? "Tipo cambiado con configuración regional" : "Tipo cambiado", step(L, culture)]));
   },
   async rename(col) {
     col = col || (needCols() || [])[0];
     if (!col) return;
-    const v = await form("Cambiar nombre de columna", [{ id: "n", label: "Nombre nuevo", value: col }], { check: (x) => (!x.n.trim() ? "Escribe un nombre" : x.n !== col && colNames().includes(x.n) ? "Ya existe una columna con ese nombre" : "") });
-    if (v && v.n !== col) return addStep("Columnas con nombre cambiado", (P) => `Table.RenameColumns(${P}, {{${mStr(col)}, ${mStr(v.n)}}})`);
+    const v = await form("Cambiar nombre de columna", [{ id: "n", label: tr("Nombre nuevo"), value: col }], { check: (x) => (!x.n.trim() ? "Escribe un nombre" : x.n !== col && colNames().includes(x.n) ? tr("Ya existe una columna con ese nombre") : "") });
+    if (v && v.n !== col) return addStep("Columnas con nombre cambiado", (P) => pqClean("rename", P, mStr(col), mStr(v.n)));
   },
   move(where) {
     const c = needCols(); if (!c) return;
@@ -714,29 +762,29 @@ const A = {
     else { out = all.slice(); const idx = out.map((x, i) => (c.includes(x) ? i : -1)).filter((i) => i >= 0); if (where === "right") idx.reverse(); for (const i of idx) { const j = where === "left" ? i - 1 : i + 1; if (j < 0 || j >= out.length || c.includes(out[j])) continue; [out[i], out[j]] = [out[j], out[i]]; } }
     return addStep("Columnas reordenadas", (P) => `Table.ReorderColumns(${P}, ${mCols(out)})`);
   },
-  fill(dir) { const c = needCols(); if (c) return addStep(dir === "down" ? "Relleno hacia abajo" : "Relleno hacia arriba", (P) => `Table.Fill${dir === "down" ? "Down" : "Up"}(${P}, ${mCols(c)})`); },
+  fill(dir) { const c = needCols(); if (c) return addStep(dir === "down" ? "Relleno hacia abajo" : "Relleno hacia arriba", (P) => pqClean("fill", P, dir === "down" ? "Down" : "Up", mCols(c))); },
   sort(asc, cols) { const c = cols || needCols(); if (c) return addStep("Filas ordenadas", (P) => `Table.Sort(${P}, ${mList(c.map((x) => `{${mStr(x)}, Order.${asc ? "Ascending" : "Descending"}}`))})`); },
-  dup() { const c = needCols(); if (!c) return; const taken = colNames().slice(); return addSteps(c.map((x) => { const nn = uniqName(x + " - Copia", taken); taken.push(nn); return ["Columna duplicada", (P) => `Table.DuplicateColumn(${P}, ${mStr(x)}, ${mStr(nn)})`]; })); },
-  index(start) { if (!needTable()) return; const nn = uniqName("Índice", colNames()); return addStep("Índice agregado", (P) => `Table.AddIndexColumn(${P}, ${mStr(nn)}, ${start}, 1, Int64.Type)`); },
+  dup() { const c = needCols(); if (!c) return; const taken = colNames().slice(); return addSteps(c.map((x) => { const nn = uniqName(x + tr(" - Copia"), taken); taken.push(nn); return ["Columna duplicada", (P) => `Table.DuplicateColumn(${P}, ${mStr(x)}, ${mStr(nn)})`]; })); },
+  index(start) { if (!needTable()) return; const nn = uniqName(tr("Índice"), colNames()); return addStep("Índice agregado", (P) => `Table.AddIndexColumn(${P}, ${mStr(nn)}, ${start}, 1, Int64.Type)`); },
   async indexCustom() {
     if (!needTable()) return;
-    const v = await form("Agregar columna de índice", [numField("a", "Índice inicial", 0), numField("s", "Incremento", 1)], { check: (x) => (Number.isFinite(x.a) && Number.isFinite(x.s) ? "" : "Valores no válidos") });
-    if (v) { const nn = uniqName("Índice", colNames()); return addStep("Índice agregado", (P) => `Table.AddIndexColumn(${P}, ${mStr(nn)}, ${v.a}, ${v.s}, Int64.Type)`); }
+    const v = await form("Agregar columna de índice", [numField("a", tr("Índice inicial"), 0), numField("s", "Incremento", 1)], { check: (x) => (Number.isFinite(x.a) && Number.isFinite(x.s) ? "" : tr("Valores no válidos")) });
+    if (v) { const nn = uniqName(tr("Índice"), colNames()); return addStep("Índice agregado", (P) => `Table.AddIndexColumn(${P}, ${mStr(nn)}, ${v.a}, ${v.s}, Int64.Type)`); }
   },
   async replaceVals() {
     const c = needCols(); if (!c) return;
     const numeric = c.every((x) => isNumKey(tyKey(colNames().indexOf(x))) || ["int", "number"].includes(colKind(colNames().indexOf(x))));
     const ci = colNames().indexOf(c[0]), cv = PQ.cell && PQ.cell.col === c[0] ? (PQ.run.rows[PQ.cell.row] || [])[ci] : null;
     const pre = cv === "null" ? '"null"' : cv !== null && cv !== undefined && !iserr(cv) ? String(cv) : ""; // Desktop propone el valor de la celda seleccionada (pq2/k_replace.png)
-    const fi = inp(pre, { "aria-label": "Valor que buscar" }), ri = inp("", { "aria-label": "Reemplazar con" });
-    const whole = chk("Coincidir con todo el contenido de la celda", numeric), spc = chk("Reemplazar con ayuda de caracteres especiales");
-    const ins = sel([["", "Insertar carácter especial"], ["#(tab)", "Tabulación"], ["#(cr)", "Retorno de carro"], ["#(lf)", "Avance de línea"], ["#(cr)#(lf)", "Retorno de carro y avance de línea"]], "");
+    const fi = inp(pre, { "aria-label": tr("Valor que buscar") }), ri = inp("", { "aria-label": tr("Reemplazar con") });
+    const whole = chk(tr("Coincidir con todo el contenido de la celda"), numeric), spc = chk(tr("Reemplazar con ayuda de caracteres especiales"));
+    const ins = sel([["", tr("Insertar carácter especial")], ["#(tab)", "Tabulación"], ["#(cr)", tr("Retorno de carro")], ["#(lf)", tr("Avance de línea")], ["#(cr)#(lf)", tr("Retorno de carro y avance de línea")]], "");
     ins.disabled = true; spc.box.addEventListener("change", () => (ins.disabled = !spc.box.checked));
     let last = fi; fi.addEventListener("focus", () => (last = fi)); ri.addEventListener("focus", () => (last = ri));
     ins.addEventListener("change", () => { if (ins.value) { last.value += ins.value; ins.value = ""; } });
-    const body = h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, "Reemplace un valor con otro de las columnas seleccionadas."), frow("Valor que buscar", fi), frow("Reemplazar con", ri), h("p", { class: "muted" }, 'Escribe null para un valor nulo o "null" para el texto.'), advFold("Opciones avanzadas", whole, spc, ins));
+    const body = h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, tr("Reemplace un valor con otro de las columnas seleccionadas.")), frow(tr("Valor que buscar"), fi), frow(tr("Reemplazar con"), ri), h("p", { class: "muted" }, 'Escribe null para un valor nulo o "null" para el texto.'), advFold("Opciones avanzadas", whole, spc, ins));
     if (pre) setTimeout(() => ri.focus(), 20);
-    const v = await pqDlg("Reemplazar los valores", body, { wide: true, onok: () => ({ f: fi.value, r: ri.value, w: whole.box.checked, s: spc.box.checked }) });
+    const v = await pqDlg(tr("Reemplazar los valores"), body, { wide: true, onok: () => ({ f: fi.value, r: ri.value, w: whole.box.checked, s: spc.box.checked }) });
     if (!v) return;
     const dec = (x) => (v.s ? x.replace(/#\(tab\)/g, "\t").replace(/#\(cr\)/g, "\r").replace(/#\(lf\)/g, "\n") : x);
     const isNull = (x) => x.trim() === "null";
@@ -745,34 +793,34 @@ const A = {
     const literal = (x, blank) => isNull(x) || (blank && x === "") ? "null"
       : num ? mNum(x) : mStr(x === '"null"' ? "null" : dec(x));
     const f = literal(v.f, true), r = literal(v.r, num);
-    return addStep("Valor reemplazado", (P) => `Table.ReplaceValue(${P}, ${f}, ${r}, ${v.w || f === "null" || r === "null" ? "Replacer.ReplaceValue" : "Replacer.ReplaceText"}, ${mCols(c)})`);
+    return addStep("Valor reemplazado", (P) => pqClean("replace", P, f, r, v.w || f === "null" || r === "null" ? "Replacer.ReplaceValue" : "Replacer.ReplaceText", mCols(c)));
   },
   async replaceErrors() {
     const c = needCols(); if (!c) return;
-    const v = await form("Reemplazar errores", [{ id: "v", label: "Valor", hint: "Escribe null para dejar vacío" }]);
+    const v = await form("Reemplazar errores", [{ id: "v", label: tr("Valor"), hint: tr("Escribe null para dejar vacío") }]);
     if (v) return addStep("Errores reemplazados", (P) => `Table.ReplaceErrorValues(${P}, ${mList(c.map((x) => `{${mStr(x)}, ${mLit(v.v)}}`))})`);
   },
   async splitDelim() {
     const c = needCols(); if (!c) return;
     const col = c[0], i = colNames().indexOf(col);
-    const v = await form("Dividir columna por delimitador", [{ id: "d", label: "Seleccione o escriba el delimitador", type: "select", options: DELIMS, value: "," }, { id: "x", label: "Delimitador personalizado" }], { check: (x) => (x.d === "custom" && !x.x ? "Escribe el delimitador" : "") });
+    const v = await form("Dividir columna por delimitador", [{ id: "d", label: tr("Seleccione o escriba el delimitador"), type: "select", options: DELIMS, value: "," }, { id: "x", label: tr("Delimitador personalizado") }], { check: (x) => (x.d === "custom" && !x.x ? tr("Escribe el delimitador") : "") });
     if (!v) return;
     const d = v.d === "custom" ? v.x : v.d;
     const n = Math.max(2, ...PQ.run.rows.map((r) => (typeof r[i] === "string" ? r[i].split(d).length : 1)));
     const names = Array.from({ length: n }, (_, k) => `${col}.${k + 1}`);
-    return addStep("Columna dividida por delimitador", (P) => `Table.SplitColumn(${P}, ${mStr(col)}, Splitter.SplitTextByDelimiter(${mStr(d)}, QuoteStyle.Csv), ${mCols(names)})`);
+    return addStep("Columna dividida por delimitador", (P) => pqClean("split", P, mStr(col), pqClean("delimiter", mStr(d)), mCols(names)));
   },
   async splitLen() {
     const c = needCols(); if (!c) return;
     const col = c[0], i = colNames().indexOf(col);
-    const v = await askN("Dividir columna por número de caracteres", "Número de caracteres", 1);
+    const v = await askN("Dividir columna por número de caracteres", tr("Número de caracteres"), 1);
     if (!v || v.n < 1) return;
     const n = Math.max(2, ...PQ.run.rows.map((r) => Math.ceil(String(r[i] ?? "").length / v.n)));
     return addStep("Columna dividida por posiciones", (P) => `Table.SplitColumn(${P}, ${mStr(col)}, Splitter.SplitTextByRepeatedLengths(${v.n}), ${mCols(Array.from({ length: n }, (_, k) => `${col}.${k + 1}`))})`);
   },
   async combineCols() {
     const c = needCols(2); if (!c) return;
-    const v = await form("Combinar columnas", [{ id: "d", label: "Separador", type: "select", options: [["", "Ninguno"], ...DELIMS], value: "" }, { id: "x", label: "Separador personalizado" }, { id: "n", label: "Nuevo nombre de columna", value: "Combinado" }], { check: (x) => (!x.n.trim() ? "Escribe un nombre" : "") });
+    const v = await form(tr("Combinar columnas"), [{ id: "d", label: tr("Separador"), type: "select", options: [["", "Ninguno"], ...DELIMS], value: "" }, { id: "x", label: tr("Separador personalizado") }, { id: "n", label: tr("Nuevo nombre de columna"), value: "Combinado" }], { check: (x) => (!x.n.trim() ? "Escribe un nombre" : "") });
     if (!v) return;
     const d = v.d === "custom" ? v.x : v.d;
     return addStep("Columnas combinadas", (P) => `Table.CombineColumns(Table.TransformColumnTypes(${P}, ${mList(c.map((x) => `{${mStr(x)}, type text}`))}), ${mCols(c)}, Combiner.CombineTextByDelimiter(${mStr(d)}, QuoteStyle.None), ${mStr(v.n)})`);
@@ -780,8 +828,8 @@ const A = {
   async pivot() {
     const c = needCols(); if (!c) return;
     const col = c[0], i = colNames().indexOf(col), vals = colNames().filter((x) => x !== col);
-    if (!vals.length) { toast("Hace falta otra columna con los valores", true); return; }
-    const v = await form("Columna dinamizada", [{ id: "v", label: "Columna de valores", type: "select", options: vals, value: vals[vals.length - 1] }, { id: "a", label: "Función de agregación de valores", type: "select", options: [["List.Sum", "Suma"], ["List.Count", "Recuento (no en blanco)"], ["List.Min", "Mínimo"], ["List.Max", "Máximo"], ["List.Average", "Promedio"]], value: "List.Sum" }], { intro: `Usa los nombres de «${col}» como encabezados de columna nuevos.` });
+    if (!vals.length) { toast(tr("Hace falta otra columna con los valores"), true); return; }
+    const v = await form("Columna dinamizada", [{ id: "v", label: tr("Columna de valores"), type: "select", options: vals, value: vals[vals.length - 1] }, { id: "a", label: tr("Función de agregación de valores"), type: "select", options: [["List.Sum", "Suma"], ["List.Count", tr("Recuento (no en blanco)")], ["List.Min", "Mínimo"], ["List.Max", "Máximo"], ["List.Average", "Promedio"]], value: "List.Sum" }], { intro: `Usa los nombres de «${col}» como encabezados de columna nuevos.` });
     if (!v) return;
     return addStep("Columna dinamizada", (P) => {
       const src = tyKey(i) === "text" ? P : `Table.TransformColumnTypes(${P}, {{${mStr(col)}, type text}})`;
@@ -790,8 +838,8 @@ const A = {
   },
   unpivot(mode) {
     const c = needCols(); if (!c) return;
-    if (mode === "other") return addStep("Otras columnas sin dinamizar", (P) => `Table.UnpivotOtherColumns(${P}, ${mCols(c)}, "Atributo", "Valor")`);
-    return addStep("Columnas sin dinamizar", (P) => `Table.Unpivot(${P}, ${mCols(c)}, "Atributo", "Valor")`);
+    if (mode === "other") return addStep("Otras columnas sin dinamizar", (P) => `Table.UnpivotOtherColumns(${P}, ${mCols(c)}, ${mStr(tr("Atributo"))}, ${mStr(tr("Valor"))})`);
+    return addStep("Columnas sin dinamizar", (P) => `Table.Unpivot(${P}, ${mCols(c)}, ${mStr(tr("Atributo"))}, ${mStr(tr("Valor"))})`);
   },
   async group() {
     if (!needTable()) return;
@@ -799,25 +847,25 @@ const A = {
     const AG = [["sum", "Suma"], ["avg", "Promedio"], ["median", "Mediana"], ["min", "Mín."], ["max", "Máx."], ["count", "Recuento de filas"], ["countd", "Contar filas distintas"], ["all", "Todas las filas"]]; // medido en Desktop 2.158 (pq2/g_ops.png)
     const kRows = h("div", { class: "pq-grows" }), aRows = h("div", { class: "pq-grows" });
     const optc = names.map((n) => [n, n]);
-    const addKey = (v) => { const s = sel(optc, v), r = h("div", { class: "pq-grow" }, s, h("button", { class: "ghost", title: "Quitar", onclick: () => r.remove() }, ico("qx", 11))); r.get = () => s.value; kRows.append(r); };
+    const addKey = (v) => { const s = sel(optc, v), r = h("div", { class: "pq-grow" }, s, h("button", { class: "ghost", title: tr("Quitar"), onclick: () => r.remove() }, ico("qx", 11))); r.get = () => s.value; kRows.append(r); };
     const addAgg = (nm, op, col) => {
-      const n = inp(nm, { placeholder: "Nombre de columna nueva" }), o = sel(AG, op), c = sel(optc, col || names[names.length - 1]);
+      const n = inp(nm, { placeholder: tr("Nombre de columna nueva") }), o = sel(AG, op), c = sel(optc, col || names[names.length - 1]);
       const upd = () => { c.disabled = ["count", "countd", "all"].includes(o.value); }; o.addEventListener("change", upd); upd();
-      const r = h("div", { class: "pq-grow" }, n, o, c, h("button", { class: "ghost", title: "Quitar", onclick: () => r.remove() }, ico("qx", 11)));
+      const r = h("div", { class: "pq-grow" }, n, o, c, h("button", { class: "ghost", title: tr("Quitar"), onclick: () => r.remove() }, ico("qx", 11)));
       r.get = () => ({ n: n.value.trim(), o: o.value, c: c.value }); aRows.append(r);
     };
     keys.forEach(addKey); addAgg("Recuento", "count");
     const intro = h("p", { class: "muted pq-intro" }), adv = h("input", { type: "radio", name: "pqgm", value: "a" }), bas = h("input", { type: "radio", name: "pqgm", value: "b", checked: true });
-    const body = h("div", { class: "pq-form basic" }, intro, h("div", { class: "pq-radios" }, h("label", {}, bas, " Básico "), h("label", {}, adv, " Avanzado")),
-      kRows, h("button", { class: "pq-addbtn", onclick: () => addKey(names[0]) }, "Agregar agrupación"),
-      h("div", { class: "pq-glabels" }, h("span", {}, "Nuevo nombre de columna"), h("span", {}, "Operación"), h("span", {}, "Columna")), aRows, h("button", { class: "pq-addbtn", onclick: () => addAgg("", "sum") }, "Agregar agregación"));
-    const mode = () => { const b2 = bas.checked; body.classList.toggle("basic", b2); intro.textContent = b2 ? "Especifique la columna por la que quiera realizar la agrupación y la salida deseada." : "Especifique las columnas por las que quiera realizar la agrupación y una o más salidas."; };
+    const body = h("div", { class: "pq-form basic" }, intro, h("div", { class: "pq-radios" }, h("label", {}, bas, tr(" Básico ")), h("label", {}, adv, " Avanzado")),
+      kRows, h("button", { class: "pq-addbtn", onclick: () => addKey(names[0]) }, tr("Agregar agrupación")),
+      h("div", { class: "pq-glabels" }, h("span", {}, tr("Nuevo nombre de columna")), h("span", {}, tr("Operación")), h("span", {}, tr("Columna"))), aRows, h("button", { class: "pq-addbtn", onclick: () => addAgg("", "sum") }, tr("Agregar agregación")));
+    const mode = () => { const b2 = bas.checked; body.classList.toggle("basic", b2); intro.textContent = b2 ? tr("Especifique la columna por la que quiera realizar la agrupación y la salida deseada.") : tr("Especifique las columnas por las que quiera realizar la agrupación y una o más salidas."); };
     bas.addEventListener("change", mode); adv.addEventListener("change", mode); mode();
     const r = await pqDlg("Agrupar por", body, { wide: true, onok: () => {
       const bs = bas.checked, ks = [...kRows.children].slice(0, bs ? 1 : 99).map((x) => x.get()), ag = [...aRows.children].slice(0, bs ? 1 : 99).map((x) => x.get());
-      if (!ks.length || !ag.length) throw new Error("Hace falta al menos una agrupación y una agregación");
-      if (ag.some((a) => !a.n)) throw new Error("Cada agregación necesita un nombre");
-      if (new Set(ag.map((a) => a.n)).size !== ag.length || ag.some((a) => ks.includes(a.n))) throw new Error("Los nombres de las columnas nuevas deben ser distintos");
+      if (!ks.length || !ag.length) throw new Error(tr("Hace falta al menos una agrupación y una agregación"));
+      if (ag.some((a) => !a.n)) throw new Error(tr("Cada agregación necesita un nombre"));
+      if (new Set(ag.map((a) => a.n)).size !== ag.length || ag.some((a) => ks.includes(a.n))) throw new Error(tr("Los nombres de las columnas nuevas deben ser distintos"));
       return { ks: [...new Set(ks)], ag };
     } });
     if (!r) return;
@@ -829,7 +877,7 @@ const A = {
   },
   async custom() {
     if (!needTable()) return;
-    const name = inp(uniqName("Personalizado", colNames())), expr = h("textarea", { rows: 6, spellcheck: false, placeholder: "Ejemplo: [Cantidad] * 2" });
+    const name = inp(uniqName(tr("Personalizado"), colNames())), expr = h("textarea", { rows: 6, spellcheck: false, placeholder: tr("Ejemplo: [Cantidad] * 2") });
     const list = h("select", { size: 8, class: "pq-collist" }, colNames().map((c) => h("option", { value: c }, c)));
     const ins = () => { if (list.value) AC.replace(expr, expr.selectionStart, expr.selectionEnd, mFld(list.value)); expr.focus(); check(); };
     list.addEventListener("dblclick", ins);
@@ -837,33 +885,33 @@ const A = {
       const result = await api("POST", "/api/m/parse", { m: "each " + e });
       if (result.error) throw new Error(result.error);
     };
-    const syn = h("div", { class: "pq-syn ok", role: "status" }, ico("qcheck", 16), "No se han detectado errores de sintaxis."); let tm = 0, seq = 0;
+    const syn = h("div", { class: "pq-syn ok", role: "status" }, ico("qcheck", 16), tr("No se han detectado errores de sintaxis.")); let tm = 0, seq = 0;
     const check = () => { clearTimeout(tm); tm = setTimeout(async () => {
       const mine = ++seq, e = expr.value.trim().replace(/^=\s*/, "").replace(/\s*\n\s*/g, " ");
       let msg = "";
       if (e) { try { await validate(e); } catch (er) { msg = er.message || String(er); } }
       if (mine !== seq) return;
-      syn.className = "pq-syn " + (msg ? "bad" : "ok"); syn.replaceChildren(ico(msg ? "qwarn" : "qcheck", 16), msg || "No se han detectado errores de sintaxis.");
+      syn.className = "pq-syn " + (msg ? "bad" : "ok"); syn.replaceChildren(ico(msg ? "qwarn" : "qcheck", 16), msg || tr("No se han detectado errores de sintaxis."));
     }, 250); };
     expr.addEventListener("input", check); mSuggest(expr);
-    const body = h("div", { class: "pq-cust" }, h("div", {}, h("p", { class: "muted pq-intro" }, "Agregue una columna que se calcula a partir de otras columnas."), frow("Nuevo nombre de columna", name), h("div", { class: "fl" }, "Fórmula de columna personalizada"), h("div", { class: "pq-eq" }, h("span", {}, "="), expr), h("small", { class: "muted" }, "Información sobre fórmulas de Binam Queries"), syn),
-      h("div", {}, h("div", { class: "fl" }, "Columnas disponibles"), list, h("button", { onclick: ins }, "<< Insertar")));
-    const r = await pqDlg("Columna personalizada", body, { wide: true, onok: async () => { if (!name.value.trim()) throw new Error("Escribe un nombre de columna"); if (colNames().includes(name.value.trim())) throw new Error("Ya existe una columna con ese nombre"); if (!expr.value.trim()) throw new Error("Escribe una fórmula"); await validate(expr.value.trim().replace(/^=\s*/, "")); return { n: name.value.trim(), e: expr.value.trim().replace(/^=\s*/, "") }; } });
+    const body = h("div", { class: "pq-cust" }, h("div", {}, h("p", { class: "muted pq-intro" }, tr("Agregue una columna que se calcula a partir de otras columnas.")), frow(tr("Nuevo nombre de columna"), name), h("div", { class: "fl" }, tr("Fórmula de columna personalizada")), h("div", { class: "pq-eq" }, h("span", {}, "="), expr), h("small", { class: "muted" }, tr("Información sobre fórmulas de Binam Queries")), syn),
+      h("div", {}, h("div", { class: "fl" }, tr("Columnas disponibles")), list, h("button", { onclick: ins }, "<< Insertar")));
+    const r = await pqDlg("Columna personalizada", body, { wide: true, onok: async () => { if (!name.value.trim()) throw new Error(tr("Escribe un nombre de columna")); if (colNames().includes(name.value.trim())) throw new Error(tr("Ya existe una columna con ese nombre")); if (!expr.value.trim()) throw new Error(tr("Escribe una fórmula")); await validate(expr.value.trim().replace(/^=\s*/, "")); return { n: name.value.trim(), e: expr.value.trim().replace(/^=\s*/, "") }; } });
     if (r) return addStep("Personalizada agregada", (P) => `Table.AddColumn(${P}, ${mStr(r.n)}, each ${r.e.replace(/\s*\n\s*/g, " ")})`);
   },
   async cond() {
     if (!needTable()) return;
-    const names = colNames(), OP = [["=", "es igual a"], ["<>", "no es igual a"], ["starts", "comienza por"], ["ends", "termina con"], ["contains", "contiene"], [">", "es mayor que"], [">=", "es mayor o igual que"], ["<", "es menor que"], ["<=", "es menor o igual que"]];
-    const name = inp(uniqName("Condicional", names)), rows = h("div", { class: "pq-grows" }), els = inp("", { placeholder: "Valor" });
-    const add = () => { const c = sel(names.map((n) => [n, n]), PQ.selCols[0] || names[0]), o = sel(OP, "="), v = inp("", { placeholder: "Valor" }), t = inp("", { placeholder: "Resultado" });
-      const r = h("div", { class: "pq-grow cond" }, h("span", {}, rows.children.length ? "Si no, si" : "Si"), c, o, v, h("span", {}, "entonces"), t, h("button", { class: "ghost", title: "Quitar", onclick: () => r.remove() }, ico("qx", 11))); r.get = () => ({ c: c.value, o: o.value, v: v.value, t: t.value }); rows.append(r); };
+    const names = colNames(), OP = [["=", "es igual a"], ["<>", tr("no es igual a")], ["starts", tr("comienza por")], ["ends", tr("termina con")], ["contains", "contiene"], [">", tr("es mayor que")], [">=", tr("es mayor o igual que")], ["<", tr("es menor que")], ["<=", tr("es menor o igual que")]];
+    const name = inp(uniqName(tr("Condicional"), names)), rows = h("div", { class: "pq-grows" }), els = inp("", { placeholder: tr("Valor") });
+    const add = () => { const c = sel(names.map((n) => [n, n]), PQ.selCols[0] || names[0]), o = sel(OP, "="), v = inp("", { placeholder: tr("Valor") }), t = inp("", { placeholder: tr("Resultado") });
+      const r = h("div", { class: "pq-grow cond" }, h("span", {}, rows.children.length ? tr("Si no, si") : "Si"), c, o, v, h("span", {}, "entonces"), t, h("button", { class: "ghost", title: tr("Quitar"), onclick: () => r.remove() }, ico("qx", 11))); r.get = () => ({ c: c.value, o: o.value, v: v.value, t: t.value }); rows.append(r); };
     add();
-    const body = h("div", { class: "pq-form" }, frow("Nombre de columna nueva", name), rows, h("button", { class: "ghost link", onclick: add }, "+ Agregar cláusula"), frow("De lo contrario", els));
+    const body = h("div", { class: "pq-form" }, frow(tr("Nombre de columna nueva"), name), rows, h("button", { class: "ghost link", onclick: add }, tr("+ Agregar cláusula")), frow(tr("De lo contrario"), els));
     const r = await pqDlg("Agregar columna condicional", body, { wide: true, onok: () => {
       if (!name.value.trim()) throw new Error("Escribe un nombre");
-      if (names.includes(name.value.trim())) throw new Error("Ya existe una columna con ese nombre");
+      if (names.includes(name.value.trim())) throw new Error(tr("Ya existe una columna con ese nombre"));
       const cl = [...rows.children].map((x) => x.get());
-      if (cl.some((c) => c.v === "" && !["=", "<>"].includes(c.o))) throw new Error("Cada cláusula necesita un valor de comparación");
+      if (cl.some((c) => c.v === "" && !["=", "<>"].includes(c.o))) throw new Error(tr("Cada cláusula necesita un valor de comparación"));
       const parts = cl.map((c) => `if ${condExpr(c.c, c.o, c.v, colKind(names.indexOf(c.c)))} then ${mLit(c.t)}`);
       const outs = cl.map((c) => c.t).concat([els.value]);
       const ty = outs.every((x) => isNum(x) || x === "null" || x === "") && outs.some(isNum) ? (outs.every((x) => !/[.,]/.test(x)) ? "Int64.Type" : "type number") : "type text";
@@ -874,21 +922,21 @@ const A = {
   async merge(asNew) {
     if (!needTable()) return;
     const qs = PQ.list.filter((q) => q.name !== PQ.cur && !isParam(q.m));
-    if (!qs.length) { toast("No hay otras consultas que combinar", true); return; }
+    if (!qs.length) { toast(tr("No hay otras consultas que combinar"), true); return; }
     /* Desktop (pq2/l_merge_dlg.png): dos cuadrículas de vista previa, clic en la columna (Ctrl = varias) para elegir las columnas coincidentes */
     const sel1 = PQ.selCols.filter((c) => colNames().includes(c)).slice(), sel2 = [];
     let run2 = null;
     const grid = (cols, rows, picked, types, kinds) => {
       const num = (i) => /Int|number|Currency|Percentage/.test((types || [])[i] || "");
-      const t = h("table", {}, h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: picked.includes(c) ? "sel" : "", "data-c": c, title: "Haga clic en una columna para seleccionarla" }, c)))),
+      const t = h("table", {}, h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: picked.includes(c) ? "sel" : "", "data-c": c, title: tr("Haga clic en una columna para seleccionarla") }, c)))),
         h("tbody", {}, rows.slice(0, 10).map((r) => h("tr", {}, r.map((v, i) => h("td", { class: (picked.includes(cols[i]) ? "sel " : "") + (num(i) ? "num" : ""), style: num(i) ? "text-align:right;font-style:italic" : "" }, v === null ? "null" : iserr(v) ? "Error" : showCell(v, kinds?.[i])))))));
       return t;
     };
-    const g1 = h("div", { class: "pq-mgrid", "data-g": "1" }), g2 = h("div", { class: "pq-mgrid", "data-g": "2", style: "display:none" }), none = h("div", { class: "pq-mnone" }, "No hay ninguna versión preliminar disponible");
+    const g1 = h("div", { class: "pq-mgrid", "data-g": "1" }), g2 = h("div", { class: "pq-mgrid", "data-g": "2", style: "display:none" }), none = h("div", { class: "pq-mnone" }, tr("No hay ninguna versión preliminar disponible"));
     const t2 = sel([["", ""], ...qs.map((q) => [q.name, q.name])], ""), kind = sel(joinKinds, "JoinKind.LeftOuter");
-    const fz = chk("Use las coincidencias aproximadas para comparar la combinación."), thr = inp("", { "aria-label": "Umbral de similitud (opcional)", placeholder: "0,80" }), maxm = inp("", { "aria-label": "Número máximo de coincidencias (opcional)" });
-    const ign = chk("Ignorar mayúsculas y minúsculas", true), parts = chk("Coincidir mediante combinación de partes de texto");
-    const fold = advFold("Opciones de coincidencia aproximada", frow("Umbral de similitud (opcional)", thr), ign, parts, frow("Número máximo de coincidencias (opcional)", maxm));
+    const fz = chk(tr("Use las coincidencias aproximadas para comparar la combinación.")), thr = inp("", { "aria-label": tr("Umbral de similitud (opcional)"), placeholder: "0,80" }), maxm = inp("", { "aria-label": tr("Número máximo de coincidencias (opcional)") });
+    const ign = chk(tr("Ignorar mayúsculas y minúsculas"), true), parts = chk(tr("Coincidir mediante combinación de partes de texto"));
+    const fold = advFold(tr("Opciones de coincidencia aproximada"), frow(tr("Umbral de similitud (opcional)"), thr), ign, parts, frow(tr("Número máximo de coincidencias (opcional)"), maxm));
     const matches = h("div", {role:"status", class:"pq-matches"});
     let generation = 0;
     let okb = null;
@@ -899,15 +947,15 @@ const A = {
       if (valid() && run2 && !fz.box.checked) {
         // A nested inner join keeps each matching left row once, even for duplicate keys.
         const right = kind.value.startsWith("JoinKind.Right"), anti = kind.value.endsWith("Anti");
-        const total = right ? run2.total : PQ.run.total, name = uniqName("Coincidencias", right ? run2.columns : colNames());
+        const total = right ? run2.total : PQ.run.total, name = uniqName(tr("Coincidencias"), right ? run2.columns : colNames());
         const leftKeys = [selStepId(), mCols(sel1)], rightKeys = [mId(t2.value), mCols(sel2)];
         const args = right ? rightKeys.concat(leftKeys) : leftKeys.concat(rightKeys);
         const expr = "Table.NestedJoin(" + [...args, mStr(name), "JoinKind.Inner"].join(", ") + ")";
         evalOnStep(expr, 0).then(result => {
           if (id !== generation) return;
-          const prefix = anti ? "devuelve " + (total - result.total) : "coincide con " + result.total;
-          matches.textContent = "La selección " + prefix + " de " + total + " filas de la " + (right ? "segunda" : "primera") + " tabla.";
-        }).catch(() => { if (id === generation) matches.textContent = "No se pudo calcular la coincidencia."; });
+          const prefix = anti ? "devuelve " + (total - result.total) : tr("coincide con ") + result.total;
+          matches.textContent = tr("La selección ") + prefix + tr(" de ") + total + tr(" filas de la ") + (right ? "segunda" : "primera") + " tabla.";
+        }).catch(() => { if (id === generation) matches.textContent = tr("No se pudo calcular la coincidencia."); });
       }
     };
     fz.box.addEventListener("change", paint);
@@ -922,44 +970,44 @@ const A = {
       paint();
     };
     t2.addEventListener("change", load);
-    const refreshBtn = h("button", { class: "ghost", title: "Actualizar", "aria-label": "Actualizar", style: "position:absolute;right:0;top:-4px", onclick: load }, "↻");
-    const body = h("div", { class: "pq-form pq-merge" }, h("p", { class: "muted pq-intro" }, "Seleccione una tabla y las columnas coincidentes para crear una tabla combinada."),
-      h("div", { style: "position:relative" }, h("div", { class: "fl" }, "Tabla"), refreshBtn), g1, t2, g2, none, matches, frow("Tipo de combinación", kind), fz, fold);
-    const pr = pqDlg(asNew ? "Combinar como nuevas" : "Combinar", body, { wide: true, onok: () => { if (!valid()) throw new Error("Seleccione la misma cantidad de columnas coincidentes en ambas tablas"); return { t: t2.value, a: sel1.slice(), b: sel2.slice(), kind: kind.value, fuzzy: fz.box.checked, thr: thr.value.trim(), max: maxm.value.trim(), ign: ign.box.checked, parts: parts.box.checked }; } });
+    const refreshBtn = h("button", { class: "ghost", title: tr("Actualizar"), "aria-label": tr("Actualizar"), style: "position:absolute;right:0;top:-4px", onclick: load }, "↻");
+    const body = h("div", { class: "pq-form pq-merge" }, h("p", { class: "muted pq-intro" }, tr("Seleccione una tabla y las columnas coincidentes para crear una tabla combinada.")),
+      h("div", { style: "position:relative" }, h("div", { class: "fl" }, tr("Tabla")), refreshBtn), g1, t2, g2, none, matches, frow(tr("Tipo de combinación"), kind), fz, fold);
+    const pr = pqDlg(asNew ? "Combinar como nuevas" : "Combinar", body, { wide: true, onok: () => { if (!valid()) throw new Error(tr("Seleccione la misma cantidad de columnas coincidentes en ambas tablas")); return { t: t2.value, a: sel1.slice(), b: sel2.slice(), kind: kind.value, fuzzy: fz.box.checked, thr: thr.value.trim(), max: maxm.value.trim(), ign: ign.box.checked, parts: parts.box.checked }; } });
     okb = document.querySelector(".pq-dlg [data-ok]"); paint();
     const r = await pr;
     if (!r) return;
     const opts = r.fuzzy ? ", [" + [`IgnoreCase=${r.ign}`, `IgnoreSpace=${r.parts ? "false" : "true"}`].concat(r.thr ? [`Threshold=${mNum(r.thr)}`] : [], r.max ? [`NumberOfMatches=${mNum(r.max)}`] : []).join(", ") + "]" : "";
     const join = (P) => `Table.${r.fuzzy ? "FuzzyNestedJoin" : "NestedJoin"}(${P}, ${mCols(r.a)}, ${mId(r.t)}, ${mCols(r.b)}, ${mStr(r.t)}, ${r.kind}${opts})`;
     if (!asNew) return addStep("Consultas combinadas", join);
-    return newQuery("Combinar1", buildQuery([{ name: "Origen", expr: join(mId(PQ.cur)) }]), curQ().group);
+    return newQuery(tr("Combinar1"), buildQuery([{ name: "Origen", expr: join(mId(PQ.cur)) }]), curQ().group);
   },
   async append(asNew) {
     if (!needTable()) return;
     const qs = PQ.list.filter((q) => q.name !== PQ.cur && !isParam(q.m));
-    if (!qs.length) { toast("No hay otras consultas que anexar", true); return; }
+    if (!qs.length) { toast(tr("No hay otras consultas que anexar"), true); return; }
     const list = checkList(qs.map((q) => q.name), []);
     const two = h("input", {type:"radio", name:"append-mode", value:"two", checked:true});
     const many = h("input", {type:"radio", name:"append-mode", value:"many"});
-    const mode = h("div", {}, h("label", {}, two, "Dos tablas"), h("label", {}, many, "Tres o más tablas"));
+    const mode = h("div", {}, h("label", {}, two, "Dos tablas"), h("label", {}, many, tr("Tres o más tablas")));
     const second = sel(qs.map(q => [q.name,q.name]), qs[0].name);
     const toggle = () => { list.el.style.display = two.checked ? "none" : ""; second.style.display = two.checked ? "" : "none"; };
     mode.addEventListener("change", toggle); toggle();
-    const body = h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, `Selecciona las tablas que se anexarán a «${PQ.cur}».`), mode, second, list.el);
-    const r = await pqDlg(asNew ? "Anexar como nuevas" : "Anexar", body, { onok: () => { const g = two.checked ? [second.value] : list.get(); if (!g.length) throw new Error("Elige al menos una tabla"); return g; } });
+    const body = h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, tr("Selecciona las tablas que se anexarán a «{0}».", PQ.cur)), mode, second, list.el);
+    const r = await pqDlg(asNew ? "Anexar como nuevas" : "Anexar", body, { onok: () => { const g = two.checked ? [second.value] : list.get(); if (!g.length) throw new Error(tr("Elige al menos una tabla")); return g; } });
     if (!r) return;
     if (!asNew) return addStep("Consultas anexadas", (P) => `Table.Combine({${[P, ...r.map(mId)].join(", ")}})`);
-    return newQuery("Anexar1", buildQuery([{ name: "Origen", expr: `Table.Combine({${[mId(PQ.cur), ...r.map(mId)].join(", ")}})` }]), curQ().group);
+    return newQuery(tr("Anexar1"), buildQuery([{ name: "Origen", expr: `Table.Combine({${[mId(PQ.cur), ...r.map(mId)].join(", ")}})` }]), curQ().group);
   },
   async filterDlg(col, preset) {
     const i = colNames().indexOf(col), k = colKind(i), ty = tyKey(i), isD = /date/.test(k) || /date/.test(ty), isN = isNumKey(ty) || k === "int" || k === "number";
-    const OPT = isD || isN ? [["=", "es igual a"], ["<>", "no es igual a"], [">", isD ? "es posterior a" : "es mayor que"], [">=", isD ? "es posterior o igual a" : "es mayor o igual que"], ["<", isD ? "es anterior a" : "es menor que"], ["<=", isD ? "es anterior o igual a" : "es menor o igual que"]]
-      : [["=", "es igual a"], ["<>", "no es igual a"], ["starts", "comienza por"], ["nstarts", "no comienza por"], ["ends", "termina con"], ["nends", "no termina con"], ["contains", "contiene"], ["ncontains", "no contiene"]];
+    const OPT = isD || isN ? [["=", "es igual a"], ["<>", tr("no es igual a")], [">", isD ? "es posterior a" : tr("es mayor que")], [">=", isD ? "es posterior o igual a" : tr("es mayor o igual que")], ["<", isD ? "es anterior a" : tr("es menor que")], ["<=", isD ? "es anterior o igual a" : tr("es menor o igual que")]]
+      : [["=", "es igual a"], ["<>", tr("no es igual a")], ["starts", tr("comienza por")], ["nstarts", tr("no comienza por")], ["ends", tr("termina con")], ["nends", tr("no termina con")], ["contains", "contiene"], ["ncontains", tr("no contiene")]];
     const o1 = sel(OPT, preset || "="), v1 = inp(""), o2 = sel(OPT, "="), v2 = inp(""), lg = sel([["and", "Y"], ["or", "O"]], "and");
     const body = h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, `Mostrar filas donde «${col}»`), h("div", { class: "pq-grow" }, o1, v1), h("div", { class: "pq-grow" }, lg), h("div", { class: "pq-grow" }, o2, v2),
-      isD ? h("small", { class: "muted" }, "Las fechas se escriben como AAAA-MM-DD.") : null);
-    const r = await pqDlg(isD ? "Filtrar filas (fecha)" : isN ? "Filtrar filas (número)" : "Filtrar filas (texto)", body, { onok: () => { if (v1.value === "" && !["=", "<>"].includes(o1.value)) throw new Error("Escribe un valor"); const e = [condExpr(col, o1.value, v1.value, k)]; if (v2.value !== "") e.push(condExpr(col, o2.value, v2.value, k)); return e.length > 1 ? `(${e.join(` ${lg.value} `)})` : e[0]; } });
-    if (r) return addStep("Filas filtradas", (P) => `Table.SelectRows(${P}, each ${r})`);
+      isD ? h("small", { class: "muted" }, tr("Las fechas se escriben como AAAA-MM-DD.")) : null);
+    const r = await pqDlg(isD ? "Filtrar filas (fecha)" : isN ? tr("Filtrar filas (número)") : "Filtrar filas (texto)", body, { onok: () => { if (v1.value === "" && !["=", "<>"].includes(o1.value)) throw new Error("Escribe un valor"); const e = [condExpr(col, o1.value, v1.value, k)]; if (v2.value !== "") e.push(condExpr(col, o2.value, v2.value, k)); return e.length > 1 ? `(${e.join(` ${lg.value} `)})` : e[0]; } });
+    if (r) return addStep("Filas filtradas", (P) => pqClean("filter", P, r));
   },
   filterValues(col, inc, exc) {
     const x = mFld(col), lit = (v) => (v === null ? "null" : typeof v === "number" ? String(v) : typeof v === "boolean" ? String(v) : mStr(v));
@@ -967,9 +1015,9 @@ const A = {
     const l = (v) => (typeof v === "string" && k === "date" ? date(v) : lit(v));
     const useExc = exc.length && exc.length < inc.length;
     const e = useExc ? exc.map((v) => `${x} <> ${l(v)}`).join(" and ") : inc.length > 24 ? `List.Contains(${mList(inc.map(l))}, ${x})` : inc.map((v) => `${x} = ${l(v)}`).join(" or ");
-    return addStep("Filas filtradas", (P) => `Table.SelectRows(${P}, each (${e}))`);
+    return addStep("Filas filtradas", (P) => pqClean("filter", P, `(${e})`));
   },
-  removeEmptyOf(col) { return addStep("Filas filtradas", (P) => `Table.SelectRows(${P}, each ${mFld(col)} <> null and ${mFld(col)} <> "")`); },
+  removeEmptyOf(col) { return addStep("Filas filtradas", (P) => pqClean("remove_blank", P, mFld(col))); },
 };
 
 /* ================= more transformations (Desktop parity) ================= */
@@ -990,7 +1038,7 @@ function pieceType(vals) {
 function splitSteps(col, splitter, parts, o = {}) {
   const i = colNames().indexOf(col), names = Array.from({ length: parts.length }, (_, k) => `${col}.${k + 1}`);
   const types = parts.map((vals) => pieceType(vals));
-  return addSteps([["Columna dividida por " + (o.by || "delimitador"), (P) => `Table.SplitColumn(${P}, ${mStr(col)}, ${splitter}, ${mCols(names)})`],
+  return addSteps([[o.by ? tr("Columna dividida por {0}", tr(o.by)) : "Columna dividida por delimitador", (P) => pqClean("split", P, mStr(col), splitter, mCols(names))],
     ["Tipo cambiado", (P) => `Table.TransformColumnTypes(${P}, ${mList(names.map((n, k) => `{${mStr(n)}, ${types[k]}}`))})`]]);
 }
 /* pieces of every previewed value, transposed to columns */
@@ -1008,25 +1056,25 @@ const EXTRA = {
     const col = c[0], i = colNames().indexOf(col);
     const cnt = {}; PQ.run.rows.forEach((r) => { if (typeof r[i] === "string") for (const ch of r[i]) if (/[^\p{L}\p{N}]/u.test(ch)) cnt[ch] = (cnt[ch] || 0) + 1; });
     const det = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], known = DELIMS.some(([k]) => k === det); // Desktop propone el delimitador que detecta (pq2/h_split.png)
-    const dsel = sel(DELIMS.map(([k, l]) => [k, k === "custom" ? "--Personalizado--" : l]), det && !known ? "custom" : det || ","), dtxt = inp(det && !known ? det : det || ",", { "aria-label": "Delimitador" });
+    const dsel = sel(DELIMS.map(([k, l]) => [k, k === "custom" ? "--Personalizado--" : l]), det && !known ? "custom" : det || ","), dtxt = inp(det && !known ? det : det || ",", { "aria-label": tr("Delimitador") });
     if (dsel.value !== "custom") dtxt.value = dsel.value;
     dsel.addEventListener("change", () => { if (dsel.value !== "custom") dtxt.value = dsel.value; else { dtxt.value = ""; dtxt.focus(); } });
     dtxt.addEventListener("input", () => { const k = DELIMS.find(([kk]) => kk !== "custom" && kk === dtxt.value); dsel.value = k ? k[0] : "custom"; });
     const mode = radioGroup("pqsd", [["left", "Delimitador situado más a la izquierda"], ["right", "Delimitador situado más a la derecha"], ["each", "Cada aparición del delimitador"]], "each", () => { ncols.disabled = mode.get() !== "each" || as.get() === "rows"; });
     const as = radioGroup("pqsa", [["cols", "Columnas"], ["rows", "Filas"]], "cols", () => (ncols.disabled = mode.get() !== "each" || as.get() === "rows"));
-    const ncols = inp("", { type: "number", min: 1, "aria-label": "Número de columnas" });
+    const ncols = inp("", { type: "number", min: 1, "aria-label": tr("Número de columnas") });
     const quote = sel([['"', '"'], ["", "(ninguno)"]], '"');
-    const spc = chk("Dividir con caracteres especiales"), ins = sel([["", "Insertar carácter especial"], ["#(tab)", "Tabulación"], ["#(cr)", "Retorno de carro"], ["#(lf)", "Avance de línea"], ["#(cr)#(lf)", "Retorno de carro y avance de línea"], ["#(00A0)", "Espacio de no separación"]], "");
-    ins.disabled = true; ins.setAttribute("aria-label", "Insertar carácter especial");
+    const spc = chk(tr("Dividir con caracteres especiales")), ins = sel([["", tr("Insertar carácter especial")], ["#(tab)", "Tabulación"], ["#(cr)", tr("Retorno de carro")], ["#(lf)", tr("Avance de línea")], ["#(cr)#(lf)", tr("Retorno de carro y avance de línea")], ["#(00A0)", tr("Espacio de no separación")]], "");
+    ins.disabled = true; ins.setAttribute("aria-label", tr("Insertar carácter especial"));
     spc.box.addEventListener("change", () => (ins.disabled = !spc.box.checked));
     ins.addEventListener("change", () => { if (ins.value) { dtxt.value += ins.value; ins.value = ""; dsel.value = "custom"; } });
-    const body = h("div", { class: "pq-form pq-splitd" }, h("p", { class: "muted pq-intro" }, "Especifique el delimitador utilizado para dividir la columna de texto."),
-      frow("Seleccione o escriba el delimitador", dsel), dtxt, h("div", { class: "fl" }, "Dividir en"), mode.el,
-      advFold("Opciones avanzadas", h("div", { class: "fl" }, "Dividir en"), as.el, frow("Número de columnas en las que se divide", ncols), frow("Carácter de comillas", quote), spc, ins));
+    const body = h("div", { class: "pq-form pq-splitd" }, h("p", { class: "muted pq-intro" }, tr("Especifique el delimitador utilizado para dividir la columna de texto.")),
+      frow(tr("Seleccione o escriba el delimitador"), dsel), dtxt, h("div", { class: "fl" }, "Dividir en"), mode.el,
+      advFold("Opciones avanzadas", h("div", { class: "fl" }, "Dividir en"), as.el, frow(tr("Número de columnas en las que se divide"), ncols), frow(tr("Carácter de comillas"), quote), spc, ins));
     const r = await pqDlg("Dividir columna por delimitador", body, { wide: true, onok: () => {
       let d = dtxt.value; const special = spc.box.checked;
-      if (!d) throw new Error("Escribe el delimitador");
-      if (ncols.value !== "" && !(Number.isInteger(+ncols.value) && +ncols.value >= 1)) throw new Error("El número de columnas debe ser un entero positivo");
+      if (!d) throw new Error(tr("Escribe el delimitador"));
+      if (ncols.value !== "" && !(Number.isInteger(+ncols.value) && +ncols.value >= 1)) throw new Error(tr("El número de columnas debe ser un entero positivo"));
       return { d, special, m: mode.get(), t: as.get(), n: ncols.value === "" ? 0 : +ncols.value, q: quote.value };
     } });
     if (!r) return;
@@ -1042,8 +1090,8 @@ const EXTRA = {
   async splitLen() {
     const c = needCols(); if (!c) return;
     const col = c[0], i = colNames().indexOf(col);
-    const v = await form("Dividir columna por número de caracteres", [numField("n", "Número de caracteres", 1), { id: "m", label: "Dividir", type: "select", options: [["rep", "Repetidamente"], ["left", "Una vez, lo más a la izquierda posible"], ["right", "Una vez, lo más a la derecha posible"]], value: "rep" }],
-      { check: (x) => (Number.isInteger(x.n) && x.n >= 1 ? "" : "Escribe un número entero positivo") });
+    const v = await form("Dividir columna por número de caracteres", [numField("n", tr("Número de caracteres"), 1), { id: "m", label: tr("Dividir"), type: "select", options: [["rep", "Repetidamente"], ["left", "Una vez, lo más a la izquierda posible"], ["right", "Una vez, lo más a la derecha posible"]], value: "rep" }],
+      { check: (x) => (Number.isInteger(x.n) && x.n >= 1 ? "" : tr("Escribe un número entero positivo")) });
     if (!v) return;
     const n = v.n;
     if (v.m === "rep") return splitSteps(col, `Splitter.SplitTextByRepeatedLengths(${n})`, pieces(i, (s) => s.match(new RegExp(`.{1,${n}}`, "gs")) || [""]), { by: "posiciones" });
@@ -1052,8 +1100,8 @@ const EXTRA = {
   async splitPos() {
     const c = needCols(); if (!c) return;
     const col = c[0], i = colNames().indexOf(col);
-    const v = await form("Dividir columna por posiciones", [{ id: "p", label: "Posiciones", hint: "Lista separada por comas, p. ej. 0,3,6 (la primera debe ser 0)", value: "0,3" }],
-      { check: (x) => { const a = x.p.split(",").map((t) => t.trim()); return a.every((t) => /^\d+$/.test(t)) && +a[0] === 0 && a.every((t, k) => !k || +t > +a[k - 1]) ? "" : "Las posiciones deben ser enteros crecientes que empiecen por 0"; } });
+    const v = await form("Dividir columna por posiciones", [{ id: "p", label: tr("Posiciones"), hint: tr("Lista separada por comas, p. ej. 0,3,6 (la primera debe ser 0)"), value: "0,3" }],
+      { check: (x) => { const a = x.p.split(",").map((t) => t.trim()); return a.every((t) => /^\d+$/.test(t)) && +a[0] === 0 && a.every((t, k) => !k || +t > +a[k - 1]) ? "" : tr("Las posiciones deben ser enteros crecientes que empiecen por 0"); } });
     if (!v) return;
     const pos = v.p.split(",").map((t) => +t.trim());
     return splitSteps(col, `Splitter.SplitTextByPositions(${mList(pos.map(String))})`, pieces(i, (s) => pos.map((p, k) => s.slice(p, pos[k + 1] ?? s.length)), pos.length), { by: "posiciones" });
@@ -1065,26 +1113,27 @@ const EXTRA = {
     const defs = { lu: [`{"a".."z"}, {"A".."Z"}`, `[${LO}]`, `[${UP}]`], ul: [`{"A".."Z"}, {"a".."z"}`, `[${UP}]`, `[${LO}]`],
       dn: [`{"0".."9"}, (c) => not List.Contains({"0".."9"}, c)`, `[${DG}]`, `[^${DG}]`], nd: [`(c) => not List.Contains({"0".."9"}, c), {"0".."9"}`, `[^${DG}]`, `[${DG}]`] }[kind];
     const re = new RegExp(`(?<=${defs[1]})(?=${defs[2]})`);
-    return splitSteps(col, `Splitter.SplitTextByCharacterTransition(${defs[0]})`, pieces(i, (s) => s.split(re)), { by: "transición de caracteres" });
+    return splitSteps(col, `Splitter.SplitTextByCharacterTransition(${defs[0]})`, pieces(i, (s) => s.split(re)), { by: tr("transición de caracteres") });
   },
   countRows() { if (needTable()) return addStep("Filas contadas", (P) => `Table.RowCount(${P})`); },
   toList() { const c = needCols(); if (c) return addStep("Convertido en lista", (P) => `Table.Column(${P}, ${mStr(c[0])})`); },
   removeErrors() { if (needTable()) { const c = PQ.selCols.length ? PQ.selCols : colNames(); return addStep("Errores quitados", (P) => `Table.RemoveRowsWithErrors(${P}, ${mCols(c)})`); } },
+  keepDups() { if (needTable()) { const c = PQ.selCols.length ? PQ.selCols : colNames(); return addStep("Duplicados mantenidos", (P) => `Table.RemoveColumns(Table.NestedJoin(${P}, ${mCols(c)}, Table.SelectRows(Table.Group(${P}, ${mCols(c)}, {{"__n", each Table.RowCount(_), Int64.Type}}), each [__n] > 1), ${mCols(c)}, "__d", JoinKind.Inner), {"__d"})`); } },
   keepErrors() { if (needTable()) { const c = PQ.selCols.length ? PQ.selCols : colNames(); return addStep("Errores mantenidos", (P) => `Table.SelectRowsWithErrors(${P}, ${mCols(c)})`); } },
   async alternate() {
     if (!needTable()) return;
-    const v = await form("Quitar filas alternas", [numField("a", "Primera fila que se debe quitar", 1), numField("r", "Número de filas que se quitarán", 1), numField("k", "Número de filas que se mantendrán", 1)], { check: (x) => (x.a >= 1 && x.r >= 1 && x.k >= 1 ? "" : "Los valores deben ser números enteros mayores que 0") });
+    const v = await form("Quitar filas alternas", [numField("a", tr("Primera fila que se debe quitar"), 1), numField("r", tr("Número de filas que se quitarán"), 1), numField("k", tr("Número de filas que se mantendrán"), 1)], { check: (x) => (x.a >= 1 && x.r >= 1 && x.k >= 1 ? "" : tr("Los valores deben ser números enteros mayores que 0")) });
     if (v) return addStep("Filas alternas quitadas", (P) => `Table.AlternateRows(${P}, ${v.a - 1}, ${v.r}, ${v.k})`);
   },
   async typeLocale() {
     const c = needCols(); if (!c) return;
-    const v = await form("Cambiar tipo con configuración regional", [{ id: "t", label: "Tipo de datos", type: "select", options: TYM.filter((t) => t !== "-").map((t) => [t[1], t[0]]), value: "type date" },
-      { id: "l", label: "Configuración regional", type: "select", options: [["es-ES", "Español (España)"], ["es-MX", "Español (México)"], ["en-US", "Inglés (Estados Unidos)"], ["en-GB", "Inglés (Reino Unido)"], ["fr-FR", "Francés (Francia)"], ["de-DE", "Alemán (Alemania)"], ["pt-BR", "Portugués (Brasil)"]], value: "es-ES" }]);
+    const v = await form("Cambiar tipo con configuración regional", [{ id: "t", label: tr("Tipo de datos"), type: "select", options: TYM.filter((t) => t !== "-").map((t) => [t[1], t[0]]), value: "type date" },
+      { id: "l", label: tr("Configuración regional"), type: "select", options: [["es-ES", "Español (España)"], ["es-MX", "Español (México)"], ["en-US", "Inglés (Estados Unidos)"], ["en-GB", "Inglés (Reino Unido)"], ["fr-FR", "Francés (Francia)"], ["de-DE", "Alemán (Alemania)"], ["pt-BR", "Portugués (Brasil)"]], value: "es-ES" }]);
     if (v) return addStep("Tipo cambiado con configuración regional", (P) => `Table.TransformColumnTypes(${P}, ${mList(c.map((x) => `{${mStr(x)}, ${v.t}}`))}, ${mStr(v.l)})`);
   },
   async gotoCol() {
     if (!needTable()) return;
-    const q = inp("", { placeholder: "Buscar columnas", "aria-label": "Buscar columnas" }), list = h("div", { class: "pq-clist" });
+    const q = inp("", { placeholder: tr("Buscar columnas"), "aria-label": tr("Buscar columnas") }), list = h("div", { class: "pq-clist" });
     let pick = colNames()[0];
     const draw = () => list.replaceChildren(...colNames().filter((c) => c.toLowerCase().includes(q.value.toLowerCase())).map((c) => h("label", { class: "pq-chk" }, h("input", { type: "radio", name: "pqgo", checked: c === pick, onchange: () => (pick = c) }), c)));
     q.addEventListener("input", draw); draw();
@@ -1094,48 +1143,48 @@ const EXTRA = {
   async expand() {
     const c = needCols(); if (!c) return;
     const col = c[0], k = colKind(colNames().indexOf(col));
-    if (k === "list") { popAt($('#pq-rib [data-l="Expandir"]'), [{ l: "Expandir a nuevas filas", fn: () => addStep("Expandido " + col, (P) => `Table.ExpandListColumn(${P}, ${mStr(col)})`) }, { l: "Extraer valores...", fn: () => EXTRA.extractList(col) }]); return; }
-    if (k !== "table" && k !== "record") { toast("La columna seleccionada no contiene datos estructurados", true); return; }
+    if (k === "list") { popAt($('#pq-rib [data-l="Expandir"]'), [{ l: tr("Expandir a nuevas filas"), fn: () => addStep(tr("Expandido {0}", col), (P) => `Table.ExpandListColumn(${P}, ${mStr(col)})`) }, { l: tr("Extraer valores..."), fn: () => EXTRA.extractList(col) }]); return; }
+    if (k !== "table" && k !== "record") { toast(tr("La columna seleccionada no contiene datos estructurados"), true); return; }
     let fields;
     try { const e = `Table.Column(${selStepId()}, ${mStr(col)})`; const r = await evalOnStep(k === "table" ? `Table.Combine(List.RemoveNulls(${e}))` : `Table.FromRecords(List.RemoveNulls(${e}))`, 0); fields = r.columns; } catch (e) { toast(e.message || String(e), true); return; }
-    const list = checkList(fields, fields), pre = chk("Usar el nombre de columna original como prefijo", true);
-    const r = await pqDlg("Expandir", h("div", { class: "pq-form" }, list.el, pre), { onok: () => { const g = list.get(); if (!g.length) throw new Error("Elige al menos una columna"); return { g, p: pre.box.checked }; } });
+    const list = checkList(fields, fields), pre = chk(tr("Usar el nombre de columna original como prefijo"), true);
+    const r = await pqDlg("Expandir", h("div", { class: "pq-form" }, list.el, pre), { onok: () => { const g = list.get(); if (!g.length) throw new Error(tr("Elige al menos una columna")); return { g, p: pre.box.checked }; } });
     if (!r || r === true) return;
     const names = r.g.map((f) => (r.p ? `${col}.${f}` : f));
-    return addStep("Se expandió " + col, (P) => `Table.Expand${k === "table" ? "Table" : "Record"}Column(${P}, ${mStr(col)}, ${mCols(r.g)}, ${mCols(names)})`);
+    return addStep(tr("Se expandió {0}", col), (P) => `Table.Expand${k === "table" ? "Table" : "Record"}Column(${P}, ${mStr(col)}, ${mCols(r.g)}, ${mCols(names)})`);
   },
   async extractList(col) {
-    const v = await form("Extraer valores de la lista", [{ id: "d", label: "Separador", type: "select", options: DELIMS, value: "," }, { id: "x", label: "Separador personalizado" }], { check: (x) => (x.d === "custom" && !x.x ? "Escribe el separador" : "") });
+    const v = await form("Extraer valores de la lista", [{ id: "d", label: tr("Separador"), type: "select", options: DELIMS, value: "," }, { id: "x", label: tr("Separador personalizado") }], { check: (x) => (x.d === "custom" && !x.x ? tr("Escribe el separador") : "") });
     if (v) return addStep("Valores extraídos", (P) => `Table.TransformColumns(${P}, {{${mStr(col)}, each Text.Combine(List.Transform(_, Text.From), ${mStr(dval(v))}), type text}})`);
   },
   async aggregate() {
     const c = needCols(); if (!c) return;
     const col = c[0];
-    if (colKind(colNames().indexOf(col)) !== "table") { toast("Selecciona una columna de tablas", true); return; }
+    if (colKind(colNames().indexOf(col)) !== "table") { toast(tr("Selecciona una columna de tablas"), true); return; }
     let fields;
     try { fields = (await evalOnStep(`Table.Combine(List.RemoveNulls(Table.Column(${selStepId()}, ${mStr(col)})))`, 0)).columns; } catch (e) { toast(e.message || String(e), true); return; }
     const f = sel(fields.map((x) => [x, x]), fields[0]), g = sel([["List.Sum", "Suma"], ["List.Min", "Mínimo"], ["List.Max", "Máximo"], ["List.Average", "Promedio"], ["List.Count", "Recuento"]], "List.Sum");
-    const r = await pqDlg("Agregar", h("div", { class: "pq-form" }, frow("Columna", f), frow("Función de agregación", g)), { onok: () => ({ f: f.value, g: g.value }) });
+    const r = await pqDlg("Agregar", h("div", { class: "pq-form" }, frow(tr("Columna"), f), frow(tr("Función de agregación"), g)), { onok: () => ({ f: f.value, g: g.value }) });
     if (r && r !== true) return addStep("Tabla agregada", (P) => `Table.AggregateTableColumn(${P}, ${mStr(col)}, {{${mStr(r.f)}, ${r.g}, ${mStr(`${g.selectedOptions[0].textContent} de ${r.f}`)}}})`);
   },
   async script(lang) {
     if (!needTable()) return;
-    const ta = h("textarea", { rows: 10, spellcheck: false, "aria-label": "Script de " + lang, class: "pq-adv", style: "height:220px" }, `# 'dataset' contiene los datos de entrada como un marco de datos\n# El script debe dejar el resultado en un marco de datos`);
-    await pqDlg(`Ejecutar script de ${lang}`, h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, "Escribe un script que use «dataset» como entrada."), ta,
-      h("p", { class: "pq-syn bad" }, `Binam Data no incluye un entorno de ${lang}: el script no se puede ejecutar y no se agregó ningún paso.`)), { wide: true, ok: null, cancel: "Cerrar" });
+    const ta = h("textarea", { rows: 10, spellcheck: false, "aria-label": tr("Script de ") + lang, class: "pq-adv", style: "height:220px" }, `# 'dataset' contiene los datos de entrada como un marco de datos\n# El script debe dejar el resultado en un marco de datos`);
+    await pqDlg(`Ejecutar script de ${lang}`, h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, tr("Escribe un script que use «dataset» como entrada.")), ta,
+      h("p", { class: "pq-syn bad" }, tr("Binam Data no incluye un entorno de {0}: el script no se puede ejecutar y no se agregó ningún paso.", lang))), { wide: true, ok: null, cancel: "Cerrar" });
   },
   async invoke() {
     if (!needTable()) return;
     const fns = PQ.list.filter((q) => /^\s*\(/.test(q.m) && /=>/.test(q.m));
-    if (!fns.length) { toast("No hay consultas de función. Crea una escribiendo «(x) => …» en el Editor avanzado.", true); return; }
-    const f = sel(fns.map((q) => [q.name, q.name]), fns[0].name), nm = inp(uniqName("Invocar función personalizada", colNames())), argRows = h("div", { class: "pq-grows" });
+    if (!fns.length) { toast(tr("No hay consultas de función. Crea una escribiendo «(x) => …» en el Editor avanzado."), true); return; }
+    const f = sel(fns.map((q) => [q.name, q.name]), fns[0].name), nm = inp(uniqName(tr("Invocar función personalizada"), colNames())), argRows = h("div", { class: "pq-grows" });
     const draw = () => {
       const q = fns.find((x) => x.name === f.value), ps = ((q.m.match(/^\s*\(([^)]*)\)/) || [])[1] || "").split(",").map((s) => s.trim().replace(/^optional\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean);
       argRows.replaceChildren(...ps.map((p) => { const c = sel(colNames().map((x) => [x, x]), colNames()[0]); const r = h("div", { class: "pq-grow" }, h("span", {}, p), c); r.get = () => c.value; return r; }));
     };
     f.addEventListener("change", draw); draw();
-    const r = await pqDlg("Invocar función personalizada", h("div", { class: "pq-form" }, frow("Nombre de columna nueva", nm), frow("Consulta de función", f), h("div", { class: "fl strong" }, "Argumentos"), argRows),
-      { onok: () => { if (!nm.value.trim()) throw new Error("Escribe un nombre de columna"); if (colNames().includes(nm.value.trim())) throw new Error("Ya existe una columna con ese nombre"); return { n: nm.value.trim(), f: f.value, a: [...argRows.children].map((x) => x.get()) }; } });
+    const r = await pqDlg("Invocar función personalizada", h("div", { class: "pq-form" }, frow(tr("Nombre de columna nueva"), nm), frow(tr("Consulta de función"), f), h("div", { class: "fl strong" }, "Argumentos"), argRows),
+      { onok: () => { if (!nm.value.trim()) throw new Error(tr("Escribe un nombre de columna")); if (colNames().includes(nm.value.trim())) throw new Error(tr("Ya existe una columna con ese nombre")); return { n: nm.value.trim(), f: f.value, a: [...argRows.children].map((x) => x.get()) }; } });
     if (r && r !== true) return addStep("Función personalizada invocada", (P) => `Table.AddColumn(${P}, ${mStr(r.n)}, each ${mId(r.f)}(${r.a.map(mFld).join(", ")}))`);
   },
 };
@@ -1207,17 +1256,17 @@ function exInfer(cols, ex) {
 A.fromExamples = async function () {
   if (!needTable()) return;
   const cols = PQ.selCols.length ? PQ.selCols.map((c) => colNames().indexOf(c)) : colNames().map((_, i) => i), rows = PQ.run.rows.slice(0, 12);
-  const ex = new Map(), name = inp(uniqName("Columna1", colNames())), fx = h("div", { class: "pq-syn" }), cells = [];
+  const ex = new Map(), name = inp(uniqName(tr("Columna") + "1", colNames())), fx = h("div", { class: "pq-syn" }), cells = [];
   const redraw = () => {
     const f = exInfer(cols, ex);
-    fx.className = "pq-syn" + (ex.size ? (f ? " ok" : " bad") : ""); fx.textContent = !ex.size ? "Escribe ejemplos en la columna nueva (al menos uno)." : f ? "Fórmula de columna: = " + f.m : "No se pudo deducir una transformación con estos ejemplos. Prueba con más ejemplos.";
+    fx.className = "pq-syn" + (ex.size ? (f ? " ok" : " bad") : ""); fx.textContent = !ex.size ? tr("Escribe ejemplos en la columna nueva (al menos uno).") : f ? "Fórmula de columna: = " + f.m : tr("No se pudo deducir una transformación con estos ejemplos. Prueba con más ejemplos.");
     rows.forEach((r, ri) => { if (!ex.has(ri)) { const v = f ? f.f(r) : null; cells[ri].value = v == null ? "" : v; cells[ri].classList.add("auto"); } });
     return f;
   };
-  const tbl = h("table", {}, h("thead", {}, h("tr", {}, cols.map((i) => h("th", {}, colNames()[i])), h("th", { class: "newc" }, "Columna nueva"))),
-    h("tbody", {}, rows.map((r, ri) => { const c = inp("", { "aria-label": "Ejemplo fila " + (ri + 1), oninput: (e) => { e.target.classList.remove("auto"); if (e.target.value === "") ex.delete(ri); else ex.set(ri, e.target.value); redraw(); } }); cells[ri] = c; return h("tr", {}, cols.map((i) => h("td", {}, exStr(r[i]))), h("td", { class: "newc" }, c)); })));
-  const r = await pqDlg("Agregar columna a partir de ejemplos", h("div", { class: "pq-form" }, frow("Nombre de columna nueva", name), h("div", { class: "pq-enter pq-exg" }, tbl), fx), { wide: true, onok: () => {
-    const f = redraw(); if (!f) throw new Error("Escribe ejemplos que permitan deducir una transformación"); if (!name.value.trim() || colNames().includes(name.value.trim())) throw new Error("Escribe un nombre de columna nuevo y único"); return { n: name.value.trim(), m: f.m }; } });
+  const tbl = h("table", {}, h("thead", {}, h("tr", {}, cols.map((i) => h("th", {}, colNames()[i])), h("th", { class: "newc" }, tr("Columna nueva")))),
+    h("tbody", {}, rows.map((r, ri) => { const c = inp("", { "aria-label": tr("Ejemplo fila ") + (ri + 1), oninput: (e) => { e.target.classList.remove("auto"); if (e.target.value === "") ex.delete(ri); else ex.set(ri, e.target.value); redraw(); } }); cells[ri] = c; return h("tr", {}, cols.map((i) => h("td", {}, exStr(r[i]))), h("td", { class: "newc" }, c)); })));
+  const r = await pqDlg("Agregar columna a partir de ejemplos", h("div", { class: "pq-form" }, frow(tr("Nombre de columna nueva"), name), h("div", { class: "pq-enter pq-exg" }, tbl), fx), { wide: true, onok: () => {
+    const f = redraw(); if (!f) throw new Error(tr("Escribe ejemplos que permitan deducir una transformación")); if (!name.value.trim() || colNames().includes(name.value.trim())) throw new Error(tr("Escribe un nombre de columna nuevo y único")); return { n: name.value.trim(), m: f.m }; } });
   if (r && r !== true) return addStep("Personalizada agregada", (P) => `Table.AddColumn(${P}, ${mStr(r.n)}, each ${r.m}, type text)`);
 };
 
@@ -1230,8 +1279,8 @@ function pickFile(accept, onText) {
     const f = h("input", { type: "file", accept, style: "display:none", onchange: async (e) => {
       const file = e.target.files[0]; f.remove();
       if (!file) return res();
-      if (file.size > 4e6) { toast("Archivo demasiado grande para incrustarlo (máx. 4 MB)", true); return res(); }
-      try { await onText(await file.text(), file.name); } finally { res(); }
+      if (file.size > 4e6) { toast(tr("Archivo demasiado grande para incrustarlo (máx. 4 MB)"), true); return res(); }
+      try { await onText(await FMT.readText(file), file.name); } finally { res(); }
     } });
     document.body.append(f); f.click();
   });
@@ -1245,19 +1294,19 @@ async function importCsv(text, fname) {
 async function enterData() {
   /* Desktop (pq2/d.png): cuadrícula con 1 columna y 1 fila, «+» en la cabecera añade columnas y «+» en el margen añade filas, campo Nombre y Esc pide confirmación */
   const cols = ["Columna1"], data = [[""]];
-  const name = inp("Tabla", { "aria-label": "Nombre" }), box = h("div", { class: "pq-enter" });
+  const name = inp(tr("Tabla"), { "aria-label": tr("Nombre") }), box = h("div", { class: "pq-enter" });
   const draw = () => {
-    box.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", { class: "rn" }), cols.map((c, i) => h("th", {}, inp(c, { "aria-label": "Nombre de columna " + (i + 1), oninput: (e) => (cols[i] = e.target.value) }))),
-      h("th", { class: "add", title: "Agregar columna", role: "button", "aria-label": "Agregar columna", onclick: () => { cols.push(uniqName("Columna" + (cols.length + 1), cols)); data.forEach((r) => r.push("")); draw(); } }, ico("plus", 12)))),
+    box.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", { class: "rn" }), cols.map((c, i) => h("th", {}, inp(c, { "aria-label": tr("Nombre de columna ") + (i + 1), oninput: (e) => (cols[i] = e.target.value) }))),
+      h("th", { class: "add", title: tr("Agregar columna"), role: "button", "aria-label": tr("Agregar columna"), onclick: () => { cols.push(uniqName(tr("Columna") + (cols.length + 1), cols)); data.forEach((r) => r.push("")); draw(); } }, ico("plus", 12)))),
       h("tbody", {}, data.map((r, k) => h("tr", {}, h("th", { class: "rn" }, String(k + 1)), r.map((v, i) => h("td", {}, inp(v, { oninput: (e) => (r[i] = e.target.value) }))), h("td", {}))),
-        h("tr", {}, h("th", { class: "rn add", title: "Agregar fila", role: "button", "aria-label": "Agregar fila", onclick: () => { data.push(cols.map(() => "")); draw(); } }, ico("plus", 12)), cols.map(() => h("td", {})), h("td", {})))));
+        h("tr", {}, h("th", { class: "rn add", title: tr("Agregar fila"), role: "button", "aria-label": tr("Agregar fila"), onclick: () => { data.push(cols.map(() => "")); draw(); } }, ico("plus", 12)), cols.map(() => h("td", {})), h("td", {})))));
   };
   draw();
-  const body = h("div", { class: "pq-form" }, box, h("label", { class: "pq-frow", style: "flex-direction:row;align-items:center;gap:8px" }, h("span", { class: "fl" }, "Nombre:"), name));
-  const r = await pqDlg("Crear tabla", body, { wide: true, ok: "Aceptar", guard: () => pqDlg("Crear tabla", h("p", { class: "pq-msg" }, "¿Está seguro de que quiere salir?"), { ok: "Sí", cancel: "No" }).then((x) => x !== null), onok: () => {
+  const body = h("div", { class: "pq-form" }, box, h("label", { class: "pq-frow", style: "flex-direction:row;align-items:center;gap:8px" }, h("span", { class: "fl" }, tr("Nombre:")), name));
+  const r = await pqDlg("Crear tabla", body, { wide: true, ok: tr("Aceptar"), guard: () => pqDlg("Crear tabla", h("p", { class: "pq-msg" }, tr("¿Está seguro de que quiere salir?")), { ok: "Sí", cancel: "No" }).then((x) => x !== null), onok: () => {
     if (!name.value.trim()) throw new Error("Escribe un nombre");
     const cn = cols.map((c) => c.trim());
-    if (cn.some((c) => !c) || new Set(cn).size !== cn.length) throw new Error("Los nombres de columna deben ser únicos y no estar vacíos");
+    if (cn.some((c) => !c) || new Set(cn).size !== cn.length) throw new Error(tr("Los nombres de columna deben ser únicos y no estar vacíos"));
     return { n: name.value.trim(), rows: data.filter((r) => r.some((v) => v !== "")) };
   } });
   if (!r) return;
@@ -1268,14 +1317,14 @@ in
     Origen`);
   await afterLoadDetect();
 }
-const blankQuery = () => newQuery("Consulta", 'let\n    Origen = ""\nin\n    Origen');
+const blankQuery = () => newQuery(tr("Consulta"), 'let\n    Origen = ""\nin\n    Origen');
 async function newParam() { await manageParams(true); }
 
 /* Local-machine connectors: the browser cannot give a file path, so the user types it; the server (loopback only) reads it. */
 async function askPath(title, label, hint, extra, formats = []) {
   const p = inp("", { "aria-label": label, placeholder: hint }), more = extra ? extra() : null;
   const icons = formats.length ? h("div", { class: "file-icon-list" }, formats.map((format) => fileIcon(format, 32))) : null;
-  return pqDlg(title, h("div", { class: "pq-form" }, icons, frow(label, p), more && more.el), { ok: "Aceptar", onok: () => { if (!p.value.trim()) throw new Error("Escribe una ruta"); return { path: p.value.trim(), more: more && more.get() }; } });
+  return pqDlg(title, h("div", { class: "pq-form" }, icons, frow(label, p), more && more.el), { ok: tr("Aceptar"), onok: () => { if (!p.value.trim()) throw new Error(tr("Escribe una ruta")); return { path: p.value.trim(), more: more && more.get() }; } });
 }
 const pathBase = (p) => (p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Datos").replace(/\.[^.]+$/, "");
 /* lists the Item/Kind rows of a navigation table and loads the chosen one */
@@ -1289,11 +1338,11 @@ async function navigate(title, src, hint) {
     Origen = ${src}
 in
     Origen`); await afterLoadDetect(); return; }
-    toast("No hay nada que cargar en este origen", true); return;
+    toast(tr("No hay nada que cargar en este origen"), true); return;
   }
   let pick = items[0];
   const list = h("div", { class: "pq-nav" }, items.map((it) => h("label", { class: "pq-chk" }, h("input", { type: "radio", name: "pqnav", checked: it === pick, onchange: () => (pick = it) }), `${it.label}  (${it.kind})`)));
-  const ok = await pqDlg(title, h("div", { class: "pq-form" }, h("p", { class: "muted" }, "Elige la tabla u hoja que quieres cargar"), list), { ok: "Cargar" });
+  const ok = await pqDlg(title, h("div", { class: "pq-form" }, h("p", { class: "muted" }, tr("Elige la tabla u hoja que quieres cargar")), list), { ok: "Cargar" });
   if (!ok) return;
   await newQuery(String(pick.label), FMT.loadM(src, { ...pick, promote: pick.promote && /^Excel/.test(src) }));
   await afterLoadDetect();
@@ -1303,43 +1352,44 @@ function pickBin(accept, onBin) {
   const f = h("input", { type: "file", accept, style: "display:none", onchange: async (e) => {
     const file = e.target.files[0]; f.remove();
     if (!file) return;
-    if (file.size > 6e6) { toast("Archivo demasiado grande para incrustarlo (máx. 6 MB)", true); return; }
+    if (file.size > 6e6) { toast(tr("Archivo demasiado grande para incrustarlo (máx. 6 MB)"), true); return; }
     const u = new Uint8Array(await file.arrayBuffer()); let s = "";
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
     await onBin(btoa(s), file.name);
   } });
   document.body.append(f); f.click();
 }
-const excelSrc = (b64) => `Excel.Workbook(Binary.FromText(${mStr(b64)}, BinaryEncoding.Base64), null, true)`;
+const excelWorkbookM = (binary, delayTypes = true) => `Excel.Workbook(${binary}, [DelayTypes=${delayTypes}, ReadNumericDates=true])`;
+const excelSrc = (b64) => excelWorkbookM(`Binary.FromText(${mStr(b64)}, BinaryEncoding.Base64)`);
 function importExcel() { return FMT.pickAny("Libro de Excel", (f) => FMT.importSource("Libro de Excel", { file: f })); }
 async function openExcel(b64, fname) {
-  rememberSrc("Libro de Excel: " + fname, () => openExcel(b64, fname));
+  rememberSrc(tr("Libro de Excel: ") + fname, () => openExcel(b64, fname));
   await navigate("Navegador: " + fname, excelSrc(b64));
 }
 async function importSqlite(pre) {
-  const r = pre || await askPath("SQLite", "Ruta de la base de datos", "C:\\datos\\base.db");
+  const r = pre || await askPath("SQLite", tr("Ruta de la base de datos"), "C:\\datos\\base.db");
   if (r) { rememberSrc("SQLite: " + r.path, importSqlite); await navigate("Navegador: SQLite", `Sqlite.Database(${mStr(r.path)})`, "db"); }
 }
 /* ODBC: the connection string is stored WITHOUT user and password; those only live in the server's memory (POST /api/odbc/credentials) */
 async function importOdbc(pre) {
   let r = pre;
   if (!r) {
-    const cs = inp("", { "aria-label": "Cadena de conexión", placeholder: "DSN=mi_origen   o   Driver={…};DBQ=C:\\datos\\base.accdb" }), u = inp("", { "aria-label": "Usuario (opcional)" });
-    const p = h("input", { type: "password", autocomplete: "off", "aria-label": "Contraseña (opcional)" }), sql = h("textarea", { rows: 3, spellcheck: false, "aria-label": "Instrucción SQL (opcional)" });
-    r = await pqDlg("ODBC", h("div", { class: "pq-form" }, frow("Cadena de conexión (sin credenciales)", cs), frow("Usuario", u), frow("Contraseña", p, "Solo se guarda en memoria durante esta sesión, nunca en el proyecto"), frow("Instrucción SQL (opcional)", sql, "Solo lectura: una instrucción SELECT")),
-      { ok: "Aceptar", onok: () => { if (!cs.value.trim()) throw new Error("Escribe la cadena de conexión o DSN=nombre"); return { cs: cs.value.trim(), uid: u.value, pwd: p.value, sql: sql.value.trim() }; } });
+    const cs = inp("", { "aria-label": tr("Cadena de conexión"), placeholder: tr("DSN=mi_origen   o   Driver={…};DBQ=C:\\datos\\base.accdb") }), u = inp("", { "aria-label": tr("Usuario (opcional)") });
+    const p = h("input", { type: "password", autocomplete: "off", "aria-label": tr("Contraseña (opcional)") }), sql = h("textarea", { rows: 3, spellcheck: false, "aria-label": tr("Instrucción SQL (opcional)") });
+    r = await pqDlg("ODBC", h("div", { class: "pq-form" }, frow(tr("Cadena de conexión (sin credenciales)"), cs), frow(tr("Usuario"), u), frow(tr("Contraseña"), p, tr("Solo se guarda en memoria durante esta sesión, nunca en el proyecto")), frow("Instrucción SQL (opcional)", sql, tr("Solo lectura: una instrucción SELECT"))),
+      { ok: tr("Aceptar"), onok: () => { if (!cs.value.trim()) throw new Error("Escribe la cadena de conexión o DSN=nombre"); return { cs: cs.value.trim(), uid: u.value, pwd: p.value, sql: sql.value.trim() }; } });
   }
   if (!r) return;
   let info;
   try { info = await api("POST", "/api/odbc/credentials", { cs: r.cs, uid: r.uid || "", pwd: r.pwd || "" }); } catch (e) { toast(e.message || String(e), true); return; }
-  if (info.removed.length) toast("Se quitó de la cadena: " + info.removed.join(", ") + ". El usuario y la contraseña no se guardan en el proyecto.");
+  if (info.removed.length) toast(tr("Se quitó de la cadena: ") + info.removed.join(", ") + ". El usuario y la contraseña no se guardan en el proyecto.");
   rememberSrc("ODBC: " + info.cs, () => importOdbc({ cs: info.cs, sql: r.sql }));
-  if (r.sql) { await newQuery("Consulta", `let\n    Origen = Odbc.Query(${mStr(info.cs)}, ${mStr(r.sql)})\nin\n    Origen`); await afterLoadDetect(); }
+  if (r.sql) { await newQuery(tr("Consulta"), `let\n    Origen = Odbc.Query(${mStr(info.cs)}, ${mStr(r.sql)})\nin\n    Origen`); await afterLoadDetect(); }
   else await navigate("Navegador: ODBC", `Odbc.DataSource(${mStr(info.cs)})`, "db");
 }
 async function importFolder(pre) {
-  const c = chk("Combinar los archivos CSV de la carpeta", true);
-  const r = pre || await askPath("Carpeta", "Ruta de la carpeta", "C:\\datos\\ventas", () => ({ el: c, get: () => c.box.checked }));
+  const c = chk(tr("Combinar los archivos CSV de la carpeta"), true);
+  const r = pre || await askPath("Carpeta", tr("Ruta de la carpeta"), "C:\\datos\\ventas", () => ({ el: c, get: () => c.box.checked }));
   if (!r) return;
   rememberSrc("Carpeta: " + r.path, importFolder);
   const csv = `    Csv = Table.SelectRows(Origen, each Text.Lower([Extension]) = ".csv"),\n    Tablas = Table.AddColumn(Csv, "Datos", each Table.PromoteHeaders(Csv.Document([Content], [Delimiter=",", QuoteStyle=QuoteStyle.Csv]), [PromoteAllScalars=true])),\n    Combinado = Table.Combine(Tablas[Datos])\nin\n    Combinado`;
@@ -1349,7 +1399,7 @@ async function importFolder(pre) {
 }
 function urlParamOptions() {
   loadFromModel(false);
-  return [["", "Sin parámetro"], ...PQ.list.filter((q) => {
+  return [["", tr("Sin parámetro")], ...PQ.list.filter((q) => {
     const info = paramInfo(q.m);
     return isParam(q.m) && info?.type === "Text";
   }).map((q) => [q.name, q.name])];
@@ -1357,10 +1407,10 @@ function urlParamOptions() {
 const sourceUrl = (path, param) => param ? mId(param) + (path ? " & " + mStr(path) : "") : mStr(path);
 const odataQuery = (path, param) => 'let\n    Origen = OData.Feed(' + sourceUrl(path, param) + ')\nin\n    Origen';
 const addressFields = () => [
-  { id: "path", label: "Dirección URL", hint: "Si eliges un parámetro, este texto se añade al final de su valor." },
-  { id: "param", label: "Parámetro de URL", type: "select", value: "", options: urlParamOptions() },
+  { id: "path", label: tr("Dirección URL"), hint: tr("Si eliges un parámetro, este texto se añade al final de su valor.") },
+  { id: "param", label: tr("Parámetro de URL"), type: "select", value: "", options: urlParamOptions() },
 ];
-const checkAddress = (v) => v.path.trim() || v.param ? "" : "Escribe una dirección URL o elige un parámetro.";
+const checkAddress = (v) => v.path.trim() || v.param ? "" : tr("Escribe una dirección URL o elige un parámetro.");
 async function importOData() {
   const r = await form("OData", addressFields(), { check: checkAddress });
   if (!r) return;
@@ -1371,7 +1421,7 @@ async function importOData() {
 async function importWeb(pre) {
   const r = pre || await form("Web", [
     ...addressFields(),
-    { id: "more", label: "Formato", type: "select", options: [["json", "JSON"], ["csv", "CSV"], ["text", "Texto"]], value: "json" },
+    { id: "more", label: tr("Formato"), type: "select", options: [["json", "JSON"], ["csv", "CSV"], ["text", "Texto"]], value: "json" },
   ], { check: checkAddress });
   if (!r) return;
   rememberSrc("Web: " + (r.param || r.path), () => importWeb(r));
@@ -1386,20 +1436,20 @@ async function importWeb(pre) {
 const CONNECTORS = [
   { n: "Texto o CSV", c: "Archivo", i: "qtable", fn: () => FMT.pickAny("Texto o CSV", (f) => FMT.importSource("Texto o CSV", { file: f })) }, { n: "JSON", c: "Archivo", i: "qfunc", fn: () => FMT.pickAny("JSON", (f) => FMT.importSource("JSON", { file: f })) },
   { n: "Libro de Excel", c: "Archivo", i: "excel", fn: () => FMT.pickAny("Libro de Excel", (f) => FMT.importSource("Libro de Excel", { file: f })) }, { n: "XML", c: "Archivo", i: "qext", fn: () => FMT.pickAny("XML", (f) => FMT.importSource("XML", { file: f })) }, { n: "PDF", c: "Archivo", i: "qfiles", fn: () => FMT.pickAny("PDF", (f) => FMT.importSource("PDF", { file: f })) }, { n: "Parquet", c: "Archivo", i: "qtable", fn: () => FMT.pickAny("Parquet", (f) => FMT.importSource("Parquet", { file: f })) }, { n: "Carpeta", c: "Archivo", i: "qfolder", fn: importFolder },
-  { n: "Base de datos de SQL Server", c: "Base de datos", i: "db", dis: 1 }, { n: "Base de datos PostgreSQL", c: "Base de datos", i: "db", dis: 1 }, { n: "Base de datos MySQL", c: "Base de datos", i: "db", dis: 1 }, { n: "ODBC", c: "Base de datos", i: "db", fn: importOdbc }, { n: "SQLite", c: "Base de datos", i: "db", fn: importSqlite },
+  { n: "Base de datos de SQL Server", c: "Base de datos", i: "db", fn: () => ACT.getdata("Base de datos de SQL Server") }, { n: "Base de datos PostgreSQL", c: "Base de datos", i: "db", fn: () => ACT.getdata("Base de datos PostgreSQL") }, { n: "Base de datos MySQL", c: "Base de datos", i: "db", fn: () => ACT.getdata("Base de datos MySQL") }, { n: "ODBC", c: "Base de datos", i: "db", fn: importOdbc }, { n: "SQLite", c: "Base de datos", i: "db", fn: importSqlite },
   { n: "Web", c: "Otros", i: "search", fn: importWeb }, { n: "OData", c: "Otros", i: "db", fn: importOData }, { n: "Entrada de datos", c: "Otros", i: "enter", fn: enterData }, { n: "Consulta en blanco", c: "Otros", i: "newpage", fn: blankQuery }, { n: "Parámetro", c: "Otros", i: "qparam", fn: newParam },
 ];
 async function sourceDlg() {
   let cat = "Todo", pick = null;
-  const cats = ["Todo", "Archivo", "Base de datos", "Otros"], list = h("div", { class: "pq-tiles" }), catEl = h("div", { class: "pq-cats", role: "tablist" }), q = h("input", { placeholder: "Buscar", "aria-label": "Buscar orígenes de datos" });
+  const cats = ["Todo", "Archivo", "Base de datos", "Otros"], list = h("div", { class: "pq-tiles" }), catEl = h("div", { class: "pq-cats", role: "tablist" }), q = h("input", { placeholder: tr("Buscar"), "aria-label": tr("Buscar orígenes de datos") });
   const draw = () => {
-    catEl.replaceChildren(...cats.map((c) => h("button", { class: "ghost" + (c === cat ? " on" : ""), onclick: () => { cat = c; draw(); } }, c)));
+    catEl.replaceChildren(...cats.map((c) => h("button", { class: "ghost" + (c === cat ? " on" : ""), onclick: () => { cat = c; draw(); } }, tr(c))));
     const s = q.value.trim().toLowerCase();
-    list.replaceChildren(...CONNECTORS.filter((c) => (cat === "Todo" || c.c === cat) && (!s || c.n.toLowerCase().includes(s))).map((c) => h("button", { class: "pq-tile" + (c === pick ? " on" : "") + (c.dis ? " dis" : ""), title: c.dis ? "Aún no disponible en Binam Data" : c.n, "aria-disabled": c.dis ? "true" : null,
-      onclick: () => { if (c.dis) return; pick = c; draw(); }, ondblclick: () => { if (!c.dis) { pick = c; document.querySelector(".pq-dlg [data-ok]").click(); } } }, ico(c.i, 28), h("span", {}, c.n), c.dis ? h("small", {}, "No disponible") : null)));
+    list.replaceChildren(...CONNECTORS.filter((c) => (cat === "Todo" || c.c === cat) && (!s || (tr(c.n).toLowerCase().includes(s) || c.n.toLowerCase().includes(s)))).map((c) => h("button", { class: "pq-tile" + (c === pick ? " on" : "") + (c.dis ? " dis" : ""), title: c.dis ? tr("Aún no disponible en Binam Data") : tr(c.n), "aria-disabled": c.dis ? "true" : null,
+      onclick: () => { if (c.dis) return; pick = c; draw(); }, ondblclick: () => { if (!c.dis) { pick = c; document.querySelector(".pq-dlg [data-ok]").click(); } } }, ico(c.i, 28), h("span", {}, tr(c.n)), c.dis ? h("small", {}, tr("No disponible")) : null)));
   };
   q.addEventListener("input", draw); draw();
-  const r = await pqDlg("Obtener datos", h("div", { class: "pq-src" }, h("div", { class: "pq-srcl" }, q, catEl), list), { wide: true, ok: "Conectar", cls: "no-enter-all", onok: () => { if (!pick) throw new Error("Elige un origen de datos"); return pick; } });
+  const r = await pqDlg(tr("Obtener datos"), h("div", { class: "pq-src" }, h("div", { class: "pq-srcl" }, q, catEl), list), { wide: true, ok: tr("Conectar"), cls: "no-enter-all", onok: () => { if (!pick) throw new Error(tr("Elige un origen de datos")); return pick; } });
   if (r) await r.fn();
 }
 
@@ -1407,36 +1457,36 @@ async function manageParams(addNew) {
   const items = PQ.list.filter((q) => isParam(q.m)).map((q) => { const p = paramInfo(q.m) || { value: "", type: "Any", required: true, desc: "", list: null }; return { orig: q.name, name: q.name, ...p, sug: p.list ? "list" : "any" }; });
   const cur = PQ.list.find((q) => q.name === PQ.cur);
   let k = items.findIndex((p) => cur && p.orig === cur.name);
-  const mk = () => ({ orig: null, name: uniqName("Parámetro", items.map((x) => x.name).concat(PQ.list.map((x) => x.name))), type: "Text", value: "", required: true, desc: "", list: null, sug: "any" });
+  const mk = () => ({ orig: null, name: uniqName(tr("Parámetro"), items.map((x) => x.name).concat(PQ.list.map((x) => x.name))), type: "Text", value: "", required: true, desc: "", list: null, sug: "any" });
   if (addNew || !items.length) { items.push(mk()); k = items.length - 1; }
   if (k < 0) k = 0;
-  const left = h("div", { class: "pq-plist", role: "listbox", "aria-label": "Parámetros" }), right = h("div", { class: "pq-form pq-pr" });
+  const left = h("div", { class: "pq-plist", role: "listbox", "aria-label": tr("Parámetros") }), right = h("div", { class: "pq-form pq-pr" });
   const draw = () => {
-    left.replaceChildren(h("div", { class: "pq-pnew" }, h("button", { class: "ghost link", "data-l": "Nuevo", onclick: () => { items.push(mk()); k = items.length - 1; draw(); } }, "Nuevo")),
+    left.replaceChildren(h("div", { class: "pq-pnew" }, h("button", { class: "ghost link", "data-l": "Nuevo", onclick: () => { items.push(mk()); k = items.length - 1; draw(); } }, tr("Nuevo"))),
       ...items.map((p, i) => h("div", { class: "pq-pitem" + (i === k ? " on" : ""), role: "option", onclick: () => { k = i; draw(); } }, h("span", { class: "p123" }, "123"), h("span", { class: "nm" }, p.name),
-        i === k ? h("button", { class: "ghost x", title: "Eliminar parámetro", "aria-label": "Eliminar parámetro " + p.name, onclick: (e) => { e.stopPropagation(); items.splice(k, 1); k = Math.max(0, k - 1); draw(); } }, ico("qx", 11)) : null)));
+        i === k ? h("button", { class: "ghost x", title: tr("Eliminar parámetro"), "aria-label": tr("Eliminar parámetro ") + p.name, onclick: (e) => { e.stopPropagation(); items.splice(k, 1); k = Math.max(0, k - 1); draw(); } }, ico("qx", 11)) : null)));
     const p = items[k];
-    if (!p) { right.replaceChildren(h("p", { class: "muted" }, "No hay parámetros. Usa «Nuevo» para crear uno.")); return; }
-    const n = inp(p.name, { "aria-label": "Nombre", oninput: (e) => { p.name = e.target.value; left.querySelectorAll(".pq-pitem .nm")[k].textContent = p.name; } });
-    const d = h("textarea", { rows: 3, "aria-label": "Descripción", spellcheck: false, oninput: (e) => (p.desc = e.target.value) }, p.desc || "");
+    if (!p) { right.replaceChildren(h("p", { class: "muted" }, tr("No hay parámetros. Usa «Nuevo» para crear uno."))); return; }
+    const n = inp(p.name, { "aria-label": tr("Nombre"), oninput: (e) => { p.name = e.target.value; left.querySelectorAll(".pq-pitem .nm")[k].textContent = p.name; } });
+    const d = h("textarea", { rows: 3, "aria-label": tr("Descripción"), spellcheck: false, oninput: (e) => (p.desc = e.target.value) }, p.desc || "");
     const t = sel(PTYPES, p.type); t.onchange = () => { p.type = t.value; draw(); };
     const sg = sel([["any", "Cualquier valor"], ["list", "Lista de valores"]], p.sug); sg.onchange = () => { p.sug = sg.value; if (p.sug === "list" && !p.list) p.list = p.value === "" ? [] : [p.value]; draw(); };
-    const req = chk("Requerido", p.required); req.box.onchange = () => (p.required = req.box.checked);
-    const rows = [frow("Nombre", n), frow("Descripción", d), req, frow("Tipo", t), frow("Valores sugeridos", sg)];
+    const req = chk(tr("Requerido"), p.required); req.box.onchange = () => (p.required = req.box.checked);
+    const rows = [frow(tr("Nombre"), n), frow(tr("Descripción"), d), req, frow(tr("Tipo"), t), frow(tr("Valores sugeridos"), sg)];
     if (p.sug === "list") {
-      const ta = h("textarea", { rows: 4, "aria-label": "Lista de valores", spellcheck: false, placeholder: "Un valor por línea", oninput: (e) => { p.list = e.target.value.split("\n").map((x) => x.trim()).filter(Boolean); } }, (p.list || []).join("\n"));
+      const ta = h("textarea", { rows: 4, "aria-label": tr("Lista de valores"), spellcheck: false, placeholder: tr("Un valor por línea"), oninput: (e) => { p.list = e.target.value.split("\n").map((x) => x.trim()).filter(Boolean); } }, (p.list || []).join("\n"));
       ta.addEventListener("change", draw);
-      rows.push(frow("Lista de valores", ta));
+      rows.push(frow(tr("Lista de valores"), ta));
       const vs = sel((p.list || []).map((x) => [x, x]).concat(p.list && p.list.includes(p.value) ? [] : [[p.value, p.value]]), p.value); vs.onchange = () => (p.value = vs.value);
-      rows.push(frow("Valor actual", vs));
-    } else rows.push(frow("Valor actual", inp(p.value, { "aria-label": "Valor actual", oninput: (e) => (p.value = e.target.value) }), p.type === "Date" ? "AAAA-MM-DD" : p.type === "DateTime" ? "AAAA-MM-DD HH:MM:SS" : null));
+      rows.push(frow(tr("Valor actual"), vs));
+    } else rows.push(frow(tr("Valor actual"), inp(p.value, { "aria-label": tr("Valor actual"), oninput: (e) => (p.value = e.target.value) }), p.type === "Date" ? "AAAA-MM-DD" : p.type === "DateTime" ? "AAAA-MM-DD HH:MM:SS" : null));
     right.replaceChildren(...rows);
   };
   draw();
-  const r = await pqDlg("Administrar parámetros", h("div", { class: "pq-pm" }, left, right), { wide: true, cls: "pq-big", ok: "Aceptar", onok: () => {
+  const r = await pqDlg(tr("Administrar parámetros"), h("div", { class: "pq-pm" }, left, right), { wide: true, cls: "pq-big", ok: tr("Aceptar"), onok: () => {
     const names = items.map((p) => p.name.trim());
-    if (names.some((x) => !x)) throw new Error("Todos los parámetros necesitan nombre");
-    if (new Set(names.map((x) => x.toLowerCase())).size !== names.length) throw new Error("Los nombres de parámetro deben ser únicos");
+    if (names.some((x) => !x)) throw new Error(tr("Todos los parámetros necesitan nombre"));
+    if (new Set(names.map((x) => x.toLowerCase())).size !== names.length) throw new Error(tr("Los nombres de parámetro deben ser únicos"));
     const clash = items.find((p) => PQ.list.some((q) => q.name.toLowerCase() === p.name.trim().toLowerCase() && q.name !== p.orig));
     if (clash) throw new Error(`Ya existe una consulta llamada «${clash.name}»`);
     return items.map((p) => ({ ...p, name: p.name.trim(), m: paramM(p.value, p.type, p.required, { desc: p.desc, list: p.sug === "list" ? p.list : null }) }));
@@ -1509,7 +1559,7 @@ function mContext(v, p, force, o) {
   const kws = [...MKW].map((x) => ({ l: x, k: "kw", d: "Palabra clave", ins: x }));
   const starts = !last || (last.k === "op" && !/^[)\]}]$/.test(lt)) || (last.k === "id" && MKW.has(lt) && !/^(true|false|null)$/.test(lt));
   if (!q && !force && (!starts || !v.trim())) return null;
-  const fns = Object.keys(MCAT).map((n) => ({ l: n, m: [n, n.split(".").pop()], k: MCAT[n].p ? "fn" : "const", d: MCAT[n].p ? "Función" : "Constante", tip: MCAT[n].p ? n + "(" + MCAT[n].p.join(", ") + ")" : n, ins: n }));
+  const fns = Object.keys(MCAT).map((n) => ({ l: n, m: [n, n.split(".").pop()], k: MCAT[n].p ? "fn" : "const", d: MCAT[n].p ? tr("Función") : "Constante", tip: MCAT[n].p ? n + "(" + MCAT[n].p.join(", ") + ")" : n, ins: n }));
   return fin([...ids, ...kws, ...fns], !q);
 }
 function mSignature(v, p) {
@@ -1522,7 +1572,7 @@ function mSignature(v, p) {
   const top = st.filter((c) => MCAT[c.fn] && MCAT[c.fn].p).pop();
   if (!top) return null;
   const f = MCAT[top.fn];
-  return [h("div", { class: "dx-sg" }, sigText(top.fn, top.a)), h("div", { class: "dx-sd" }, `${f.p.length} parámetro${f.p.length === 1 ? "" : "s"}, ${f.req ?? 0} obligatorio${f.req === 1 ? "" : "s"}`)];
+  return [h("div", { class: "dx-sg" }, sigText(top.fn, top.a)), h("div", { class: "dx-sd" }, tr("{0} parámetro{1}, {2} obligatorio{3}", f.p.length, f.p.length === 1 ? "" : "s", f.req ?? 0, f.req === 1 ? "" : "s"))];
 }
 /* suggestions on any textarea that takes M */
 const mSuggest = (ta, o = {}) => {
@@ -1530,7 +1580,7 @@ const mSuggest = (ta, o = {}) => {
   return AC.attach(ta, { context: (v, p, force) => mContext(v, p, force, q), signature: mSignature, off: () => PQ.opts.intellisense === false, host: o.host, cls: { ac: "pq-ac", it: "pq-aci", sig: "pq-sigtip" } });
 };
 function mEditor(text, o = {}) {
-  const pre = h("pre", { class: "pq-hlp", "aria-hidden": "true" }), ta = h("textarea", { class: "pq-hlt", spellcheck: false, wrap: "off", "aria-label": o.label || "Editor de M" }, text);
+  const pre = h("pre", { class: "pq-hlp", "aria-hidden": "true" }), ta = h("textarea", { class: "pq-hlt", spellcheck: false, wrap: "off", "aria-label": o.label || tr("Editor de M") }, text);
   const gut = h("div", { class: "pq-gut", "aria-hidden": "true" }), body = h("div", { class: "pq-hlb" }, pre, ta);
   const el = h("div", { class: "pq-hl" + (o.wrap ? " wrap" : "") }, gut, body);
   const api = { el, ta, lines: !!o.lines, onchange: null };
@@ -1555,20 +1605,20 @@ async function advancedEditor() {
   const ed = mEditor(q.m, { lines: o.lines, wrap: o.wrap }), st = h("div", { class: "pq-syn", role: "status" });
   let t;
   const check = async () => {
-    try { await api("POST", "/api/m/run", { m: ed.ta.value, limit: 0, queries: others() }); st.className = "pq-syn ok"; st.replaceChildren(ico("qcheck", 16), "No se han detectado errores de sintaxis."); }
+    try { await api("POST", "/api/m/run", { m: ed.ta.value, limit: 0, queries: others() }); st.className = "pq-syn ok"; st.replaceChildren(ico("qcheck", 16), tr("No se han detectado errores de sintaxis.")); }
     catch (e) { st.className = "pq-syn bad"; st.replaceChildren(ico("qwarn", 16), e.message); }
   };
   ed.onchange = () => { clearTimeout(t); t = setTimeout(check, 500); };
-  const optBtn = h("button", { class: "ghost pq-advopt", "aria-haspopup": "menu", onclick: () => popAt(optBtn, [{ l: "Mostrar números de línea", on: o.lines, fn: () => { o.lines = !o.lines; ed.lines = o.lines; ed.paint(); } }, { l: "Habilitar ajuste de línea", on: o.wrap, fn: () => { o.wrap = !o.wrap; ed.el.classList.toggle("wrap", o.wrap); ed.ta.wrap = o.wrap ? "soft" : "off"; ed.paint(); } }]) }, "Opciones de presentación ", ico("caret", 9));
+  const optBtn = h("button", { class: "ghost pq-advopt", "aria-haspopup": "menu", onclick: () => popAt(optBtn, [{ l: tr("Mostrar números de línea"), on: o.lines, fn: () => { o.lines = !o.lines; ed.lines = o.lines; ed.paint(); } }, { l: tr("Habilitar ajuste de línea"), on: o.wrap, fn: () => { o.wrap = !o.wrap; ed.el.classList.toggle("wrap", o.wrap); ed.ta.wrap = o.wrap ? "soft" : "off"; ed.paint(); } }]) }, tr("Opciones de presentación "), ico("caret", 9));
   check();
-  const r = await pqDlg("Editor avanzado", h("div", { class: "pq-adwrap" }, h("div", { class: "pq-adh" }, h("h2", {}, q.name), h("span", { class: "grow" }), optBtn, h("a", { class: "pq-help", href: "https://learn.microsoft.com/powerquery-m/", target: "_blank", rel: "noopener", title: "Referencia del lenguaje M", "aria-label": "Ayuda sobre el lenguaje M" }, "?")), ed.el, st),
-    { wide: true, cls: "pq-advd no-enter-all", ok: "Listo", onok: () => ed.ta.value });
+  const r = await pqDlg("Editor avanzado", h("div", { class: "pq-adwrap" }, h("div", { class: "pq-adh" }, h("h2", {}, q.name), h("span", { class: "grow" }), optBtn, h("a", { class: "pq-help", href: "https://learn.microsoft.com/powerquery-m/", target: "_blank", rel: "noopener", title: tr("Referencia del lenguaje M"), "aria-label": tr("Ayuda sobre el lenguaje M") }, "?")), ed.el, st),
+    { wide: true, cls: "pq-advd no-enter-all", ok: tr("Listo"), onok: () => ed.ta.value });
   if (r !== null && r !== true && r !== q.m) await commit(r, 1e9);
 }
 async function queryProps() {
   const q = curQ();
   if (!q) return;
-  const v = await form("Propiedades de la consulta", [{ id: "n", label: "Nombre", value: q.name }, { id: "g", label: "Grupo", type: "select", options: [["", "(ninguno)"], ...groupNames().map((g) => [g, g])], value: q.group || "" }, { id: "l", label: "Habilitar carga en el informe", type: "check", value: !q.noload && !isParam(q.m) }],
+  const v = await form("Propiedades de la consulta", [{ id: "n", label: tr("Nombre"), value: q.name }, { id: "g", label: tr("Grupo"), type: "select", options: [["", tr("(ninguno)")], ...groupNames().map((g) => [g, g])], value: q.group || "" }, { id: "l", label: tr("Habilitar carga en el informe"), type: "check", value: !q.noload && !isParam(q.m) }],
     { check: (x) => (!x.n.trim() ? "Escribe un nombre" : "") });
   if (!v) return;
   q.noload = !v.l; q.group = v.g || null; PQ.dirty = true;
@@ -1576,7 +1626,7 @@ async function queryProps() {
 }
 async function stepSettings(i) {
   const s = PQ.steps[i];
-  const v = await form("Configuración del paso", [{ id: "n", label: "Nombre del paso", value: s.name }, { id: "e", label: "Fórmula (M)", type: "textarea", m: true, value: s.expr, rows: 6 }], { wide: true, check: (x) => (!x.n.trim() ? "Escribe un nombre" : !x.e.trim() ? "Escribe una fórmula" : x.n !== s.name && PQ.steps.some((z) => z.name === x.n) ? "Ya existe un paso con ese nombre" : "") });
+  const v = await form("Configuración del paso", [{ id: "n", label: tr("Nombre del paso"), value: s.name }, { id: "e", label: tr("Fórmula (M)"), type: "textarea", m: true, value: s.expr, rows: 6 }], { wide: true, check: (x) => (!x.n.trim() ? "Escribe un nombre" : !x.e.trim() ? tr("Escribe una fórmula") : x.n !== s.name && PQ.steps.some((z) => z.name === x.n) ? "Ya existe un paso con ese nombre" : "") });
   if (!v) return;
   await mutate((p) => { p.steps[i].expr = v.e.replace(/^\s*=\s*/, "").trim(); if (v.n !== s.name) { const old = s.name; p.steps[i].name = v.n; p.steps.forEach((z, k) => { if (k !== i) z.expr = renameIn(z.expr, old, v.n); }); p.result = renameIn(p.result, old, v.n); } }, i);
 }
@@ -1586,28 +1636,50 @@ async function applyAll(close) {
   const qe = encodeURIComponent;
   try {
     const saved = ((S.model && S.model.queries) || []).map((q) => q.name);
-    for (const n of saved) if (!PQ.list.some((q) => q.name === n)) { await api("DELETE", "/api/queries?name=" + qe(n)); if (S.model.tables.some((t) => t.name === n)) await api("DELETE", "/api/table?name=" + qe(n)); }
-    for (const q of PQ.list) { if ((q.noload || isParam(q.m)) && S.model.tables.some((t) => t.name === q.name)) await api("DELETE", "/api/table?name=" + qe(q.name)); await api("POST", "/api/queries", { name: q.name, m: q.m, group: q.group, noload: q.noload, load: false, ...(q.storage ? { storage: q.storage } : {}) }); }
+    for (const n of saved) if (!PQ.list.some((q) => q.name === n)) { await api("DELETE", "/api/queries?name=" + qe(n)); if (S.model.tables.some((t) => t.name === n)) await api("DELETE", "/api/table?keep_query=1&name=" + qe(n)); }
+    for (const q of PQ.list) { if ((q.noload || isParam(q.m)) && S.model.tables.some((t) => t.name === q.name)) await api("DELETE", "/api/table?keep_query=1&name=" + qe(q.name)); await api("POST", "/api/queries", { name: q.name, m: q.m, group: q.group, noload: q.noload, load: false, ...(q.storage ? { storage: q.storage } : {}) }); }
     const newExcelTables = PQ.list.filter(q => !q.noload && !saved.includes(q.name) && /Excel\.Workbook\s*\(/i.test(q.m)).map(q => q.name);
     S.model = await api("POST", "/api/queries/refresh", newExcelTables.length ? { newExcelTables } : undefined); if (typeof renderLoadBand === "function") renderLoadBand();
+    const notes = loadNotes(S.model);
     PQ.dirty = false;
     if (typeof renderFields === "function") renderFields();
-    toast(close ? "Consultas aplicadas al modelo" : "Cambios aplicados");
+    toast([close ? tr("Consultas aplicadas al modelo") : "Cambios aplicados", ...notes].join("\n"), notes.length > 0);
     if (close) setView("report");
-  } catch (e) { toast("No se pudieron aplicar los cambios: " + e.message, true); }
+    return true;
+  } catch (e) { toast(tr("No se pudieron aplicar los cambios: ") + e.message, true); return false; }
+}
+/* lo que la última carga dejó sin cargar: celdas con error y consultas sin columnas */
+function loadNotes(model) {
+  return [
+    ...(model.loadErrors || []).map((e) => (e.errors === 1 ? tr("{0}: 1 error. La celda con error queda en blanco.", e.table) : tr("{0}: {1} errores. Las celdas con error quedan en blanco.", e.table, e.errors))),
+    ...(model.emptyQueries || []).map((n) => tr("{0}: la consulta no devuelve ninguna columna; no se carga.", n)),
+  ];
 }
 async function closeEditor() {
   if (PQ.dirty) {
     let discard = false, later = false;
-    const d = h("button", { "data-discard": "1", onclick: (e) => { discard = true; e.target.closest(".pq-back").querySelector("[data-ok]").click(); } }, "Descartar");
-    const nw = h("button", { "data-later": "1", id: "pq-later", onclick: (e) => { later = true; e.target.closest(".pq-back").querySelector("[data-ok]").click(); } }, "Ahora no");
-    const r = await pqDlg("Cerrar el Editor de Binam Queries", h("p", { class: "pq-msg" }, "Hay cambios sin aplicar en las consultas. ¿Quieres aplicarlos al modelo antes de cerrar?"), { ok: "Aplicar", extra: h("span", { class: "pq-xtra" }, d, nw) });
+    const d = h("button", { "data-discard": "1", onclick: (e) => { discard = true; e.target.closest(".pq-back").querySelector("[data-ok]").click(); } }, tr("Descartar"));
+    const nw = h("button", { "data-later": "1", id: "pq-later", onclick: (e) => { later = true; e.target.closest(".pq-back").querySelector("[data-ok]").click(); } }, tr("Ahora no"));
+    const r = await pqDlg(tr("Cerrar el Editor de Binam Queries"), h("p", { class: "pq-msg" }, tr("Hay cambios sin aplicar en las consultas. ¿Quieres aplicarlos al modelo antes de cerrar?")), { ok: "Aplicar", extra: h("span", { class: "pq-xtra" }, d, nw) });
     if (r === null) return;
     if (later) { setView("report"); return; } /* medido en Desktop: «Not now» cierra el editor y deja la barra «Tiene cambios pendientes en sus consultas» */
     if (discard) { PQ.dirty = false; loadFromModel(true); setView("report"); return; }
     return applyAll(true);
   }
   setView("report");
+}
+function receiveQueryEdit(query) {
+  GDX.dirty.on = true;
+  const queries = S.model.queries || [];
+  const previous = queries.find((q) => q.name === query.name);
+  S.model.queries = previous ? queries.map((q) => q === previous ? query : q) : [...queries, query];
+  delete queryColsCache[query.name];
+  if (PQ.dirty) {
+    const pending = PQ.list.find((q) => q.name === query.name);
+    if (pending && pending.m === previous?.m) pending.m = query.m;
+  } else {
+    loadFromModel();
+  }
 }
 function loadFromModel(force) {
   if (PQ.dirty && !force) return;
@@ -1633,38 +1705,40 @@ function paintSel() {
 }
 const typeMenu = c => [...TYM.map(t => t === "-" ? t : {
   l: t[0], typeIcon: DECL[t[1].replace(/^type |\.Type$/g, "")], on: tyExprOf(colNames().indexOf(c)) === t[1], fn: () => A.setType(t[1])
-} ), "-", { l: "Usar configuración regional...", fn: A.typeLocale }];
-const textMenu = () => [{ l: "Formato", i: "qfmt", sub: opMenu("t", "format") }, { l: "Extraer", i: "qext", sub: opMenu("t", "extract") }];
+} ), "-", { l: tr("Usar configuración regional..."), fn: A.typeLocale }];
+const textMenu = () => [{ l: tr("Formato"), i: "qfmt", sub: opMenu("t", "format") }, { l: tr("Extraer"), i: "qext", sub: opMenu("t", "extract") }];
 const dateMenu = (m) => opMenu(m, "date");
 function colMenu(c) {
   const i = colNames().indexOf(c), k = tyKey(i), txt = k === "text" || k === "any", num = isNumKey(k), dt = /date/.test(k);
   if (!PQ.selCols.includes(c)) selectCol(c, {});
   return [
-    { l: "Copiar", fn: () => navigator.clipboard && navigator.clipboard.writeText(PQ.selCols.join("\n")).catch(() => {}) }, "-",
-    { l: "Quitar columnas", i: "qdel", fn: () => A.removeCols() }, { l: "Quitar otras columnas", fn: () => A.keepCols() }, { l: "Duplicar columna", i: "qdup", fn: () => A.dup() }, { l: "Quitar duplicados", fn: () => A.distinct() }, "-",
-    { l: "Cambiar tipo", i: "qtype", sub: typeMenu(c) },
-    { l: "Transformar", sub: [...(txt ? textMenu() : []), ...(num ? [{ l: "Estándar", sub: opMenu("t", "std") }, { l: "Redondeo", sub: opMenu("t", "round") }, { l: "Información", sub: opMenu("t", "info") }] : []), ...(dt ? [{ l: "Fecha", sub: dateMenu("t") }] : []), ...(!txt && !num && !dt ? [{ l: "(sin transformaciones para este tipo)", dis: true }] : [])] },
-    { l: "Reemplazar los valores", i: "qreplace", fn: () => A.replaceVals() }, { l: "Reemplazar errores", fn: () => A.replaceErrors() },
-    { l: "Rellenar", i: "qfilld", sub: [{ l: "Hacia abajo", fn: () => A.fill("down") }, { l: "Hacia arriba", fn: () => A.fill("up") }] },
-    { l: "Dividir columna", i: "qsplit", sub: [{ l: "Por delimitador", fn: () => A.splitDelim() }, { l: "Por número de caracteres", fn: () => A.splitLen() }] },
-    { l: "Agrupar por...", i: "qgroup", fn: () => A.group() }, "-",
-    { l: "Dinamizar columnas", i: "qpivot", fn: () => A.pivot() }, { l: "Anular dinamización de columnas", i: "qunpivot", sub: [{ l: "Anular dinamización de columnas", fn: () => A.unpivot() }, { l: "Anular dinamización de otras columnas", fn: () => A.unpivot("other") }] }, "-",
-    { l: "Mover", sub: [{ l: "Izquierda", fn: () => A.move("left") }, { l: "Derecha", fn: () => A.move("right") }, { l: "Al principio", fn: () => A.move("start") }, { l: "Al final", fn: () => A.move("end") }] },
-    { l: "Cambiar nombre...", fn: () => A.rename(c) },
+    { l: tr("Copiar"), fn: () => navigator.clipboard && navigator.clipboard.writeText(PQ.selCols.join("\n")).catch(() => {}) }, "-",
+    { l: tr("Quitar columnas"), i: "qdel", fn: () => A.removeCols() }, { l: tr("Quitar otras columnas"), fn: () => A.keepCols() }, { l: tr("Duplicar columna"), i: "qdup", fn: () => A.dup() }, { l: tr("Quitar duplicados"), fn: () => A.distinct() }, "-",
+    { l: tr("Cambiar tipo"), i: "qtype", sub: typeMenu(c) },
+    { l: tr("Transformar"), sub: [...(txt ? textMenu() : []), ...(num ? [{ l: tr("Estándar"), sub: opMenu("t", "std") }, { l: tr("Redondeo"), sub: opMenu("t", "round") }, { l: tr("Información"), sub: opMenu("t", "info") }] : []), ...(dt ? [{ l: tr("Fecha"), sub: dateMenu("t") }] : []), ...(!txt && !num && !dt ? [{ l: tr("(sin transformaciones para este tipo)"), dis: true }] : [])] },
+    { l: tr("Reemplazar los valores"), i: "qreplace", fn: () => A.replaceVals() }, { l: tr("Reemplazar errores"), fn: () => A.replaceErrors() },
+    { l: tr("Rellenar"), i: "qfilld", sub: [{ l: tr("Hacia abajo"), fn: () => A.fill("down") }, { l: tr("Hacia arriba"), fn: () => A.fill("up") }] },
+    { l: tr("Dividir columna"), i: "qsplit", sub: [{ l: tr("Por delimitador"), fn: () => A.splitDelim() }, { l: tr("Por número de caracteres"), fn: () => A.splitLen() }] },
+    { l: tr("Agrupar por..."), i: "qgroup", fn: () => A.group() }, "-",
+    { l: tr("Dinamizar columnas"), i: "qpivot", fn: () => A.pivot() }, { l: tr("Anular dinamización de columnas"), i: "qunpivot", sub: [{ l: tr("Anular dinamización de columnas"), fn: () => A.unpivot() }, { l: tr("Anular dinamización de otras columnas"), fn: () => A.unpivot("other") }] }, "-",
+    { l: tr("Mover"), sub: [{ l: tr("Izquierda"), fn: () => A.move("left") }, { l: tr("Derecha"), fn: () => A.move("right") }, { l: tr("Al principio"), fn: () => A.move("start") }, { l: tr("Al final"), fn: () => A.move("end") }] },
+    { l: tr("Cambiar nombre..."), fn: () => A.rename(c) },
   ];
 }
+// último paso de ordenación o filtro que nombra la columna (-1: ninguno)
+const colStep = (fn, c) => PQ.steps.map((s) => s.expr.startsWith(fn + "(") && (s.expr.includes(mStr(c)) || s.expr.includes("[" + c + "]") || s.expr.includes("[#" + mStr(c) + "]"))).lastIndexOf(true);
 function filterPop(anchor, c, i) {
   const k = tyKey(i), kind = colKind(i), s = colStats(i), isD = /date/.test(k), isN = isNumKey(k) || kind === "int" || kind === "number";
-  const ft = isD ? "Filtros de fecha" : isN ? "Filtros de número" : "Filtros de texto";
-  const sub = (isD || isN ? [["=", "Es igual a..."], ["<>", "No es igual a..."], [">", isD ? "Es posterior a..." : "Es mayor que..."], [">=", isD ? "Es posterior o igual a..." : "Es mayor o igual que..."], ["<", isD ? "Es anterior a..." : "Es menor que..."], ["<=", isD ? "Es anterior o igual a..." : "Es menor o igual que..."]]
-    : [["=", "Es igual a..."], ["<>", "No es igual a..."], ["starts", "Comienza por..."], ["nstarts", "No comienza por..."], ["ends", "Termina con..."], ["nends", "No termina con..."], ["contains", "Contiene..."], ["ncontains", "No contiene..."]]).map(([o, l]) => ({ l, fn: () => A.filterDlg(c, o) }));
-  const menu = menuEl([{ l: "Orden ascendente", i: "qsortaz", fn: () => A.sort(true, [c]) }, { l: "Orden descendente", i: "qsortza", fn: () => A.sort(false, [c]) }, { l: "Borrar orden", dis: true }, "-", { l: "Borrar filtro", dis: true }, { l: "Quitar vacíos", fn: () => A.removeEmptyOf(c) }, { l: ft, sub }]);
+  const ft = isD ? tr("Filtros de fecha") : isN ? tr("Filtros de número") : tr("Filtros de texto");
+  const sub = (isD || isN ? [["=", "Es igual a..."], ["<>", tr("No es igual a...")], [">", isD ? "Es posterior a..." : tr("Es mayor que...")], [">=", isD ? "Es posterior o igual a..." : tr("Es mayor o igual que...")], ["<", isD ? "Es anterior a..." : tr("Es menor que...")], ["<=", isD ? "Es anterior o igual a..." : tr("Es menor o igual que...")]]
+    : [["=", "Es igual a..."], ["<>", tr("No es igual a...")], ["starts", "Comienza por..."], ["nstarts", "No comienza por..."], ["ends", "Termina con..."], ["nends", "No termina con..."], ["contains", "Contiene..."], ["ncontains", "No contiene..."]]).map(([o, l]) => ({ l, fn: () => A.filterDlg(c, o) }));
+  const menu = menuEl([{ l: tr("Orden ascendente"), i: "qsortaz", fn: () => A.sort(true, [c]) }, { l: tr("Orden descendente"), i: "qsortza", fn: () => A.sort(false, [c]) }, { l: tr("Borrar orden"), dis: colStep("Table.Sort", c) < 0, fn: () => deleteStep(colStep("Table.Sort", c)) }, "-", { l: tr("Borrar filtro"), dis: colStep("Table.SelectRows", c) < 0, fn: () => deleteStep(colStep("Table.SelectRows", c)) }, { l: tr("Quitar vacíos"), fn: () => A.removeEmptyOf(c) }, { l: ft, sub }]);
   menu.classList.remove("pq-pop"); menu.classList.add("pq-inline");
   const ents = [...s.cnt.entries()].sort((a, b) => (typeof a[0] === "number" && typeof b[0] === "number" ? a[0] - b[0] : String(a[0]).localeCompare(String(b[0]), "es")));
   const items = ents.map(([v, n]) => ({ v, n, on: true }));
   const nulls = PQ.run.rows.filter((r) => r[i] === null).length;
   if (nulls) items.push({ v: null, n: nulls, on: true });
-  const search = h("input", { placeholder: "Buscar", "aria-label": "Buscar valores", class: "pq-fsearch" }), list = h("div", { class: "pq-flist" }), all = h("input", { type: "checkbox", checked: true });
+  const search = h("input", { placeholder: tr("Buscar"), "aria-label": tr("Buscar valores"), class: "pq-fsearch" }), list = h("div", { class: "pq-flist" }), all = h("input", { type: "checkbox", checked: true });
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     list.replaceChildren(h("label", { class: "pq-chk strong" }, all, "(Seleccionar todo)"), ...items.filter((x) => !q || String(x.v === null ? "(null)" : x.v === "" ? "(vacío)" : showCell(x.v, kind)).toLowerCase().includes(q)).map((x) => {
@@ -1674,15 +1748,15 @@ function filterPop(anchor, c, i) {
   };
   all.addEventListener("change", () => { items.forEach((x) => (x.on = all.checked)); draw(); });
   search.addEventListener("input", draw); draw();
-  const ok = h("button", { class: "primary", onclick: () => { const inc = items.filter((x) => x.on).map((x) => x.v), exc = items.filter((x) => !x.on).map((x) => x.v); closePop(); if (!exc.length) return; if (!inc.length) { toast("Elige al menos un valor", true); return; } A.filterValues(c, inc, exc); } }, "Aceptar");
+  const ok = h("button", { class: "primary", onclick: () => { const inc = items.filter((x) => x.on).map((x) => x.v), exc = items.filter((x) => !x.on).map((x) => x.v); closePop(); if (!exc.length) return; if (!inc.length) { toast(tr("Elige al menos un valor"), true); return; } A.filterValues(c, inc, exc); } }, tr("Aceptar"));
   closePop();
-  POP = h("div", { class: "pq-pop pq-filter" }, menu, h("div", { class: "pq-sep" }), search, list, h("div", { class: "pq-fnote" }, PQ.run.total > PQ.run.rows.length ? "La lista puede estar incompleta (primeras 1000 filas)." : `${s.distinct} valores distintos`), h("div", { class: "pq-ff" }, ok, h("button", { onclick: closePop }, "Cancelar")));
+  POP = h("div", { class: "pq-pop pq-filter" }, menu, h("div", { class: "pq-sep" }), search, list, h("div", { class: "pq-fnote" }, PQ.run.total > PQ.run.rows.length ? tr("La lista puede estar incompleta (primeras 1000 filas).") : `${s.distinct} valores distintos`), h("div", { class: "pq-ff" }, ok, h("button", { onclick: closePop }, tr("Cancelar"))));
   const r = anchor.getBoundingClientRect(); popPlace(POP, Math.max(4, r.left - 180), r.bottom + 2);
   search.focus();
 }
 function stepMenu(i) {
-  return [{ l: "Editar configuración", i: "qgear", dis: !hasGear(i), fn: () => stepGear(i) }, { l: "Editar fórmula", fn: () => stepSettings(i) }, { l: "Cambiar nombre", fn: () => startStepRename(i) }, { l: "Eliminar", i: "qdel", fn: () => deleteStep(i) }, { l: "Eliminar hasta el final", fn: () => deleteStep(i, true) }, "-",
-    { l: "Insertar paso después", fn: () => insertAfter(i) }, { l: "Mover hacia arriba", dis: i === 0, fn: () => moveStep(i, -1) }, { l: "Mover hacia abajo", dis: i === PQ.steps.length - 1, fn: () => moveStep(i, 1) }];
+  return [{ l: tr("Editar configuración"), i: "qgear", dis: !hasGear(i), fn: () => stepGear(i) }, { l: tr("Editar fórmula"), fn: () => stepSettings(i) }, { l: tr("Cambiar nombre"), fn: () => startStepRename(i) }, { l: tr("Eliminar"), i: "qdel", fn: () => deleteStep(i) }, { l: tr("Eliminar hasta el final"), fn: () => deleteStep(i, true) }, "-",
+    { l: tr("Insertar paso después"), fn: () => insertAfter(i) }, { l: tr("Mover hacia arriba"), dis: i === 0, fn: () => moveStep(i, -1) }, { l: tr("Mover hacia abajo"), dis: i === PQ.steps.length - 1, fn: () => moveStep(i, 1) }];
 }
 const SCALAR_LIT = /^\s*(-?\d+(?:\.\d+)?|"(?:[^"]|"")*"|true|false)\s*$/;
 function toParam(q) {
@@ -1690,25 +1764,25 @@ function toParam(q) {
   q.m = paramM(/^"/.test(lit) ? lit.slice(1, -1).replace(/""/g, '"') : lit, ty, true); q.noload = true; touch(); if (PQ.cur === q.name) { PQ.sel = 1e9; refresh(); }
 }
 function moveQuery(q, d) { const k = PQ.list.indexOf(q), j = k + d; if (j < 0 || j >= PQ.list.length) return; PQ.list.splice(k, 1); PQ.list.splice(j, 0, q); PQ.dirty = true; renderQueries(); }
-function pasteQuery() { const c = PQ.clip; if (c) return newQuery(c.name + " (2)", c.m, c.group); }
+function pasteQuery() { const c = PQ.clip; if (c) return newQuery(c.name + " (2)", c.m, c.group, true); }
 function queryMenu(q) {
-  return [{ l: "Copiar", fn: () => { PQ.clip = { name: q.name, m: q.m, group: q.group }; navigator.clipboard && navigator.clipboard.writeText(q.m).catch(() => {}); } }, { l: "Pegar", dis: !PQ.clip, fn: pasteQuery }, "-",
-    { l: "Eliminar", i: "qx", fn: () => deleteQuery(q) }, { l: "Cambiar nombre", fn: () => startQueryRename(q.name) },
-    { l: "Habilitar carga", on: !q.noload && !isParam(q.m), dis: isParam(q.m), fn: () => { q.noload = !q.noload; touch(); } },
-    { l: "Incluir en la actualización del informe", on: !q.norefresh && !isParam(q.m), dis: isParam(q.m) || q.noload, fn: () => { q.norefresh = !q.norefresh; touch(); } }, "-",
-    { l: "Duplicar", i: "qdup", fn: () => dupQuery(q) }, { l: "Referencia", i: "qmerge", fn: () => refQuery(q) },
-    { l: "Mover al grupo", sub: [{ l: "Nuevo grupo...", fn: () => groupQuery(q, "\u0000new") }, { l: "Otras consultas (sin grupo)", fn: () => groupQuery(q, null) }, ...groupNames().map((g) => ({ l: g, on: q.group === g, fn: () => groupQuery(q, g) }))] },
-    { l: "Mover hacia arriba", dis: PQ.list.indexOf(q) === 0, fn: () => moveQuery(q, -1) }, { l: "Mover hacia abajo", dis: PQ.list.indexOf(q) === PQ.list.length - 1, fn: () => moveQuery(q, 1) }, "-",
-    { l: "Crear función...", dis: true, tip: "Aún no disponible en Binam Data: escribe «(x) => …» en el Editor avanzado" }, { l: "Convertir en parámetro", dis: isParam(q.m) || !SCALAR_LIT.test(q.m), fn: () => toParam(q) }, "-",
-    { l: "Editor avanzado", i: "qadv", fn: () => { PQ.cur = q.name; refresh().then(advancedEditor); } }, { l: "Propiedades...", i: "qprops", fn: () => { PQ.cur = q.name; refresh().then(queryProps); } }];
+  return [{ l: tr("Copiar"), fn: () => { PQ.clip = { name: q.name, m: q.m, group: q.group }; navigator.clipboard && navigator.clipboard.writeText(q.m).catch(() => {}); } }, { l: tr("Pegar"), dis: !PQ.clip, fn: pasteQuery }, "-",
+    { l: tr("Eliminar"), i: "qx", fn: () => deleteQuery(q) }, { l: tr("Cambiar nombre"), fn: () => startQueryRename(q.name) },
+    { l: tr("Habilitar carga"), on: !q.noload && !isParam(q.m), dis: isParam(q.m), fn: () => { q.noload = !q.noload; touch(); } },
+    { l: tr("Incluir en la actualización del informe"), on: !q.norefresh && !isParam(q.m), dis: isParam(q.m) || q.noload, fn: () => { q.norefresh = !q.norefresh; touch(); } }, "-",
+    { l: tr("Duplicar"), i: "qdup", fn: () => dupQuery(q) }, { l: tr("Referencia"), i: "qmerge", fn: () => refQuery(q) },
+    { l: tr("Mover al grupo"), sub: [{ l: tr("Nuevo grupo..."), fn: () => groupQuery(q, "\u0000new") }, { l: tr("Otras consultas (sin grupo)"), fn: () => groupQuery(q, null) }, ...groupNames().map((g) => ({ l: g, raw: true, on: q.group === g, fn: () => groupQuery(q, g) }))] },
+    { l: tr("Mover hacia arriba"), dis: PQ.list.indexOf(q) === 0, fn: () => moveQuery(q, -1) }, { l: tr("Mover hacia abajo"), dis: PQ.list.indexOf(q) === PQ.list.length - 1, fn: () => moveQuery(q, 1) }, "-",
+    { l: tr("Crear función..."), dis: isParam(q.m), fn: () => createFunction(q) }, { l: tr("Convertir en parámetro"), dis: isParam(q.m) || !SCALAR_LIT.test(q.m), fn: () => toParam(q) }, "-",
+    { l: tr("Editor avanzado"), i: "qadv", fn: () => { PQ.cur = q.name; refresh().then(advancedEditor); } }, { l: tr("Propiedades..."), i: "qprops", fn: () => { PQ.cur = q.name; refresh().then(queryProps); } }];
 }
 function groupMenu(g) {
-  return [{ l: "Cambiar nombre", fn: async () => { const v = await form("Cambiar nombre del grupo", [{ id: "n", label: "Nombre del grupo", value: g }], { check: (x) => (x.n.trim() ? "" : "Escribe un nombre") }); if (v) { PQ.list.forEach((q) => { if (q.group === g) q.group = v.n.trim(); }); PQ.groups = PQ.groups.map((x) => (x === g ? v.n.trim() : x)); PQ.dirty = true; renderQueries(); } } },
-    { l: "Eliminar grupo", i: "qx", fn: () => { PQ.list.forEach((q) => { if (q.group === g) q.group = null; }); PQ.groups = PQ.groups.filter((x) => x !== g); PQ.dirty = true; renderQueries(); } },
-    { l: "Nuevo grupo...", fn: async () => { const v = await form("Nuevo grupo", [{ id: "n", label: "Nombre del grupo", value: "" }], { check: (x) => (x.n.trim() ? "" : "Escribe un nombre") }); if (v) { PQ.groups.push(v.n.trim()); renderQueries(); } } }];
+  return [{ l: tr("Cambiar nombre"), fn: async () => { const v = await form("Cambiar nombre del grupo", [{ id: "n", label: tr("Nombre del grupo"), value: g }], { check: (x) => (x.n.trim() ? "" : "Escribe un nombre") }); if (v) { PQ.list.forEach((q) => { if (q.group === g) q.group = v.n.trim(); }); PQ.groups = PQ.groups.map((x) => (x === g ? v.n.trim() : x)); PQ.dirty = true; renderQueries(); } } },
+    { l: tr("Eliminar grupo"), i: "qx", fn: () => { PQ.list.forEach((q) => { if (q.group === g) q.group = null; }); PQ.groups = PQ.groups.filter((x) => x !== g); PQ.dirty = true; renderQueries(); } },
+    { l: tr("Nuevo grupo..."), fn: async () => { const v = await form("Nuevo grupo", [{ id: "n", label: tr("Nombre del grupo"), value: "" }], { check: (x) => (x.n.trim() ? "" : "Escribe un nombre") }); if (v) { PQ.groups.push(v.n.trim()); renderQueries(); } } }];
 }
 function inlineEdit(el, cur, done) {
-  const i = inp(cur, { class: "pq-ren", "aria-label": "Nuevo nombre" });
+  const i = inp(cur, { class: "pq-ren", "aria-label": tr("Nuevo nombre") });
   el.replaceChildren(i); i.focus(); i.select();
   let fin = false;
   const end = (ok) => { if (fin) return; fin = true; i.classList.remove("pq-ren"); ok && done(i.value); if (!ok) pqRender(); };
@@ -1726,16 +1800,16 @@ const toggle = (k) => () => { PQ.opts[k] = !PQ.opts[k]; layout(); pqRender(); };
 const Bt = (l, i, fn, o = {}) => ({ l, i, fn, ...o });
 const mn = (items) => () => items;
 const sub = (l, items, o = {}) => ({ l, sub: items, ...o });
-const moveMenu = () => [{ l: "Izquierda", fn: () => A.move("left") }, { l: "Derecha", fn: () => A.move("right") }, { l: "Al principio", fn: () => A.move("start") }, { l: "Al final", fn: () => A.move("end") }];
-const splitMenu = () => [{ l: "Por delimitador", fn: A.splitDelim }, { l: "Por número de caracteres", fn: A.splitLen }, { l: "Por posiciones", fn: A.splitPos }, "-",
-  { l: "Por: de minúsculas a mayúsculas", fn: () => A.splitTrans("lu") }, { l: "Por: de mayúsculas a minúsculas", fn: () => A.splitTrans("ul") }, { l: "Por: de dígito a no dígito", fn: () => A.splitTrans("dn") }, { l: "Por: de no dígito a dígito", fn: () => A.splitTrans("nd") }];
-const hdrMenu = () => [{ l: "Usar la primera fila como encabezados", fn: A.promote }, { l: "Usar los encabezados como primera fila", fn: A.demote }];
-const typeMenu2 = () => [...TYM.map((t) => (t === "-" ? t : { l: t[0], fn: () => A.setType(t[1]) })), "-", { l: "Usar configuración regional...", fn: A.typeLocale }];
-const keepRowsMenu = () => [{ l: "Conservar las primeras filas...", fn: A.keepTop }, { l: "Conservar las últimas filas...", fn: A.keepBottom }, { l: "Conservar rango de filas...", fn: A.keepRange }, "-", { l: "Conservar duplicados", dis: true, tip: "Aún no disponible en Binam Data" }, { l: "Conservar errores", fn: A.keepErrors }];
-const dropRowsMenu = () => [{ l: "Quitar las filas superiores...", fn: A.dropTop }, { l: "Quitar las filas inferiores...", fn: A.dropBottom }, { l: "Quitar filas alternas...", fn: A.alternate }, "-", { l: "Quitar duplicados", fn: A.distinct }, { l: "Quitar filas en blanco", fn: A.dropBlank }, { l: "Quitar errores", fn: A.removeErrors }];
-const newSourceMenu = () => [{ hd: "Más comunes" }, { l: "Libro de Excel", i: "excel", big: true, fn: importExcel }, { l: "SQL Server", i: "db", big: true, dis: true }, { l: "Analysis Services", i: "db", big: true, dis: true }, { l: "Texto o CSV", i: "qtable", big: true, fn: CONNECTORS[0].fn },
-  { l: "Web", i: "search", big: true, fn: importWeb }, { l: "Fuente OData", i: "qfiles", big: true, dis: true }, { l: "Consulta en blanco", i: "newpage", big: true, fn: blankQuery }, "-", { l: "Más...", fn: sourceDlg }];
-const closeMenu = () => [{ l: "Cerrar y aplicar", fn: () => applyAll(true) }, { l: "Aplicar", fn: () => applyAll(false) }, { l: "Cerrar", fn: closeEditor }];
+const moveMenu = () => [{ l: tr("Izquierda"), fn: () => A.move("left") }, { l: tr("Derecha"), fn: () => A.move("right") }, { l: tr("Al principio"), fn: () => A.move("start") }, { l: tr("Al final"), fn: () => A.move("end") }];
+const splitMenu = () => [{ l: tr("Por delimitador"), fn: A.splitDelim }, { l: tr("Por número de caracteres"), fn: A.splitLen }, { l: tr("Por posiciones"), fn: A.splitPos }, "-",
+  { l: tr("Por: de minúsculas a mayúsculas"), fn: () => A.splitTrans("lu") }, { l: tr("Por: de mayúsculas a minúsculas"), fn: () => A.splitTrans("ul") }, { l: tr("Por: de dígito a no dígito"), fn: () => A.splitTrans("dn") }, { l: tr("Por: de no dígito a dígito"), fn: () => A.splitTrans("nd") }];
+const hdrMenu = () => [{ l: tr("Usar la primera fila como encabezados"), fn: A.promote }, { l: tr("Usar los encabezados como primera fila"), fn: A.demote }];
+const typeMenu2 = () => [...TYM.map((t) => (t === "-" ? t : { l: t[0], fn: () => A.setType(t[1]) })), "-", { l: tr("Usar configuración regional..."), fn: A.typeLocale }];
+const keepRowsMenu = () => [{ l: tr("Conservar las primeras filas..."), fn: A.keepTop }, { l: tr("Conservar las últimas filas..."), fn: A.keepBottom }, { l: tr("Conservar rango de filas..."), fn: A.keepRange }, "-", { l: tr("Conservar duplicados"), fn: A.keepDups }, { l: tr("Conservar errores"), fn: A.keepErrors }];
+const dropRowsMenu = () => [{ l: tr("Quitar las filas superiores..."), fn: A.dropTop }, { l: tr("Quitar las filas inferiores..."), fn: A.dropBottom }, { l: tr("Quitar filas alternas..."), fn: A.alternate }, "-", { l: tr("Quitar duplicados"), fn: A.distinct }, { l: tr("Quitar filas en blanco"), fn: A.dropBlank }, { l: tr("Quitar errores"), fn: A.removeErrors }];
+const newSourceMenu = () => [{ hd: "Más comunes" }, { l: tr("Libro de Excel"), i: "excel", big: true, fn: importExcel }, { l: "SQL Server", i: "db", big: true, fn: () => ACT.getdata("Base de datos de SQL Server") }, { l: "Analysis Services", i: "db", big: true, dis: true }, { l: tr("Texto o CSV"), i: "qtable", big: true, fn: CONNECTORS[0].fn },
+  { l: "Web", i: "search", big: true, fn: importWeb }, { l: tr("Fuente OData"), i: "qfiles", big: true, fn: importOData }, { l: tr("Consulta en blanco"), i: "newpage", big: true, fn: blankQuery }, "-", { l: tr("Más..."), fn: sourceDlg }];
+const closeMenu = () => [{ l: tr("Cerrar y aplicar"), fn: () => applyAll(true) }, { l: tr("Aplicar"), fn: () => applyAll(false) }, { l: tr("Cerrar"), fn: closeEditor }];
 const stdGroup = (mode) => [
   G2(mode === "t" ? "Columna de texto" : "De texto", ...(mode === "t" ? [Bt("Dividir\ncolumna", "qsplit", null, { big: true, menu: splitMenu, need: "col" })] : []), Bt("Formato", "qfmt", null, { big: true, menu: mn(opMenu(mode, "format")), need: "col" }),
     [Bt("Combinar columnas", "qdup", A.combineCols, { need: "cols" }), Bt("Extraer", "qext", null, { menu: mn(opMenu(mode, "extract")), need: "col" }), Bt("Analizar", "qadv", null, { menu: mn(opMenu(mode, "parse")), need: "col" })]),
@@ -1746,33 +1820,33 @@ const stdGroup = (mode) => [
 function tabGroups(tab) {
   const typeBtn = (o) => Bt("Tipo de datos: Cualquiera", "qtype", null, { menu: typeMenu2, need: "col", dyn: "type", ...o });
   const consulta = () => G2("Consulta",
-    Bt("Actualizar\nvista previa", "refresh", () => refresh(), { big: true, menu: () => [{ l: "Actualizar vista previa", fn: () => refresh() }, { l: "Actualizar todo", fn: () => refreshAll() }, { l: "Cancelar actualización", dis: true, tip: "No hay ninguna actualización en curso" }] }),
+    Bt("Actualizar\nvista previa", "refresh", () => refresh(), { big: true, menu: () => [{ l: tr("Actualizar vista previa"), fn: () => refresh() }, { l: tr("Actualizar todo"), fn: () => refreshAll() }, { l: tr("Cancelar actualización"), dis: true, tip: tr("No hay ninguna actualización en curso") }] }),
     [Bt("Propiedades", "qprops", queryProps, { need: "q" }), Bt("Editor avanzado", "qadv", advancedEditor, { need: "q" }),
-      Bt("Administrar", "qmanage", null, { menu: () => [{ l: "Eliminar", i: "qx", fn: () => curQ() && deleteQuery(curQ()) }, { l: "Duplicar", i: "qdup", fn: () => curQ() && dupQuery(curQ()) }, { l: "Referencia", i: "qmerge", fn: () => curQ() && refQuery(curQ()) }], need: "q" })]);
+      Bt("Administrar", "qmanage", null, { menu: () => [{ l: tr("Eliminar"), i: "qx", fn: () => curQ() && deleteQuery(curQ()) }, { l: tr("Duplicar"), i: "qdup", fn: () => curQ() && dupQuery(curQ()) }, { l: tr("Referencia"), i: "qmerge", fn: () => curQ() && refQuery(curQ()) }], need: "q" })]);
   switch (tab) {
     case "Inicio": return [
       G2("Cerrar", Bt("Cerrar y\naplicar", "save", () => applyAll(true), { big: true, menu: closeMenu, split: true })),
       G2("Nueva consulta", Bt("Nuevo\norigen", "qsrc", null, { big: true, menu: newSourceMenu }), Bt("Orígenes\nrecientes", "recent", null, { big: true, menu: recentMenu }), Bt("Especificar\ndatos", "enter", enterData, { big: true })),
       G2("Orígenes de datos", Bt("Configuración de\norigen de datos", "qgear", dataSourceSettings, { big: true })),
-      G2("Parámetros", Bt("Administrar\nparámetros", "qparam", null, { big: true, menu: () => [{ l: "Administrar parámetros", fn: () => manageParams(false) }, { l: "Editar parámetros", fn: editParams }, { l: "Parámetro nuevo", fn: () => manageParams(true) }] })),
+      G2("Parámetros", Bt("Administrar\nparámetros", "qparam", null, { big: true, menu: () => [{ l: tr("Administrar parámetros"), fn: () => manageParams(false) }, { l: tr("Editar parámetros"), fn: editParams }, { l: tr("Parámetro nuevo"), fn: () => manageParams(true) }] })),
       G2("Datos de salida", Bt("Exportar los resultados\nde la consulta", "table", exportResults, { big: true, need: "tbl" })),
       consulta(),
-      G2("Administrar columnas", Bt("Elegir\ncolumnas", "qchoose", A.chooseCols, { big: true, need: "tbl", menu: () => [{ l: "Elegir columnas...", fn: A.chooseCols }, { l: "Ir a columna...", fn: A.gotoCol }], split: true }), Bt("Quitar\ncolumnas", "qdel", A.removeCols, { big: true, need: "col", menu: () => [{ l: "Quitar columnas", fn: A.removeCols }, { l: "Quitar otras columnas", fn: A.keepCols }], split: true })),
+      G2("Administrar columnas", Bt("Elegir\ncolumnas", "qchoose", A.chooseCols, { big: true, need: "tbl", menu: () => [{ l: tr("Elegir columnas..."), fn: A.chooseCols }, { l: tr("Ir a columna..."), fn: A.gotoCol }], split: true }), Bt("Quitar\ncolumnas", "qdel", A.removeCols, { big: true, need: "col", menu: () => [{ l: tr("Quitar columnas"), fn: A.removeCols }, { l: tr("Quitar otras columnas"), fn: A.keepCols }], split: true })),
       G2("Reducir filas", Bt("Conservar\nfilas", "qrows", null, { big: true, menu: keepRowsMenu, need: "tbl" }), Bt("Quitar\nfilas", "qdel", null, { big: true, menu: dropRowsMenu, need: "tbl" })),
-      G2("Ordenar", [Bt("", "qsortaz", () => A.sort(true), { need: "col", tip: "Orden ascendente" }), Bt("", "qsortza", () => A.sort(false), { need: "col", tip: "Orden descendente" })]),
+      G2("Ordenar", [Bt("", "qsortaz", () => A.sort(true), { need: "col", tip: tr("Orden ascendente") }), Bt("", "qsortza", () => A.sort(false), { need: "col", tip: tr("Orden descendente") })]),
       G2("Transformar", Bt("Dividir\ncolumna", "qsplit", null, { big: true, menu: splitMenu, need: "col" }), Bt("Agrupar\npor", "qgroup", A.group, { big: true, need: "tbl" }), [typeBtn(), Bt("Usar la primera fila como encabezados", "qhdr", A.promote, { need: "tbl", menu: hdrMenu, split: true }), Bt("Reemplazar los valores", "qreplace", A.replaceVals, { need: "col" })]),
-      G2("Combinar", Bt("Combinar\nconsultas", "qmerge", null, { big: true, need: "tbl", menu: () => [{ l: "Combinar consultas", fn: () => A.merge(false) }, { l: "Combinar consultas como nuevas", fn: () => A.merge(true) }] }), Bt("Anexar\nconsultas", "qappend", null, { big: true, need: "tbl", menu: () => [{ l: "Anexar consultas", fn: () => A.append(false) }, { l: "Anexar consultas como nuevas", fn: () => A.append(true) }] }), Bt("Combinar\narchivos", "qfiles", null, { big: true, dis: true, tip: "Combinar archivos (requiere una columna binaria)" }))];
+      G2("Combinar", Bt("Combinar\nconsultas", "qmerge", null, { big: true, need: "tbl", menu: () => [{ l: tr("Combinar consultas"), fn: () => A.merge(false) }, { l: tr("Combinar consultas como nuevas"), fn: () => A.merge(true) }] }), Bt("Anexar\nconsultas", "qappend", null, { big: true, need: "tbl", menu: () => [{ l: tr("Anexar consultas"), fn: () => A.append(false) }, { l: tr("Anexar consultas como nuevas"), fn: () => A.append(true) }] }), Bt("Combinar\narchivos", "qfiles", null, { big: true, dis: true, tip: tr("Combinar archivos (requiere una columna binaria)") }))];
     case "Transformar": return [
       G2("Tabla", Bt("Agrupar\npor", "qgroup", A.group, { big: true, need: "tbl" }), Bt("Usar la primera fila\ncomo encabezados", "qhdr", A.promote, { big: true, need: "tbl", menu: hdrMenu, split: true }), [Bt("Transponer", "qtrans", A.transpose, { need: "tbl" }), Bt("Invertir filas", "qrows", A.reverse, { need: "tbl" }), Bt("Contar filas", "calc", A.countRows, { need: "tbl" })]),
       G2("Cualquier columna", [typeBtn(), Bt("Detectar tipo de datos", "qtype", A.detect, { need: "tbl" }), Bt("Cambiar nombre", "textbox", () => A.rename(), { need: "col" })],
-        [Bt("", "qreplace", null, { need: "col", tip: "Reemplazar valores", menu: () => [{ l: "Reemplazar los valores", fn: A.replaceVals }, { l: "Reemplazar errores", fn: A.replaceErrors }] }), Bt("", "qfilld", null, { need: "col", tip: "Rellenar", menu: () => [{ l: "Hacia abajo", fn: () => A.fill("down") }, { l: "Hacia arriba", fn: () => A.fill("up") }] }), Bt("", "qpivot", A.pivot, { need: "col", tip: "Dinamizar columna" })],
-        [Bt("", "qcols", null, { need: "col", tip: "Mover", menu: moveMenu }), Bt("", "qunpivot", null, { need: "col", tip: "Anular dinamización de columnas", menu: () => [{ l: "Anular dinamización de columnas", fn: () => A.unpivot() }, { l: "Anular dinamización de otras columnas", fn: () => A.unpivot("other") }, { l: "Anular dinamización solo de las columnas seleccionadas", fn: () => A.unpivot() }] }), Bt("", "qlist", A.toList, { need: "col", tip: "Convertir en lista" })]),
+        [Bt("", "qreplace", null, { need: "col", tip: tr("Reemplazar valores"), menu: () => [{ l: tr("Reemplazar los valores"), fn: A.replaceVals }, { l: tr("Reemplazar errores"), fn: A.replaceErrors }] }), Bt("", "qfilld", null, { need: "col", tip: tr("Rellenar"), menu: () => [{ l: tr("Hacia abajo"), fn: () => A.fill("down") }, { l: tr("Hacia arriba"), fn: () => A.fill("up") }] }), Bt("", "qpivot", A.pivot, { need: "col", tip: tr("Dinamizar columna") })],
+        [Bt("", "qcols", null, { need: "col", tip: tr("Mover"), menu: moveMenu }), Bt("", "qunpivot", null, { need: "col", tip: tr("Anular dinamización de columnas"), menu: () => [{ l: tr("Anular dinamización de columnas"), fn: () => A.unpivot() }, { l: tr("Anular dinamización de otras columnas"), fn: () => A.unpivot("other") }, { l: tr("Anular dinamización solo de las columnas seleccionadas"), fn: () => A.unpivot() }] }), Bt("", "qlist", A.toList, { need: "col", tip: tr("Convertir en lista") })]),
       ...stdGroup("t"),
       G2("Columna estructurada", Bt("Expandir", "qexpand", A.expand, { big: true, need: "col" }), Bt("Agregar", "qagg", A.aggregate, { big: true, need: "col" }), { cond: "struct" }),
       G2("Scripts", Bt("Ejecutar script\nde R", "qR", () => A.script("R"), { big: true, need: "tbl" }), Bt("Ejecutar script\nde Python", "qPy", () => A.script("Python"), { big: true, need: "tbl" }))];
     case "Agregar columna": return [
-      G2("General", Bt("Columna a partir\nde los ejemplos", "qex", () => A.fromExamples(), { big: true, need: "tbl", menu: () => [{ l: "A partir de la selección", fn: () => A.fromExamples() }, { l: "De todas las columnas", fn: () => { PQ.selCols = []; A.fromExamples(); } }] }), Bt("Columna\npersonalizada", "qcustom", A.custom, { big: true, need: "tbl" }), Bt("Invocar función\npersonalizada", "qfunc", A.invoke, { big: true, need: "tbl" }),
-        [Bt("Columna condicional", "qcond", A.cond, { need: "tbl" }), Bt("Columna de índice", "qindex", null, { need: "tbl", menu: () => [{ l: "Desde 0", fn: () => A.index(0) }, { l: "Desde 1", fn: () => A.index(1) }, { l: "Personalizado...", fn: A.indexCustom }] }), Bt("Duplicar columna", "qdup", A.dup, { need: "col" })]),
+      G2("General", Bt("Columna a partir\nde los ejemplos", "qex", () => A.fromExamples(), { big: true, need: "tbl", menu: () => [{ l: tr("A partir de la selección"), fn: () => A.fromExamples() }, { l: tr("De todas las columnas"), fn: () => { PQ.selCols = []; A.fromExamples(); } }] }), Bt("Columna\npersonalizada", "qcustom", A.custom, { big: true, need: "tbl" }), Bt("Invocar función\npersonalizada", "qfunc", A.invoke, { big: true, need: "tbl" }),
+        [Bt("Columna condicional", "qcond", A.cond, { need: "tbl" }), Bt("Columna de índice", "qindex", null, { need: "tbl", menu: () => [{ l: tr("Desde 0"), fn: () => A.index(0) }, { l: tr("Desde 1"), fn: () => A.index(1) }, { l: tr("Personalizado..."), fn: A.indexCustom }] }), Bt("Duplicar columna", "qdup", A.dup, { need: "col" })]),
       ...stdGroup("a")];
     case "Vista": return [
       G2("Diseño", Bt("Configuración\nde la consulta", "qprops", toggle("settings"), { big: true, on: on("settings") }), [Bt("Barra de fórmulas", null, toggle("formula"), { cb: true, on: on("formula") })]),
@@ -1782,7 +1856,7 @@ function tabGroups(tab) {
       G2("Uso avanzado", Bt("Editor\navanzado", "qadv", advancedEditor, { big: true, need: "q" })),
       G2("Dependencias", Bt("Dependencias\nde la consulta", "relations", dependencies, { big: true }))];
     case "Herramientas": return [
-      G2("Diagnóstico del paso", Bt("Paso del\ndiagnóstico", "qdiag", null, { big: true, need: "tbl", menu: () => [{ l: "Diagnosticar paso", fn: diagnoseStep }] })),
+      G2("Diagnóstico del paso", Bt("Paso del\ndiagnóstico", "qdiag", null, { big: true, need: "tbl", menu: () => [{ l: tr("Diagnosticar paso"), fn: diagnoseStep }] })),
       G2("Diagnósticos de la sesión", Bt("Iniciar\ndiagnósticos", "qdiag", startDiag, { big: true, dyn: "dstart" }), Bt("Detener\ndiagnósticos", "qdiag", stopDiag, { big: true, dyn: "dstop" })),
       G2("Opciones de diagnóstico", Bt("Opciones de\ndiagnóstico", "qgear", diagOptions, { big: true }))];
     case "Ayuda": {
@@ -1797,22 +1871,23 @@ function tabGroups(tab) {
 }
 const G2 = (name, ...items) => { const last = items[items.length - 1]; const o = last && !Array.isArray(last) && last.cond ? items.pop() : {}; return { name, items, cond: o.cond }; };
 function btnEl(b) {
-  const lines = String(b.l || "").split("\n"), nm = (b.l || b.tip || "").replace(/\n/g, " ");
-  const el = h("button", { class: "rbtn " + (b.big ? "big" : "small") + (b.dis ? " dis" : "") + (b.l === "" ? " iconly" : ""), "data-need": b.need || null, "data-dyn": b.dyn || null, "data-l": nm, "aria-label": b.tip || nm, role: b.cb ? "checkbox" : null,
+  const lines = tr(b.l || "").split("\n"), nm = (b.l || b.tip || "").replace(/\n/g, " ");
+  const label = tr(b.l || b.tip || "").replace(/\n/g, " ");
+  const el = h("button", { class: "rbtn " + (b.big ? "big" : "small") + (b.dis ? " dis" : "") + (b.l === "" ? " iconly" : ""), "data-need": b.need || null, "data-dyn": b.dyn || null, "data-l": nm, "aria-label": b.tip ? tr(b.tip) : label, role: b.cb ? "checkbox" : null,
     "aria-pressed": !b.cb && b.on ? String(!!b.on()) : null, "aria-checked": b.cb ? String(!!(b.on && b.on())) : null,
-    title: b.tip || (b.dis ? nm + " (aún no disponible en Binam Data)" : nm),
+    title: b.tip ? tr(b.tip) : label + (b.dis ? tr(" (aún no disponible en Binam Data)") : ""),
     onclick: (e) => { if (el.classList.contains("dis")) return; if (b.menu && (!b.fn || !b.split)) { popAt(el, b.menu()); } else if (b.fn) b.fn(); } },
   b.cb ? h("span", { class: "cbx" + (b.on && b.on() ? " on" : "") }, ico("chk", 11)) : ico(b.i, b.big ? 32 : 16), b.l === "" ? null : h("span", { class: "lb" }, lines.flatMap((t, k) => (k ? [h("br"), t] : [t])), b.menu ? ico("caret", 9) : null));
   if (b.on && b.on() && !b.cb) el.classList.add("pressed");
-  if (b.split && b.menu) el.append(h("span", { class: "sp", title: "Más opciones", onclick: (e) => { e.stopPropagation(); if (!el.classList.contains("dis")) popAt(el, b.menu()); } }));
+  if (b.split && b.menu) el.append(h("span", { class: "sp", title: tr("Más opciones"), onclick: (e) => { e.stopPropagation(); if (!el.classList.contains("dis")) popAt(el, b.menu()); } }));
   if (b.dyn === "type") el.dataset.dyn = "type";
   return el;
 }
 const PQ_TABS = ["Archivo", "Inicio", "Transformar", "Agregar columna", "Vista", "Herramientas", "Ayuda"];
 function renderRibbon() {
   const tabs = $("#pq-tabs"), rib = $("#pq-rib");
-  tabs.replaceChildren(...PQ_TABS.map((t) => h("button", { class: "mt" + (t === PQ.tab ? " on" : "") + (t === "Archivo" ? " file" : ""), role: "tab", "data-tab": t, "aria-selected": String(t === PQ.tab), onclick: () => { if (t === "Archivo") { fileMenu(); return; } PQ.tab = t; renderRibbon(); } }, t)));
-  rib.replaceChildren(h("div", { class: "rtab on pq-rtab", "data-tab": PQ.tab }, tabGroups(PQ.tab).map((g) => h("div", { class: "rgroup", "data-cond": g.cond || null }, h("div", { class: "rg-items" }, g.items.map((it) => (Array.isArray(it) ? h("div", { class: "rstack" }, it.map(btnEl)) : btnEl(it)))), h("div", { class: "rg-name" }, g.name)))));
+  tabs.replaceChildren(...PQ_TABS.map((t) => h("button", { class: "mt" + (t === PQ.tab ? " on" : "") + (t === "Archivo" ? " file" : ""), role: "tab", "data-tab": t, "aria-selected": String(t === PQ.tab), onclick: () => { if (t === "Archivo") { fileMenu(); return; } PQ.tab = t; renderRibbon(); } }, tr(t))));
+  rib.replaceChildren(h("div", { class: "rtab on pq-rtab", "data-tab": PQ.tab }, tabGroups(PQ.tab).map((g) => h("div", { class: "rgroup", "data-cond": g.cond || null }, h("div", { class: "rg-items" }, g.items.map((it) => (Array.isArray(it) ? h("div", { class: "rstack" }, it.map(btnEl)) : btnEl(it)))), h("div", { class: "rg-name" }, tr(g.name))))));
   updateRibbon();
 }
 function updateRibbon() {
@@ -1827,7 +1902,7 @@ function updateRibbon() {
   const sk = nsel ? colKind(colNames().indexOf(PQ.selCols[0])) : "";
   document.querySelectorAll('#pq-rib .rgroup[data-cond="struct"]').forEach((g) => { g.hidden = !["table", "record", "list"].includes(sk); });
   const t = document.querySelector('#pq-rib [data-dyn="type"] .lb');
-  if (t) { const k = nsel === 1 ? tyKey(colNames().indexOf(PQ.selCols[0])) : null; t.firstChild.textContent = "Tipo de datos: " + (nsel > 1 ? "Varios" : k ? TYNAME[k] : "Cualquiera"); }
+  if (t) { const k = nsel === 1 ? tyKey(colNames().indexOf(PQ.selCols[0])) : null; t.firstChild.textContent = tr("Tipo de datos: {0}", nsel > 1 ? tr("Varios") : k ? tr(TYNAME[k]) : tr("Cualquiera")); }
 }
 
 /* ================= Archivo (backstage) menu ================= */
@@ -1839,16 +1914,16 @@ function fileMenu() {
   const close = () => { box.remove(); document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", esc, true); };
   const outside = (e) => { if (!box.contains(e.target)) close(); }, esc = (e) => { if (e.key === "Escape") close(); };
   const row = (label, icon, o = {}) => {
-    const r = h("div", { class: "pq-fi" + (o.dis ? " dis" : ""), role: "menuitem", tabindex: "0", "data-l": label, title: o.dis ? "No disponible: usa Archivo ▸ Guardar del informe de Binam Data" : null }, ico(icon, 28), h("span", {}, label), o.sub ? ico("chevR", 11) : null);
-    r.addEventListener("click", () => { if (o.dis) return; if (o.sub) { box.querySelectorAll(".pq-fi.on").forEach((x) => x.classList.remove("on")); r.classList.add("on"); right.replaceChildren(h("div", { class: "pq-frh" }, label), ...o.sub.map((s) => h("div", { class: "pq-fs", role: "menuitem", tabindex: "0", "data-l": s.l, onclick: () => { close(); s.fn(); } }, ico(s.i, 24), h("span", {}, s.l)))); } else { close(); o.fn(); } });
+    const r = h("div", { class: "pq-fi" + (o.dis ? " dis" : ""), role: "menuitem", tabindex: "0", "data-l": label, title: o.dis ? tr("No disponible: usa Archivo ▸ Guardar del informe de Binam Data") : null }, ico(icon, 28), h("span", {}, tr(label)), o.sub ? ico("chevR", 11) : null);
+    r.addEventListener("click", () => { if (o.dis) return; if (o.sub) { box.querySelectorAll(".pq-fi.on").forEach((x) => x.classList.remove("on")); r.classList.add("on"); right.replaceChildren(h("div", { class: "pq-frh" }, tr(label)), ...o.sub.map((s) => h("div", { class: "pq-fs", role: "menuitem", tabindex: "0", "data-l": s.l, onclick: () => { close(); s.fn(); } }, ico(s.i, 24), h("span", {}, tr(s.l))))); } else { close(); o.fn(); } });
     r.addEventListener("keydown", (e) => { if (e.key === "Enter") r.click(); });
     return r;
   };
-  const box = h("div", { class: "pq-file", role: "menu", "aria-label": "Archivo" }, h("div", { class: "pq-ft" }, "Archivo"),
+  const box = h("div", { class: "pq-file", role: "menu", "aria-label": tr("Archivo") }, h("div", { class: "pq-ft" }, tr("Archivo")),
     h("div", { class: "pq-fb" }, h("div", { class: "pq-fl" }, row("Cerrar y aplicar", "qcloseapply", { fn: () => applyAll(true) }), row("Aplicar", "qapply", { fn: () => applyAll(false) }), row("Cerrar", "qclose", { fn: closeEditor }), h("div", { class: "pq-sep" }),
-      row("Guardar", "save", { dis: true }), row("Guardar como", "save", { dis: true }), h("div", { class: "pq-sep" }),
-      row("Opciones y configuración", "qprops", { sub: [{ l: "Opciones", i: "qprops", fn: optionsDlg }, { l: "Configuración de origen de datos", i: "qgear", fn: dataSourceSettings }] }), h("div", { class: "pq-sep" }),
-      row("Ayuda", "info", { sub: [{ l: "Documentación", i: "info", fn: () => window.open("https://learn.microsoft.com/power-query/", "_blank", "noopener") }, { l: "Acerca de Binam Data", i: "info", fn: aboutDlg }] })), right));
+      row("Guardar", "save", { fn: async () => { if (await applyAll(true)) ACT.save(); } }), row("Guardar como", "save", { fn: async () => { if (await applyAll(true)) ACT.saveas(); } }), h("div", { class: "pq-sep" }),
+      row("Opciones y configuración", "qprops", { sub: [{ l: tr("Opciones"), i: "qprops", fn: optionsDlg }, { l: tr("Configuración de origen de datos"), i: "qgear", fn: dataSourceSettings }] }), h("div", { class: "pq-sep" }),
+      row("Ayuda", "info", { sub: [{ l: tr("Documentación"), i: "info", fn: () => window.open("https://learn.microsoft.com/power-query/", "_blank", "noopener") }, { l: tr("Acerca de Binam Data"), i: "info", fn: aboutDlg }] })), right));
   view.append(box);
   setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", esc, true); }, 0);
 }
@@ -1870,22 +1945,29 @@ Object.assign(ICON, {
 /* ================= extra Home commands ================= */
 const recentSrc = [];
 const rememberSrc = (l, fn) => { const k = recentSrc.findIndex((x) => x.l === l); if (k >= 0) recentSrc.splice(k, 1); recentSrc.unshift({ l, fn }); recentSrc.length = Math.min(recentSrc.length, 8); };
-const recentMenu = () => (recentSrc.length ? [{ hd: "Orígenes recientes" }, ...recentSrc.map((r) => ({ l: r.l, i: "qtable", fn: r.fn }))] : [{ l: "No hay orígenes recientes que mostrar.", dis: true, tip: "Los orígenes que uses en esta sesión aparecerán aquí" }]);
+const recentMenu = () => (recentSrc.length ? [{ hd: "Orígenes recientes" }, ...recentSrc.map((r) => ({ l: r.l, raw: true, i: "qtable", fn: r.fn }))] : [{ l: tr("No hay orígenes recientes que mostrar."), dis: true, tip: tr("Los orígenes que uses en esta sesión aparecerán aquí") }]);
 /* Inicio (Informe/Tabla): runs a connector on the PQ state without opening the editor and loads the result into the model */
 window.HOME = {
   recent: () => recentSrc.map((r) => r.l),
   async load(fn) {
     loadFromModel(false); const n0 = PQ.list.length;
     await fn();
-    if (PQ.list.length > n0) { const nm = PQ.cur; await applyAll(false); if (typeof renderAll === "function") renderAll(); toast("Datos cargados: " + nm); }
+    if (PQ.list.length > n0) {
+      const nm = PQ.cur, ok = await applyAll(false);
+      if (typeof renderAll === "function") renderAll();
+      if (!ok) return;
+      const notes = loadNotes(S.model), empty = (S.model.emptyQueries || []).includes(nm);
+      toast([...(empty ? [] : [tr("Datos cargados: {0}", nm)]), ...notes].join("\n"), notes.length > 0);
+    }
   },
   open: (i) => HOME.load(recentSrc[i].fn),
-  /* ficha de Obtener datos: crea las consultas (items = [{name, m, detect}]) y las carga, o las deja en el editor (edit) */
+  /* La ficha puede preparar las consultas una vez cargados los nombres del modelo actual. */
   commit(items, edit, label) {
     const mk = async () => {
-      const dupe = items.find((it) => it.group && PQ.list.some((q) => q.name === it.name));
-      if (dupe) { toast("Ya existe la consulta «" + dupe.name + "» (de una combinación anterior): cámbiale el nombre o elimínala antes.", true); return; }
-      for (const it of items) { await newQuery(it.name, it.m, it.group); if (it.noload) { const nq = PQ.list.find((x) => x.name === PQ.cur); if (nq) nq.noload = true; } if (it.detect !== false) await afterLoadDetect(); }
+      const batch = typeof items === "function" ? items() : items;
+      const dupe = batch.find((it) => it.group && PQ.list.some((q) => q.name === it.name));
+      if (dupe) { toast(tr("Ya existe la consulta «") + dupe.name + tr("» (de una combinación anterior): cámbiale el nombre o elimínala antes."), true); return; }
+      for (const it of batch) { await newQuery(it.name, it.m, it.group, it.typed); if (it.noload) { const nq = PQ.list.find((x) => x.name === PQ.cur); if (nq) nq.noload = true; } if (it.detect !== false) await afterLoadDetect(); }
     };
     if (label) rememberSrc(label, mk);
     if (edit) {
@@ -1903,21 +1985,22 @@ window.HOME = {
   params: () => { loadFromModel(false); return manageParams(false); },
   hasParams: () => { try { loadFromModel(false); return PQ.list.some((q) => isParam(q.m)); } catch { return false; } },
 };
-async function refreshAll() { PQ.list.forEach((q) => { delete queryColsCache[q.name]; }); await refresh(); toast("Vista previa actualizada"); }
+async function refreshAll() { PQ.list.forEach((q) => { delete queryColsCache[q.name]; }); await refresh(); toast(tr("Vista previa actualizada")); }
 async function exportResults() {
   if (!needTable()) return;
   let r;
   try { r = await api("POST", "/api/m/run", { m: curQ().m, step: selStepName(), limit: 1e6, queries: others() }); } catch (e) { toast(e.message || String(e), true); return; }
   const cell = (v) => { const s = v === null ? "" : iserr(v) ? "#ERROR" : String(v); return /[",\r\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const csv = "﻿" + [r.columns.map(cell).join(","), ...r.rows.map((x) => x.map(cell).join(","))].join("\r\n");
+  if (!await PROT.exportar()) return;
   const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: (curQ().name || "consulta") + ".csv" });
   document.body.append(a); a.click(); a.remove(); toast(`Exportadas ${r.rows.length} filas a CSV`);
 }
 async function editParams() {
   const ps = PQ.list.filter((q) => isParam(q.m)).map((q) => ({ q, ...(paramInfo(q.m) || { value: "", type: "Any", required: true }) }));
-  if (!ps.length) { toast("No hay parámetros. Crea uno con «Parámetro nuevo».", true); return; }
+  if (!ps.length) { toast(tr("No hay parámetros. Crea uno con «Parámetro nuevo»."), true); return; }
   const ins = ps.map((p) => inp(p.value, { "aria-label": p.q.name }));
-  const r = await pqDlg("Editar parámetros", h("div", { class: "pq-form" }, ps.map((p, k) => frow(`${p.q.name} (${(PTYPES.find((t) => t[0] === p.type) || [0, "Cualquiera"])[1]})`, ins[k]))), { onok: () => ps.map((p, k) => paramM(ins[k].value, p.type, p.required)) });
+  const r = await pqDlg(tr("Editar parámetros"), h("div", { class: "pq-form" }, ps.map((p, k) => frow(`${p.q.name} (${(PTYPES.find((t) => t[0] === p.type) || [0, "Cualquiera"])[1]})`, ins[k]))), { onok: () => ps.map((p, k) => paramM(ins[k].value, p.type, p.required)) });
   if (!r || r === true) return;
   ps.forEach((p, k) => { p.q.m = r[k]; });
   PQ.dirty = true; PQ.sel = 1e9; refresh();
@@ -1938,55 +2021,55 @@ async function dataSourceSettings() {
   const src = listSources();
   let pick = src[0] || null;
   const list = h("div", { class: "pq-nav pq-dsl" });
-  const draw = () => list.replaceChildren(...(src.length ? src.map((s) => h("label", { class: "pq-chk" }, h("input", { type: "radio", name: "pqds", checked: s === pick, onchange: () => (pick = s) }), h("span", { class: "fv" }, s.label), h("span", { class: "fc" }, s.qs.join(", ")))) : [h("p", { class: "muted" }, "Esta sesión no usa orígenes de datos externos.")]));
+  const draw = () => list.replaceChildren(...(src.length ? src.map((s) => h("label", { class: "pq-chk" }, h("input", { type: "radio", name: "pqds", checked: s === pick, onchange: () => (pick = s) }), h("span", { class: "fv" }, s.label), h("span", { class: "fc" }, s.qs.join(", ")))) : [h("p", { class: "muted" }, tr("Esta sesión no usa orígenes de datos externos."))]));
   draw();
   const change = h("button", { onclick: async () => {
-    if (!pick || !pick.path) { toast("Selecciona un origen con ruta o dirección", true); return; }
-    const v = await form("Cambiar origen", [{ id: "p", label: pick.kind.split(".")[0] === "Web" ? "URL" : "Ruta", value: pick.path }], { check: (x) => (x.p.trim() ? "" : "Escribe un valor") });
+    if (!pick || !pick.path) { toast(tr("Selecciona un origen con ruta o dirección"), true); return; }
+    const v = await form(tr("Cambiar origen"), [{ id: "p", label: pick.kind.split(".")[0] === "Web" ? "URL" : tr("Ruta"), value: pick.path }], { check: (x) => (x.p.trim() ? "" : "Escribe un valor") });
     if (!v) return;
     const from = '"' + pick.path.replace(/"/g, '""') + '"', to = mStr(v.p.trim());
     PQ.list.forEach((q) => { if (pick.qs.includes(q.name)) q.m = q.m.split(from).join(to); });
     pick.path = v.p.trim(); pick.label = pick.kind.split(".")[0] + ": " + pick.path; PQ.dirty = true; draw(); refresh();
-  } }, "Cambiar origen...");
-  await pqDlg("Configuración de origen de datos", h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, "Orígenes de datos de esta sesión"), list, h("div", { class: "pq-row" }, change, h("button", { id: "pqds-clear", title: "Olvida el usuario y la contraseña ODBC de esta sesión (Binam Data no los guarda en ningún archivo)", onclick: async () => { try { await api("DELETE", "/api/odbc/credentials"); toast("Credenciales ODBC olvidadas"); } catch (e) { toast(e.message || String(e), true); } } }, "Borrar permisos"))), { ok: "Cerrar", cancel: null, wide: true });
+  } }, tr("Cambiar origen..."));
+  await pqDlg(tr("Configuración de origen de datos"), h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, tr("Orígenes de datos de esta sesión")), list, h("div", { class: "pq-row" }, change, h("button", { id: "pqds-clear", title: tr("Olvida el usuario y la contraseña ODBC de esta sesión (Binam Data no los guarda en ningún archivo)"), onclick: async () => { try { await api("DELETE", "/api/odbc/credentials"); toast(tr("Credenciales ODBC olvidadas")); } catch (e) { toast(e.message || String(e), true); } } }, tr("Borrar permisos")))), { ok: tr("Cerrar"), cancel: null, wide: true });
 }
 async function optionsDlg() {
-  const secs = { "Editor de Binam Queries": () => h("div", { class: "pq-form" }, ...[["formula", "Mostrar la barra de fórmulas"], ["settings", "Mostrar el panel de configuración de la consulta"], ["queries", "Mostrar el panel de consultas"], ["ws", "Mostrar espacio en blanco"], ["mono", "Mostrar valores con fuente monoespaciada"], ["quality", "Mostrar la calidad de las columnas"], ["dist", "Mostrar la distribución de las columnas"]].map(([key, label]) => optionSwitch(label,
+  const secs = { "Editor de Binam Queries": () => h("div", { class: "pq-form" }, ...[["formula", "Mostrar la barra de fórmulas"], ["settings", "Mostrar el panel de configuración de la consulta"], ["queries", tr("Mostrar el panel de consultas")], ["ws", tr("Mostrar espacio en blanco")], ["mono", "Mostrar valores con fuente monoespaciada"], ["quality", "Mostrar la calidad de las columnas"], ["dist", "Mostrar la distribución de las columnas"]].map(([key, label]) => optionSwitch(label,
     h("input", { type: "checkbox", checked: PQ.opts[key], onchange: (e) => { PQ.opts[key] = e.target.checked; layout(); pqRender(); } })))),
-    "Carga de datos": () => h("div", { class: "pq-form" }, h("p", {}, "Los perfiles de columna se calculan con las primeras 1000 filas de la vista previa."), h("p", { class: "muted" }, "La carga completa solo se aplica al cerrar y aplicar; Binam Data no admite aún perfiles sobre todo el conjunto de datos.")),
-    Privacidad: () => h("div", { class: "pq-form" }, h("p", {}, "Binam Data evalúa las consultas en este equipo y no envía datos a servicios externos."), h("p", { class: "muted" }, "Los niveles de privacidad por origen están desactivados.")) };
+    "Carga de datos": () => h("div", { class: "pq-form" }, h("p", {}, tr("Los perfiles de columna se calculan con las primeras 1000 filas de la vista previa.")), h("p", { class: "muted" }, tr("La carga completa solo se aplica al cerrar y aplicar; Binam Data no admite aún perfiles sobre todo el conjunto de datos."))),
+    Privacidad: () => h("div", { class: "pq-form" }, h("p", {}, tr("Binam Data evalúa las consultas en este equipo y no envía datos a servicios externos.")), h("p", { class: "muted" }, tr("Los niveles de privacidad por origen están desactivados."))) };
   let cur = "Editor de Binam Queries";
   const right = h("div", { class: "pq-opr" }), left = h("div", { class: "pq-opl" });
   const draw = () => { left.replaceChildren(...OPTS_SECTIONS.map((s) => h("button", { class: "ghost" + (s === cur ? " on" : ""), onclick: () => { cur = s; draw(); } }, s))); right.replaceChildren(h("h4", {}, cur), secs[cur]()); };
   draw();
-  await pqDlg("Opciones", h("div", { class: "pq-op" }, left, right), { wide: true, ok: "Aceptar" });
+  await pqDlg("Opciones", h("div", { class: "pq-op" }, left, right), { wide: true, ok: tr("Aceptar") });
 }
-function aboutDlg() { return pqDlg("Acerca del Editor de Binam Queries de Binam Data", h("div", { class: "pq-form" }, h("p", {}, "Editor de Binam Queries (M) de Binam Data, con motor propio. Cada acción de la cinta añade un paso de M editable en el Editor avanzado."), h("p", { class: "muted" }, "Los nombres de los pasos describen las transformaciones aplicadas.")), { ok: "Cerrar", cancel: null }); }
+function aboutDlg() { return pqDlg("Acerca del Editor de Binam Queries de Binam Data", h("div", { class: "pq-form" }, h("p", {}, tr("Editor de Binam Queries (M) de Binam Data, con motor propio. Cada acción de la cinta añade un paso de M editable en el Editor avanzado.")), h("p", { class: "muted" }, tr("Los nombres de los pasos describen las transformaciones aplicadas."))), { ok: "Cerrar", cancel: null }); }
 
 /* ================= diagnostics (honest, local) ================= */
 const stepTimes = async () => {
   const q = curQ(), p = parseLet(q.m);
-  if (!p) throw new Error("La consulta no tiene la forma let … in");
+  if (!p) throw new Error(tr("La consulta no tiene la forma let … in"));
   const out = [], oth = others();
   for (let i = 0; i <= Math.min(PQ.sel, p.steps.length - 1); i++) { const t0 = performance.now(); let n = null, err = ""; try { const r = await api("POST", "/api/m/run", { m: q.m, step: p.steps[i].name, limit: 0, queries: oth }); n = r.total; } catch (e) { err = e.message; } out.push({ s: p.steps[i].name, ms: Math.round(performance.now() - t0), n, err }); }
   return out;
 };
-const diagTable = (rows) => h("div", { class: "pq-enter" }, h("table", {}, h("thead", {}, h("tr", {}, ["Paso", "Duración (ms)", "Filas"].map((c) => h("th", {}, c)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, r.s), h("td", { class: "n" }, String(r.ms)), h("td", { class: "n" }, r.err ? r.err : r.n == null ? "" : String(r.n)))))));
+const diagTable = (rows) => h("div", { class: "pq-enter" }, h("table", {}, h("thead", {}, h("tr", {}, ["Paso", tr("Duración (ms)"), "Filas"].map((c) => h("th", {}, c)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, r.s), h("td", { class: "n" }, String(r.ms)), h("td", { class: "n" }, r.err ? r.err : r.n == null ? "" : String(r.n)))))));
 async function diagnoseStep() {
   if (!needTable()) return;
   let rows;
   try { rows = await stepTimes(); } catch (e) { toast(e.message || String(e), true); return; }
-  await pqDlg("Diagnóstico del paso", h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, "Tiempo de evaluación de cada paso hasta el seleccionado, medido en este equipo."), diagTable(rows)), { ok: "Cerrar", cancel: null, wide: true });
+  await pqDlg(tr("Diagnóstico del paso"), h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, tr("Tiempo de evaluación de cada paso hasta el seleccionado, medido en este equipo.")), diagTable(rows)), { ok: "Cerrar", cancel: null, wide: true });
 }
-function startDiag() { PQ.diag = { t0: Date.now(), log: [] }; updateRibbon(); toast("Diagnósticos de la sesión iniciados"); }
+function startDiag() { PQ.diag = { t0: Date.now(), log: [] }; updateRibbon(); toast(tr("Diagnósticos de la sesión iniciados")); }
 async function stopDiag() {
   const d = PQ.diag; if (!d) return;
   PQ.diag = null; updateRibbon();
-  await pqDlg("Diagnósticos de la sesión", h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, `${d.log.length} evaluaciones en ${((Date.now() - d.t0) / 1000).toFixed(1)} s`), diagTable(d.log.map((x) => ({ s: `${x.q} · ${x.s}`, ms: x.ms, n: x.n })))), { ok: "Cerrar", cancel: null, wide: true });
+  await pqDlg(tr("Diagnósticos de la sesión"), h("div", { class: "pq-form" }, h("p", { class: "muted pq-intro" }, `${d.log.length} evaluaciones en ${((Date.now() - d.t0) / 1000).toFixed(1)} s`), diagTable(d.log.map((x) => ({ s: `${x.q} · ${x.s}`, ms: x.ms, n: x.n })))), { ok: "Cerrar", cancel: null, wide: true });
 }
 async function diagOptions() {
-  const c = chk("Registrar cada evaluación de la vista previa", true); c.box.disabled = true;
-  await pqDlg("Opciones de diagnóstico", h("div", { class: "pq-form" }, c, h("p", { class: "muted" }, "Binam Data solo registra la duración de las evaluaciones locales; no hay opciones adicionales.")), { ok: "Aceptar" });
+  const c = chk(tr("Registrar cada evaluación de la vista previa"), true); c.box.disabled = true;
+  await pqDlg(tr("Opciones de diagnóstico"), h("div", { class: "pq-form" }, c, h("p", { class: "muted" }, tr("Binam Data solo registra la duración de las evaluaciones locales; no hay opciones adicionales."))), { ok: tr("Aceptar") });
 }
 
 /* ================= query dependencies / schema ================= */
@@ -2000,19 +2083,19 @@ async function dependencies() {
   const W = 168, H = 34, GX = 70, GY = 18, pos = {};
   cols.forEach((c, x) => (c || []).forEach((n, y) => (pos[n.q.name] = { x: 16 + x * (W + GX), y: 16 + y * (H + GY) })));
   const wide = 32 + cols.length * (W + GX), tall = 32 + Math.max(1, ...cols.map((c) => (c || []).length)) * (H + GY);
-  const s = svg("svg", { class: "pq-dep", width: wide, height: tall, viewBox: `0 0 ${wide} ${tall}`, role: "img", "aria-label": "Dependencias de la consulta" });
+  const s = svg("svg", { class: "pq-dep", width: wide, height: tall, viewBox: `0 0 ${wide} ${tall}`, role: "img", "aria-label": tr("Dependencias de la consulta") });
   nodes.forEach((n) => n.deps.forEach((d) => { const a = pos[d], b = pos[n.q.name]; if (a && b) s.append(svg("path", { d: `M${a.x + W} ${a.y + H / 2} C${a.x + W + GX / 2} ${a.y + H / 2} ${b.x - GX / 2} ${b.y + H / 2} ${b.x} ${b.y + H / 2}`, fill: "none", stroke: "#8a8886", "stroke-width": 1.4, "marker-end": "url(#pqarr)" })); }));
   const defs = svg("defs", {}); defs.innerHTML = '<marker id="pqarr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#8a8886"/></marker>'; s.prepend(defs);
   let schema = null;
   const box = h("div", { class: "pq-depw" });
-  const sc = chk("Vista de esquema", false), st = h("div", { class: "pq-schema", hidden: true });
+  const sc = chk(tr("Vista de esquema"), false), st = h("div", { class: "pq-schema", hidden: true });
   nodes.forEach((n) => {
     const p = pos[n.q.name], prm = isParam(n.q.m);
     const g = svg("g", { class: "dn" + (n.q.name === PQ.cur ? " on" : ""), tabindex: "0", role: "button", "data-name": n.q.name, "aria-label": n.q.name });
     g.append(svg("rect", { x: p.x, y: p.y, width: W, height: H, rx: 2 }), svg("text", { x: p.x + 10, y: p.y + 21, "font-style": prm ? "italic" : "normal" }));
-    g.lastChild.textContent = (n.q.name.length > 22 ? n.q.name.slice(0, 21) + "…" : n.q.name) + (n.q.noload && !prm ? " (sin carga)" : "");
+    g.lastChild.textContent = (n.q.name.length > 22 ? n.q.name.slice(0, 21) + "…" : n.q.name) + (n.q.noload && !prm ? tr(" (sin carga)") : "");
     g.append(svg("title", {}));
-    g.lastChild.textContent = n.q.name + (n.deps.length ? "\nDepende de: " + n.deps.join(", ") : "");
+    g.lastChild.textContent = n.q.name + (n.deps.length ? tr("\nDepende de: ") + n.deps.join(", ") : "");
     const go = () => { closeDlgs(); selectQuery(n.q.name); };
     g.addEventListener("dblclick", go); g.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     s.append(g);
@@ -2023,7 +2106,7 @@ async function dependencies() {
   };
   sc.box.addEventListener("change", () => { st.hidden = !sc.box.checked; box.hidden = sc.box.checked; if (sc.box.checked) fill(); });
   box.append(s);
-  await pqDlg("Dependencias de la consulta", h("div", { class: "pq-form" }, h("div", { class: "pq-row", style: "margin:0" }, sc, h("small", { class: "muted" }, "Doble clic en una consulta para seleccionarla")), box, st), { wide: true, ok: "Cerrar", cancel: null, cls: "tall" });
+  await pqDlg(tr("Dependencias de la consulta"), h("div", { class: "pq-form" }, h("div", { class: "pq-row", style: "margin:0" }, sc, h("small", { class: "muted" }, tr("Doble clic en una consulta para seleccionarla"))), box, st), { wide: true, ok: "Cerrar", cancel: null, cls: "tall" });
 }
 const closeDlgs = () => document.querySelectorAll(".pq-back").forEach((e) => e.querySelector(".x") && e.querySelector(".x").click());
 /* ================= rendering ================= */
@@ -2038,12 +2121,12 @@ function distSvg(i) {
   const d = colDist(i), mx = Math.max(1, ...d.map((x) => x.n)), w = Math.max(d.length, 1);
   const s = svg("svg", { class: "pq-dist", viewBox: `0 0 ${w * 4} 28`, preserveAspectRatio: "none", "aria-hidden": "true" });
   d.forEach((x, k) => s.append(svg("rect", { x: k * 4 + 0.5, y: 28 - Math.max(1, (x.n / mx) * 26), width: 3, height: Math.max(1, (x.n / mx) * 26), class: "b" })));
-  return h("div", { class: "pq-distw" }, s, h("div", { class: "pq-dl" }, `${colStats(i).distinct} distintos, ${colStats(i).unique} únicos`));
+  return h("div", { class: "pq-distw" }, s, h("div", { class: "pq-dl" }, tr("{0} distintos, {1} únicos", colStats(i).distinct, colStats(i).unique)));
 }
 function qualityEl(i) {
   const s = colStats(i), n = s.n || 1, row = (cls, l, v) => h("div", { class: "ql" }, h("i", { class: cls }), h("span", {}, l), h("b", {}, pct(v, s.n).replace("%", " %")));
   const seg = (cls, v) => (v ? h("i", { class: cls, style: `width:${(v / n) * 100}%` }) : null);
-  return h("div", { class: "pq-q" }, h("div", { class: "bar" }, seg("v", s.valid), seg("e", s.err), seg("n", s.empty)), row("v", "Válido", s.valid), row("e", "Error", s.err), row("n", "Vacío", s.empty));
+  return h("div", { class: "pq-q" }, h("div", { class: "bar" }, seg("v", s.valid), seg("e", s.err), seg("n", s.empty)), row("v", tr("Válido"), s.valid), row("e", "Error", s.err), row("n", tr("Vacío"), s.empty));
 }
 function cellHtml(v, ci, k) {
   if (v === null) return `<td data-i="${ci}"><i class="nul">null</i></td>`;
@@ -2059,10 +2142,10 @@ function renderGrid(host) {
     const k = tyKey(i);
     return h("th", { class: "pq-th", "data-i": i, title: `${c} · ${TYNAME[k]}`, onclick: (e) => selectCol(c, e), oncontextmenu: (e) => { e.preventDefault(); const m = colMenu(c); popMenu(e.clientX, e.clientY, m); } },
       PQ.opts.dist ? distSvg(i) : null,
-      h("div", { class: "pq-hd" }, h("button", { class: "ty ty-" + k, title: "Tipo: " + TYNAME[k] + ". Clic para cambiar.", "aria-label": "Tipo de la columna " + c, onclick: (e) => { e.stopPropagation(); if (!PQ.selCols.includes(c)) selectCol(c, {}); popAt(e.currentTarget, typeMenu(c)); } }, gl(k)),
+      h("div", { class: "pq-hd" }, h("button", { class: "ty ty-" + k, title: tr("Tipo: {0}. Clic para cambiar.", tr(TYNAME[k])), "aria-label": tr("Tipo de la columna {0}", c), onclick: (e) => { e.stopPropagation(); if (!PQ.selCols.includes(c)) selectCol(c, {}); popAt(e.currentTarget, typeMenu(c)); } }, gl(k)),
         h("span", { class: "nm", ondblclick: (e) => { e.stopPropagation(); A.rename(c); } }, c),
-        ["table","record"].includes(colKind(i)) ? h("button", { class: "fl", title: "Expandir", "aria-label": "Expandir " + c, onclick: e => { e.stopPropagation(); PQ.selCols = [c]; EXTRA.expand(); } }, ico("qexpand", 14)) :
-        h("button", { class: "fl", title: "Filtrar y ordenar", "aria-label": "Filtrar y ordenar " + c, onclick: (e) => { e.stopPropagation(); filterPop(e.currentTarget, c, i); } }, ico("caret", 10))),
+        ["table","record"].includes(colKind(i)) ? h("button", { class: "fl", title: tr("Expandir"), "aria-label": tr("Expandir ") + c, onclick: e => { e.stopPropagation(); PQ.selCols = [c]; EXTRA.expand(); } }, ico("qexpand", 14)) :
+        h("button", { class: "fl", title: tr("Filtrar y ordenar"), "aria-label": tr("Filtrar y ordenar {0}", c), onclick: (e) => { e.stopPropagation(); filterPop(e.currentTarget, c, i); } }, ico("caret", 10))),
       PQ.opts.quality ? qualityEl(i) : null);
   }));
   const tbl = h("table", { id: "pq-grid", class: "pq-grid" + (PQ.opts.mono ? " mono" : "") }, h("colgroup", {}, h("col", { class: "rn" }), cols.map((c, i) => h("col", { "data-i": i }))), h("thead", {}, head), h("tbody"));
@@ -2081,7 +2164,7 @@ function showErr(e) {
   PQ.errCell = e; box.hidden = !e;
   if (!e) return;
   const [head, ...more] = String(e.msg).split("\n");
-  box.replaceChildren(h("div", { class: "eh" }, ico("qwarn", 14), h("b", {}, "Error"), h("span", { class: "muted" }, ` · columna «${e.col}», fila ${e.row}`), h("span", { class: "grow" }), h("button", { class: "ghost", "aria-label": "Cerrar el detalle del error", onclick: () => showErr(null) }, ico("qx", 11))),
+  box.replaceChildren(h("div", { class: "eh" }, ico("qwarn", 14), h("b", {}, "Error"), h("span", { class: "muted" }, ` · columna «${e.col}», fila ${e.row}`), h("span", { class: "grow" }), h("button", { class: "ghost", "aria-label": tr("Cerrar el detalle del error"), onclick: () => showErr(null) }, ico("qx", 11))),
     h("div", { class: "em" }, /^[A-Za-z]+\.Error:/.test(head) ? head : "Expression.Error: " + head), more.join("\n").trim() ? h("pre", {}, more.join("\n").trim()) : null);
 }
 function renderProfile() {
@@ -2090,37 +2173,37 @@ function renderProfile() {
   box.hidden = !(PQ.opts.profile && PQ.run && PQ.run.columns.length);
   if (box.hidden) return;
   const c = PQ.selCols[0] && colNames().includes(PQ.selCols[0]) ? PQ.selCols[0] : colNames()[0], i = colNames().indexOf(c), s = colStats(i), d = colDist(i), mx = Math.max(1, ...d.map((x) => x.n));
-  const rows = [["Recuento", s.n], ["Error", s.err], ["Vacío", s.empty], ["Distinto", s.distinct], ["Único", s.unique], ["Mín.", s.min], ["Máx.", s.max]].concat(s.num ? [["Promedio", s.avg], ["Desv. est.", s.sd]] : []);
-  box.replaceChildren(h("div", { class: "pq-ps" }, h("h4", {}, "Estadísticas de columna"), h("div", { class: "pq-pcol" }, c), h("table", {}, rows.map(([l, v]) => h("tr", {}, h("td", {}, l), h("td", { class: "n" }, v === undefined ? "" : typeof v === "number" ? fmt(v) : showCell(v, colKind(i))))))),
-    h("div", { class: "pq-pd" }, h("h4", {}, "Distribución de valores"), h("div", { class: "pq-bars" }, d.map((x) => h("div", { class: "pq-bar", title: `${typeof x.label === "number" ? fmt(x.label) : x.label}: ${x.n}` }, h("span", { class: "bl" }, x.label === null || x.label === "" ? "(vacío)" : typeof x.label === "number" ? fmt(x.label) : showCell(x.label, colKind(i))), h("span", { class: "bt" }, h("i", { style: `width:${(x.n / mx) * 100}%` })), h("span", { class: "bn" }, x.n))))));
+  const rows = [["Recuento", s.n], ["Error", s.err], [tr("Vacío"), s.empty], ["Distinto", s.distinct], ["Único", s.unique], ["Mín.", s.min], ["Máx.", s.max]].concat(s.num ? [["Promedio", s.avg], ["Desv. est.", s.sd]] : []);
+  box.replaceChildren(h("div", { class: "pq-ps" }, h("h4", {}, tr("Estadísticas de columna")), h("div", { class: "pq-pcol" }, c), h("table", {}, rows.map(([l, v]) => h("tr", {}, h("td", {}, l), h("td", { class: "n" }, v === undefined ? "" : typeof v === "number" ? fmt(v) : showCell(v, colKind(i))))))),
+    h("div", { class: "pq-pd" }, h("h4", {}, tr("Distribución de valores")), h("div", { class: "pq-bars" }, d.map((x) => h("div", { class: "pq-bar", title: `${typeof x.label === "number" ? fmt(x.label) : x.label}: ${x.n}` }, h("span", { class: "bl" }, x.label === null || x.label === "" ? "(vacío)" : typeof x.label === "number" ? fmt(x.label) : showCell(x.label, colKind(i))), h("span", { class: "bt" }, h("i", { style: `width:${(x.n / mx) * 100}%` })), h("span", { class: "bn" }, x.n))))));
 }
 function renderQueries() {
   const box = $("#pq-qlist"), head = $("#pq-qhead");
   if (!box || box.querySelector(".pq-ren")) return; // keep an open inline rename
-  head.textContent = `Consultas [${PQ.list.length}]`;
+  head.textContent = tr("Consultas [{0}]", PQ.list.length);
   const item = (q) => {
     const p = isParam(q.m) ? paramInfo(q.m) : null;
-    return h("div", { class: "pq-item" + (q.name === PQ.cur ? " on" : "") + (p ? " param" : "") + (q.noload && !p ? " nol" : ""), "data-name": q.name, role: "button", tabindex: "0", title: q.name + (q.noload ? " (carga deshabilitada)" : ""),
+    return h("div", { class: "pq-item" + (q.name === PQ.cur ? " on" : "") + (p ? " param" : "") + (q.noload && !p ? " nol" : ""), "data-name": q.name, role: "button", tabindex: "0", title: q.name + (q.noload ? tr(" (carga deshabilitada)") : ""),
       onclick: () => selectQuery(q.name), onkeydown: (e) => { if (e.key === "Enter") selectQuery(q.name); else if (e.key === "F2") startQueryRename(q.name); }, ondblclick: () => startQueryRename(q.name), oncontextmenu: (e) => { e.preventDefault(); popMenu(e.clientX, e.clientY, queryMenu(q)); } },
     ico(p ? "qparam" : /^\s*\([^)]*\)\s*=>/.test(q.m) ? "qfunc" : "qtable", 16), h("span", { class: "nm" }, q.name + (p ? ` (${p.value})` : "")));
   };
   const gs = groupNames(), out = [];
   const sect = (name, qs, isGroup) => {
     const open = !PQ.closedGroups[name];
-    out.push(h("div", { class: "pq-grp", oncontextmenu: (e) => { e.preventDefault(); if (isGroup !== false && gs.includes(name)) popMenu(e.clientX, e.clientY, groupMenu(name)); }, onclick: () => { PQ.closedGroups[name] = open; renderQueries(); } }, ico(open ? "caret" : "chevR", 10), ico("qfolder", 14), h("span", {}, name), h("small", {}, `[${qs.length}]`)));
+    out.push(h("div", { class: "pq-grp", oncontextmenu: (e) => { e.preventDefault(); if (isGroup !== false && gs.includes(name)) popMenu(e.clientX, e.clientY, groupMenu(name)); }, onclick: () => { PQ.closedGroups[name] = open; renderQueries(); } }, ico(open ? "caret" : "chevR", 10), ico("qfolder", 14), h("span", {}, isGroup === false ? tr(name) : name), h("small", {}, `[${qs.length}]`)));
     if (open) out.push(...qs.map(item));
   };
   gs.forEach((g) => sect(g, PQ.list.filter((q) => q.group === g)));
   const free = PQ.list.filter((q) => !q.group || !gs.includes(q.group));
-  if (gs.length && free.length) sect("Otras consultas", free); else out.push(...free.map(item));
+  if (gs.length && free.length) sect("Otras consultas", free, false); else out.push(...free.map(item));
   box.replaceChildren(...out);
-  if (!PQ.list.length) box.append(h("p", { class: "muted pq-none" }, "No hay consultas. Usa «Nuevo origen» para crear una."));
+  if (!PQ.list.length) box.append(h("p", { class: "muted pq-none" }, tr("No hay consultas. Usa «Nuevo origen» para crear una.")));
 }
 const GEAR = /^(Table\.(SelectRows|Group|SplitColumn|ReplaceValue|ReplaceErrorValues|AddColumn|AddIndexColumn|Pivot|NestedJoin|Combine|FirstN|LastN|Range|Skip|RemoveLastN|AlternateRows|CombineColumns|ExpandTableColumn|ExpandRecordColumn|ExpandListColumn|AggregateTableColumn|SelectColumns)|Csv\.Document|Excel\.Workbook|Json\.Document|Folder\.Files|Web\.Contents|Sqlite\.Database|#table)\b/;
 const sourceFields = {
-  "Sql.Database": ["Base de datos de SQL Server", ["Servidor (M)", "Base de datos (M)"]],
-  "OData.Feed": ["OData", ["Dirección URL (M)"]],
-  "Web.Contents": ["Web", ["Dirección URL (M)"]],
+  "Sql.Database": ["Base de datos de SQL Server", ["Servidor (M)", tr("Base de datos (M)")]],
+  "OData.Feed": ["OData", [tr("Dirección URL (M)")]],
+  "Web.Contents": ["Web", [tr("Dirección URL (M)")]],
 };
 function sourceCall(expr) {
   const tokens = mTok(expr).filter((t) => t.k !== "ws" && t.k !== "cm");
@@ -2159,7 +2242,7 @@ async function editSourceStep(i, call) {
     const [a, b] = call.args[k];
     return { id: String(k), label, value: step.expr.slice(a, b), m: true };
   });
-  const v = await form(title, fields, { check: (values) => Object.values(values).every((x) => x.trim()) ? "" : "Completa los campos del origen." });
+  const v = await form(title, fields, { check: (values) => Object.values(values).every((x) => x.trim()) ? "" : tr("Completa los campos del origen.") });
   if (!v || curQ() !== q || q.m !== original) return;
   let expr = step.expr;
   for (let k = fields.length - 1; k >= 0; k--) {
@@ -2173,8 +2256,8 @@ async function stepGear(i) {
   if (source) return editSourceStep(i, source);
   const m = PQ.steps[i].expr.match(/^(Table\.(?:FirstN|LastN|Skip|RemoveLastN))\((.+),\s*(\d+)\)$/);
   if (!m) return stepSettings(i);
-  const t = { FirstN: "Conservar las primeras filas", LastN: "Conservar las últimas filas", Skip: "Quitar las filas superiores", RemoveLastN: "Quitar las filas inferiores" }[m[1].slice(6)];
-  const v = await askN(t, "Número de filas", +m[3]);
+  const t = { FirstN: tr("Conservar las primeras filas"), LastN: tr("Conservar las últimas filas"), Skip: tr("Quitar las filas superiores"), RemoveLastN: tr("Quitar las filas inferiores") }[m[1].slice(6)];
+  const v = await askN(t, tr("Número de filas"), +m[3]);
   if (v) await mutate((p) => { p.steps[i].expr = `${m[1]}(${m[2]}, ${v.n})`; }, i);
 }
 /* «Ejecutar» de un paso no evaluado: pide la confirmación central de scripts y recarga la vista previa y los pasos. */
@@ -2188,17 +2271,17 @@ function renderSteps() {
   const focusedStep = box.contains(document.activeElement) && document.activeElement.closest(".pq-step");
   const q = curQ();
   if (!q || isParam(q.m)) { box.replaceChildren(); return; }
-  if (!PQ.steps.length) { box.replaceChildren(h("p", { class: "muted pq-none" }, q.m.trim() ? "La consulta no tiene la forma let … in. Edítala en el Editor avanzado." : "Sin pasos.")); return; }
+  if (!PQ.steps.length) { box.replaceChildren(h("p", { class: "muted pq-none" }, q.m.trim() ? tr("La consulta no tiene la forma let … in. Edítala en el Editor avanzado.") : tr("Sin pasos."))); return; }
   box.replaceChildren(...PQ.steps.map((s, i) => {
     const st = PQ.status[i], bad = st && st.error, neutral = !bad && st && st.status === "not_evaluated";
-    return h("div", { class: "pq-step" + (i === PQ.sel ? " on" : "") + (bad ? " bad" : "") + (neutral ? " neutral" : ""), role: "button", tabindex: "0", title: bad ? st.error : neutral ? st.message || "No evaluado" : s.name + "\n\n" + s.expr, "data-i": i,
+    return h("div", { class: "pq-step" + (i === PQ.sel ? " on" : "") + (bad ? " bad" : "") + (neutral ? " neutral" : ""), role: "button", tabindex: "0", title: bad ? st.error : neutral ? st.message || tr("No evaluado") : s.name + "\n\n" + s.expr, "data-i": i,
       onclick: () => { if (PQ.sel !== i) { PQ.sel = i; refresh(); } }, onkeydown: (e) => { if (e.key === "Enter") { PQ.sel = i; refresh(); } else if (e.key === "F2") startStepRename(i); else if (e.key === "Delete") { e.preventDefault(); e.stopPropagation(); deleteStep(i); } },
       ondblclick: (e) => { if (e.target.closest(".gear,.del")) return; startStepRename(i); }, oncontextmenu: (e) => { e.preventDefault(); popMenu(e.clientX, e.clientY, stepMenu(i)); } },
-    h("div", { class: "row" }, h("button", { class: "del", title: "Eliminar paso", "aria-label": "Eliminar paso " + s.name, onclick: (e) => { e.stopPropagation(); deleteStep(i); } }, ico("qx", 10)),
+    h("div", { class: "row" }, h("button", { class: "del", title: tr("Eliminar paso"), "aria-label": tr("Eliminar paso {0}", s.name), onclick: (e) => { e.stopPropagation(); deleteStep(i); } }, ico("qx", 10)),
       bad ? h("span", { class: "wi", title: st.error }, ico("qwarn", 13)) : null, neutral ? h("span", { class: "wi-n", "aria-hidden": "true" }, ico("qdot", 10)) : null, h("span", { class: "nm" }, s.name),
-      hasGear(i) ? h("button", { class: "gear", title: "Editar configuración", "aria-label": "Configuración del paso " + s.name, onclick: (e) => { e.stopPropagation(); stepGear(i); } }, ico("qgear", 13)) : null),
+      hasGear(i) ? h("button", { class: "gear", title: tr("Editar configuración"), "aria-label": tr("Configuración del paso {0}", s.name), onclick: (e) => { e.stopPropagation(); stepGear(i); } }, ico("qgear", 13)) : null),
     bad ? h("div", { class: "msg" }, st.error) : null,
-    neutral ? h("div", { class: "msg pq-neutral", style: "color:var(--muted)" }, st.message || "No evaluado", " ", h("a", { href: "#", class: "pq-run-script", role: "button", onclick: (e) => { e.preventDefault(); e.stopPropagation(); runScripts(); } }, "Ejecutar")) : null);
+    neutral ? h("div", { class: "msg pq-neutral", style: "color:var(--muted)" }, st.message || tr("No evaluado"), " ", h("a", { href: "#", class: "pq-run-script", role: "button", onclick: (e) => { e.preventDefault(); e.stopPropagation(); runScripts(); } }, tr("Ejecutar"))) : null);
   }));
   if (focusedStep) box.querySelector(".pq-step.on")?.focus({ preventScroll: true });
 }
@@ -2217,32 +2300,32 @@ function renderFormula() {
 function renderFoot() {
   const r = PQ.run, l = $("#pq-foot-l"), rt = $("#pq-foot-r");
   if (!l) return;
-  const t = r && r.kind === "table" ? `${r.columns.length} columnas, ${nloc(r.total)} filas · Generación de perfiles de columna basada en las primeras 1000 filas` : PQ.err ? "Error en la vista previa" : "";
-  l.textContent = (t ? t + " · " : "") + "PREPARADA";
-  rt.textContent = PQ.previewAt ? "VISTA PREVIA DESCARGADA A LAS " + PQ.previewAt.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
+  const t = r && r.kind === "table" ? tr("{0} columnas, {1} filas · Generación de perfiles de columna basada en las primeras 1000 filas", r.columns.length, nloc(r.total)) : PQ.err ? tr("Error en la vista previa") : "";
+  l.textContent = (t ? t + " · " : "") + tr("PREPARADA");
+  rt.textContent = PQ.previewAt ? tr("VISTA PREVIA DESCARGADA A LAS {0}", PQ.previewAt.toLocaleTimeString(I18N.lang, { hour: "2-digit", minute: "2-digit" })) : "";
 }
 function renderCenter() {
   const host = $("#pq-data"), q = curQ();
   if (!host) return;
   if (!q) {
-    host.replaceChildren(h("div", { class: "pq-empty" }, h("p", { class: "big" }, "Las consultas están vacías"), h("p", { class: "muted" }, "Crea una consulta a partir de un archivo, escribe los datos a mano o empieza con una consulta en blanco."),
-      h("div", { class: "pq-row" }, h("button", { class: "primary", onclick: sourceDlg }, "Nuevo origen…"), h("button", { onclick: enterData }, "Especificar datos"), h("button", { onclick: blankQuery }, "Consulta en blanco"))));
+    host.replaceChildren(h("div", { class: "pq-empty" }, h("p", { class: "big" }, tr("Las consultas están vacías")), h("p", { class: "muted" }, tr("Crea una consulta a partir de un archivo, escribe los datos a mano o empieza con una consulta en blanco.")),
+      h("div", { class: "pq-row" }, h("button", { class: "primary", onclick: sourceDlg }, tr("Nuevo origen…")), h("button", { onclick: enterData }, tr("Especificar datos")), h("button", { onclick: blankQuery }, tr("Consulta en blanco")))));
     return;
   }
   if (isParam(q.m)) {
     const p = paramInfo(q.m) || { value: "", type: "Any", required: true };
-    const v = inp(p.value, { "aria-label": "Valor actual", onchange: (e) => { try { commit(paramM(e.target.value, p.type, p.required, { desc: p.desc, list: p.list }), 1e9); } catch (er) { toast(er.message, true); e.target.value = p.value; } } });
-    host.replaceChildren(h("div", { class: "pq-param" }, h("label", {}, "Valor actual"), v, h("div", {}, h("button", { onclick: () => manageParams(false) }, "Administrar parámetro"))));
+    const v = inp(p.value, { "aria-label": tr("Valor actual"), onchange: (e) => { try { commit(paramM(e.target.value, p.type, p.required, { desc: p.desc, list: p.list }), 1e9); } catch (er) { toast(er.message, true); e.target.value = p.value; } } });
+    host.replaceChildren(h("div", { class: "pq-param" }, h("label", {}, tr("Valor actual")), v, h("div", {}, h("button", { onclick: () => manageParams(false) }, tr("Administrar parámetro")))));
     return;
   }
   if (PQ.err) {
     const raw = String(PQ.err), [head, ...more] = raw.split("\n"), title = /^[A-Za-z]+\.Error:/.test(head) ? head : "Expression.Error: " + head;
-    host.replaceChildren(h("div", { class: "pq-error", role: "alert" }, h("div", { class: "hd" }, ico("qwarn", 18), h("span", { class: "tt" }, title)), h("div", { class: "pq-edet" }, h("b", {}, "Detalles:"), h("pre", {}, more.join("\n").trim() || PQ.steps.length ? (more.join("\n").trim() || `Paso: ${selStepName() || "(consulta)"}`) : "")),
-      h("div", { class: "pq-row" }, PQ.steps.length ? h("button", { onclick: () => stepGear(Math.min(PQ.sel, PQ.steps.length - 1)) }, "Editar configuración") : null, h("button", { onclick: () => advancedEditor() }, "Abrir el Editor avanzado"), PQ.steps.length > 1 && PQ.sel > 0 ? h("button", { onclick: () => { PQ.sel = Math.max(0, PQ.sel - 1); refresh(); } }, "Ir al paso anterior") : null)));
+    host.replaceChildren(h("div", { class: "pq-error", role: "alert" }, h("div", { class: "hd" }, ico("qwarn", 18), h("span", { class: "tt" }, title)), h("div", { class: "pq-edet" }, h("b", {}, tr("Detalles:")), h("pre", {}, more.join("\n").trim() || PQ.steps.length ? (more.join("\n").trim() || `Paso: ${selStepName() || "(consulta)"}`) : "")),
+      h("div", { class: "pq-row" }, PQ.steps.length ? h("button", { onclick: () => stepGear(Math.min(PQ.sel, PQ.steps.length - 1)) }, tr("Editar configuración")) : null, h("button", { onclick: () => advancedEditor() }, tr("Abrir el Editor avanzado")), PQ.steps.length > 1 && PQ.sel > 0 ? h("button", { onclick: () => { PQ.sel = Math.max(0, PQ.sel - 1); refresh(); } }, tr("Ir al paso anterior")) : null)));
     return;
   }
-  if (q.storage === "directQuery") { host.replaceChildren(h("div", { class: "pq-scalar pq-dq", id: "pq-dq-note", role: "note" }, h("div", { class: "val" }, "DirectQuery: no se importa"), h("div", { class: "muted" }, "Los datos de esta tabla se consultan en vivo desde el origen al actualizar un objeto visual. Actualizar no ejecuta esta consulta M."))); return; }
-  if (!PQ.run) { host.replaceChildren(h("p", { class: "muted pq-none" }, "Cargando…")); return; }
+  if (q.storage === "directQuery") { host.replaceChildren(h("div", { class: "pq-scalar pq-dq", id: "pq-dq-note", role: "note" }, h("div", { class: "val" }, tr("DirectQuery: no se importa")), h("div", { class: "muted" }, tr("Los datos de esta tabla se consultan en vivo desde el origen al actualizar un objeto visual. Actualizar no ejecuta esta consulta M.")))); return; }
+  if (!PQ.run) { host.replaceChildren(h("p", { class: "muted pq-none" }, tr("Cargando…"))); return; }
   if (PQ.run.kind !== "table" && !PQ.run.columns.length) { host.replaceChildren(h("div", { class: "pq-scalar" }, h("div", { class: "muted" }, PQ.run.kind === "null" ? "null" : PQ.run.kind), h("div", { class: "val" }, PQ.run.shown != null ? PQ.run.shown : ""))); return; }
   renderGrid(host);
 }
@@ -2264,25 +2347,25 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!view) return;
   view.append(
     h("div", { class: "pq-head" },
-      h("div", { class: "pq-title" }, ico("transform", 16), h("span", { class: "tt" }, "Editor de Binam Queries"), h("span", { class: "grow" }), h("button", { class: "ghost", id: "pq-close", title: "Cerrar el Editor de Binam Queries", "aria-label": "Cerrar el Editor de Binam Queries", onclick: closeEditor }, ico("qx", 12))),
+      h("div", { class: "pq-title" }, ico("transform", 16), h("span", { class: "tt" }, tr("Editor de Binam Queries")), h("span", { class: "grow" }), h("button", { class: "ghost", id: "pq-close", title: tr("Cerrar el Editor de Binam Queries"), "aria-label": tr("Cerrar el Editor de Binam Queries"), onclick: closeEditor }, ico("qx", 12))),
       h("div", { class: "pq-tabs", id: "pq-tabs", role: "tablist" }), h("div", { class: "ribbon pq-rib", id: "pq-rib" })),
     h("div", { class: "pq-body", id: "pq-body" },
-      h("aside", { class: "pq-left", id: "pq-left", "aria-label": "Consultas" },
-        h("div", { class: "pq-lh" }, h("span", { class: "pq-h", id: "pq-qhead" }, "Consultas"), h("button", { class: "ghost", title: "Contraer el panel", "aria-label": "Contraer el panel de consultas", onclick: toggle("queries") }, ico("dblL", 14))),
-        h("div", { class: "pq-qlist", id: "pq-qlist", oncontextmenu: (e) => { if (e.target.id !== "pq-qlist") return; e.preventDefault(); popMenu(e.clientX, e.clientY, [{ l: "Pegar", dis: !PQ.clip, fn: pasteQuery }, { l: "Nueva consulta", sub: newSourceMenu() }, { l: "Nuevo grupo...", fn: groupMenu("")[2].fn }]); } }), h("div", { class: "pq-lf" }, h("button", { class: "ghost link", onclick: sourceDlg }, ico("plus", 12), " Nuevo origen"))),
-      h("button", { class: "pq-expand", id: "pq-expand", title: "Mostrar el panel de consultas", "aria-label": "Mostrar el panel de consultas", onclick: toggle("queries") }, ico("chevR", 12)),
+      h("aside", { class: "pq-left", id: "pq-left", "aria-label": tr("Consultas") },
+        h("div", { class: "pq-lh" }, h("span", { class: "pq-h", id: "pq-qhead" }, tr("Consultas")), h("button", { class: "ghost", title: tr("Contraer el panel"), "aria-label": tr("Contraer el panel de consultas"), onclick: toggle("queries") }, ico("dblL", 14))),
+        h("div", { class: "pq-qlist", id: "pq-qlist", oncontextmenu: (e) => { if (e.target.id !== "pq-qlist") return; e.preventDefault(); popMenu(e.clientX, e.clientY, [{ l: tr("Pegar"), dis: !PQ.clip, fn: pasteQuery }, { l: tr("Nueva consulta"), sub: newSourceMenu() }, { l: tr("Nuevo grupo..."), fn: groupMenu("")[2].fn }]); } }), h("div", { class: "pq-lf" }, h("button", { class: "ghost link", onclick: sourceDlg }, ico("plus", 12), tr(" Nuevo origen")))),
+      h("button", { class: "pq-expand", id: "pq-expand", title: tr("Mostrar el panel de consultas"), "aria-label": tr("Mostrar el panel de consultas"), onclick: toggle("queries") }, ico("chevR", 12)),
       h("section", { class: "pq-center" },
         h("div", { class: "pq-fbar", id: "pq-fbar" },
-          h("button", { class: "ghost", title: "Descartar", "aria-label": "Descartar los cambios de la fórmula", onclick: () => renderFormula() }, ico("qx", 12)),
-          h("button", { class: "ghost", title: "Confirmar", "aria-label": "Confirmar la fórmula", onclick: () => $("#pq-formula").dispatchEvent(new CustomEvent("commit")) }, ico("qcheck", 14)),
+          h("button", { class: "ghost", title: tr("Descartar"), "aria-label": tr("Descartar los cambios de la fórmula"), onclick: () => renderFormula() }, ico("qx", 12)),
+          h("button", { class: "ghost", title: tr("Confirmar"), "aria-label": tr("Confirmar la fórmula"), onclick: () => $("#pq-formula").dispatchEvent(new CustomEvent("commit")) }, ico("qcheck", 14)),
           h("span", { class: "fx" }, "fx"),
-          h("textarea", { id: "pq-formula", rows: 1, spellcheck: false, "aria-label": "Barra de fórmulas" })),
+          h("textarea", { id: "pq-formula", rows: 1, spellcheck: false, "aria-label": tr("Barra de fórmulas") })),
         h("div", { class: "pq-data", id: "pq-data" }), h("div", { class: "pq-errp", id: "pq-errp", hidden: true }), h("div", { class: "pq-prof", id: "pq-prof", hidden: true }),
-        h("div", { class: "pq-foot" }, h("span", { id: "pq-foot-l" }, "PREPARADA"), h("span", { class: "grow" }), h("span", { id: "pq-foot-r" }))),
-      h("aside", { class: "pq-right", id: "pq-right", "aria-label": "Configuración de la consulta" },
-        h("div", { class: "pq-lh" }, h("span", { class: "pq-h" }, "Configuración de la consulta"), h("button", { class: "ghost", title: "Cerrar el panel", "aria-label": "Cerrar el panel de configuración", onclick: toggle("settings") }, ico("qx", 12))),
-        h("div", { class: "pq-sec" }, "PROPIEDADES"), h("label", { class: "pq-pn" }, h("span", {}, "Nombre"), h("input", { id: "pq-pname", "aria-label": "Nombre de la consulta", onchange: (e) => { const q = curQ(); if (q) { renameQuery(q, e.target.value); if (!e.target.value.trim()) e.target.value = q.name; } } })),
-        h("button", { class: "ghost link", onclick: queryProps }, "Todas las propiedades"), h("div", { class: "pq-sec" }, "PASOS APLICADOS"), h("div", { class: "pq-steps", id: "pq-steps" }))));
+        h("div", { class: "pq-foot" }, h("span", { id: "pq-foot-l" }, tr("PREPARADA")), h("span", { class: "grow" }), h("span", { id: "pq-foot-r" }))),
+      h("aside", { class: "pq-right", id: "pq-right", "aria-label": tr("Configuración de la consulta") },
+        h("div", { class: "pq-lh" }, h("span", { class: "pq-h" }, tr("Configuración de la consulta")), h("button", { class: "ghost", title: tr("Cerrar el panel"), "aria-label": tr("Cerrar el panel de configuración"), onclick: toggle("settings") }, ico("qx", 12))),
+        h("div", { class: "pq-sec" }, tr("PROPIEDADES")), h("label", { class: "pq-pn" }, h("span", {}, tr("Nombre")), h("input", { id: "pq-pname", "aria-label": tr("Nombre de la consulta"), onchange: (e) => { const q = curQ(); if (q) { renameQuery(q, e.target.value); if (!e.target.value.trim()) e.target.value = q.name; } } })),
+        h("button", { class: "ghost link", onclick: queryProps }, tr("Todas las propiedades")), h("div", { class: "pq-sec" }, tr("PASOS APLICADOS")), h("div", { class: "pq-steps", id: "pq-steps" }))));
   const f = $("#pq-formula");
   const commitF = () => { const q = curQ(); if (!q || f.value === f.dataset.orig) return; if (PQ.steps.length) setStepExpr(Math.min(PQ.sel, PQ.steps.length - 1), f.value); else commit(f.value, 1e9); };
   f.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); commitF(); } else if (e.key === "Escape") { renderFormula(); f.blur(); } });

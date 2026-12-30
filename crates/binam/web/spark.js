@@ -37,7 +37,7 @@ const SP = (() => {
   const dlg = (title, body, foot) => {
     document.querySelectorAll(".mdl-modal").forEach((x) => x.remove());
     const m = h("div", { class: "mdl-modal", role: "dialog", "aria-modal": "true", "aria-label": title },
-      h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": "Cerrar", onclick: () => m.remove() }, "✕")), h("div", { class: "md-b" }, body), h("div", { class: "md-f" }, foot)));
+      h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": tr("Cerrar"), onclick: () => m.remove() }, "✕")), h("div", { class: "md-b" }, body), h("div", { class: "md-f" }, foot)));
     m.addEventListener("keydown", (e) => { if (e.key === "Escape") m.remove(); });
     document.body.append(m);
     return m;
@@ -46,18 +46,18 @@ const SP = (() => {
   // modelo: medidas y columnas
   const fieldOpts = (cols) => {
     const g = [];
-    if (!cols) g.push(h("optgroup", { label: "Medidas" }, S.model.measures.map((m) => h("option", { value: "m|" + m.name }, m.name))));
+    if (!cols) g.push(h("optgroup", { label: tr("Medidas") }, S.model.measures.map((m) => h("option", { value: "m|" + m.name }, m.name))));
     S.model.tables.forEach((t) => g.push(h("optgroup", { label: t.name }, t.columns.map((c) => h("option", { value: "c|" + t.name + "|" + c.name }, c.name)))));
-    return [h("option", { value: "" }, "Seleccionar un campo"), ...g];
+    return [h("option", { value: "" }, tr("Seleccionar un campo")), ...g];
   };
   const parse = (val) => { const p = val.split("|"); return p[0] === "m" ? { type: "measure", name: p.slice(1).join("|") } : { table: p[1], column: p.slice(2).join("|") }; };
 
   function open(edit) {
     const v = visual(S.sel);
-    if (!v || !OK.has(v.type)) return toast("Seleccione una tabla o una matriz para agregar un minigráfico.", true);
-    const y = h("select", { id: "sp-y", "aria-label": "Eje Y" }, fieldOpts(false)), agg = h("select", { id: "sp-agg", "aria-label": "Resumen", disabled: true }, AGGS.map(([k, l]) => h("option", { value: k }, l)));
-    const x = h("select", { id: "sp-x", "aria-label": "Eje X" }, fieldOpts(true));
-    const ap = h("select", { id: "sp-apply", "aria-label": "Aplicar grupo de cálculo a" }, h("option", { value: "Point" }, "Valores individuales"), h("option", { value: "Sparkline" }, "Minigráfico completo"));
+    if (!v || !OK.has(v.type)) return toast(tr("Seleccione una tabla o una matriz para agregar un minigráfico."), true);
+    const y = h("select", { id: "sp-y", "aria-label": tr("Eje Y") }, fieldOpts(false)), agg = h("select", { id: "sp-agg", "aria-label": tr("Resumen"), disabled: true }, AGGS.map(([k, l]) => h("option", { value: k }, l)));
+    const x = h("select", { id: "sp-x", "aria-label": tr("Eje X") }, fieldOpts(true));
+    const ap = h("select", { id: "sp-apply", "aria-label": tr("Aplicar grupo de cálculo a") }, h("option", { value: "Point" }, "Valores individuales"), h("option", { value: "Sparkline" }, tr("Minigráfico completo")));
     y.onchange = () => { agg.disabled = !y.value.startsWith("c|"); };
     const cur = edit != null ? v.sparks[edit] : null;
     if (cur) {
@@ -66,15 +66,15 @@ const SP = (() => {
       x.value = "c|" + cur.x.table + "|" + cur.x.column; ap.value = cur.apply === "Sparkline" ? "Sparkline" : "Point";
     }
     const ok = h("button", { class: "primary", id: "sp-ok", onclick: () => {
-      if (!y.value || !x.value) return toast("Seleccione el eje Y y el eje X.", true);
+      if (!y.value || !x.value) return toast(tr("Seleccione el eje Y y el eje X."), true);
       const yy = parse(y.value), s = { y: yy.type === "measure" ? yy : { ...yy, agg: agg.value }, x: parse(x.value), apply: ap.value };
       if (cur) v.sparks[edit] = s; else (v.sparks = v.sparks || []).push(s);
       m.remove(); saveReport(); redrawVisual(v);
     } }, cur ? "Aceptar" : "Crear");
-    const m = dlg(cur ? "Editar minigráfico" : "Agregar un minigráfico", [
-      h("p", {}, "Los minigráficos son gráficos sencillos que se pueden agregar a las columnas de una tabla o matriz."),
+    const m = dlg(cur ? tr("Editar minigráfico") : tr("Agregar un minigráfico"), [
+      h("p", {}, tr("Los minigráficos son gráficos sencillos que se pueden agregar a las columnas de una tabla o matriz.")),
       h("div", { class: "sp-row" }, h("div", {}, h("label", {}, "Eje Y"), y), h("div", {}, h("label", {}, "Resumen"), agg)),
-      h("label", {}, "Eje X"), x, h("label", {}, "Aplicar grupo de cálculo a"), ap], [h("span", { class: "sp" }), ok, h("button", { onclick: () => m.remove() }, "Cancelar")]);
+      h("label", {}, "Eje X"), x, h("label", {}, tr("Aplicar grupo de cálculo a")), ap], [h("span", { class: "sp" }), ok, h("button", { onclick: () => m.remove() }, tr("Cancelar"))]);
     return m;
   }
   ACT.spark = () => open();

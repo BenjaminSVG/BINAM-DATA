@@ -131,6 +131,14 @@ try {
     const opciones = page.getByRole("dialog", { name: "Opciones" });
     const selector = opciones.getByRole("combobox", { name: "Modo de actualización" });
     const permiso = page.locator("#permiso-version");
+    await selector.selectOption("avisar");
+    await permiso.waitFor();
+    await page.keyboard.press("Escape");
+    await permiso.waitFor({ state: "detached" });
+    assert.equal(await opciones.count(), 1, "Escape solo cierra la solicitud de permiso");
+    assert.equal(await selector.inputValue(), "desactivadas");
+    assert.equal(guardado(), undefined);
+    assert.equal(busquedas(), 0);
     for (const nombre of ["No buscar", "Cerrar"]) {
       await selector.selectOption("avisar");
       await permiso.getByRole("button", { name: nombre, exact: true }).click();

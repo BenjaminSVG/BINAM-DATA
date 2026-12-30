@@ -35,11 +35,18 @@ fn allowed_frame_source(uri: &Uri, port: u16) -> bool {
             .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 
+/// Marcos que pueden navegar: los visuales personalizados y el marco `srcdoc` del visor con el que se
+/// calculan las selecciones (web y PowerPoint). `srcdoc` hereda el origen y la CSP de la página.
+fn allowed_frame_navigation(uri: &str, port: u16) -> bool {
+    uri == "about:srcdoc" || uri.parse::<Uri>().is_ok_and(|uri| allowed_frame_source(&uri, port))
+}
+
 enum Ev {
     Js(String),
     Open(PathBuf),
     Print,
     Close,
+    Ready,
 }
 
 fn dir(var: &str) -> PathBuf {
@@ -52,6 +59,10 @@ fn interface_theme(preference: &str) -> Option<Theme> {
         "dark" => Some(Theme::Dark),
         _ => None,
     }
+}
+
+fn native_label<'a>(english: bool, es: &'a str, en: &'a str) -> &'a str {
+    if english { en } else { es }
 }
 
 fn error_box(msg: &str) {
@@ -93,17 +104,17 @@ fn openable(p: &Path) -> bool {
     (power_bi(p) || matches!(ext.as_str(), "binam" | "openbi" | "json" | "csv" | "tsv" | "txt")) && !p.to_string_lossy().starts_with("\\\\")
 }
 
-fn read_text(p: &Path) -> Result<String, String> {
-    let text = read_bytes(p)?;
+fn read_text(p: &Path, english: bool) -> Result<String, String> {
+    let text = read_bytes(p, english)?;
     // lo que se entrega a la página es la versión contra la que se comparará al guardar
     remember(p, &text);
     Ok(String::from_utf8_lossy(&text).into_owned())
 }
 
-fn read_bytes(p: &Path) -> Result<Vec<u8>, String> {
+fn read_bytes(p: &Path, english: bool) -> Result<Vec<u8>, String> {
     match std::fs::metadata(p) {
-        Ok(m) if m.is_file() && m.len() > MAX_OPEN => return Err(format!("{}: el archivo supera 512 MB", p.display())),
-        Ok(m) if !m.is_file() => return Err(format!("{}: no es un archivo", p.display())),
+        Ok(m) if m.is_file() && m.len() > MAX_OPEN => return Err(format!("{}: {}", p.display(), native_label(english, "el archivo supera 512 MB", "the file exceeds 512 MB"))),
+        Ok(m) if !m.is_file() => return Err(format!("{}: {}", p.display(), native_label(english, "no es un archivo", "not a file"))),
         _ => {}
     }
     std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))
@@ -135,6 +146,18 @@ fn un_argumento_no_unicode_no_cierra_la_aplicacion() {
 }
 
 pub fn run() {
+    let lang_file = dir("APPDATA").join("ui-lang");
+    let lang = match std::fs::read_to_string(&lang_file).unwrap_or_default().as_str() {
+        "es" => "es",
+        "en" => "en",
+        _ => "system",
+    };
+    let english = match lang {
+        "en" => true,
+        "es" => false,
+        _ => user_locale().is_some_and(|locale| !locale.split('-').next().is_some_and(|lang| lang.eq_ignore_ascii_case("es"))),
+    };
+    let ui = move |es, en| native_label(english, es, en);
     // El token fijo es para el servidor de pruebas; en la aplicación publicada una variable del entorno no debe elegirlo.
     #[cfg(not(debug_assertions))]
     std::env::remove_var("BINAM_SESSION_TOKEN");
@@ -165,6 +188,8 @@ pub fn run() {
         }
     };
 
+    binam::errores::instalar_hook();
+    binam::errores::iniciar_sesion();
     binam::recuperacion::limpiar_restos_actualizacion();
     let recuperacion = json!({ "id": solicitado.filter(|id| binam::recuperacion::id_valido(id)), "pendientes": binam::recuperacion::existen(), "fallo": fallo });
 
@@ -191,11 +216,15 @@ pub fn run() {
     if let Some(p) = &file { approve_save(p); }
     let mut app = App::new();
     let startup = file.as_deref().filter(|p| power_bi(p));
-    let opened = file.as_deref().filter(|_| startup.is_none()).map(|p| read_text(p).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())).and_then(|j| app.open_project_file(&j, p.as_ref())));
+    // protegido: aquí no se puede abrir (no hay contraseña); la ventana la pide
+    let protegido = file.as_deref().filter(|_| startup.is_none()).filter(|p| {
+        read_bytes(p, english).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).is_some_and(|j| binam::proteccion::es_protegido(&j))
+    });
+    let opened = file.as_deref().filter(|_| startup.is_none() && protegido.is_none()).map(|p| read_text(p, english).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())).and_then(|j| app.open_project_file(&j, p.as_ref())));
     let project = file.as_deref().filter(|_| matches!(opened, Some(Ok(()))));
     match opened {
         Some(Err(e)) => {
-            error_box(&format!("No se pudo abrir el proyecto: {e}"));
+            error_box(&format!("{}: {e}", ui("No se pudo abrir el proyecto", "Could not open the project")));
             app.load_sample();
         }
         Some(Ok(())) => {}
@@ -241,23 +270,37 @@ pub fn run() {
         "light" => "light",
         _ => "system",
     };
+    // La ventana nace pequeña, sin bordes y centrada (pantalla de carga); con «ready» toma su tamaño normal.
+    let maximized = st["max"].as_bool().unwrap_or(false);
+    // only if the saved spot is still on a connected monitor
+    let saved = num("x").zip(num("y")).filter(|&(x, y)| {
+        event_loop.available_monitors().any(|m| {
+            let (p, s) = (m.position(), m.size());
+            x + 60 > p.x as i64 && x + 60 < p.x as i64 + s.width as i64 && y >= p.y as i64 && y + 40 < p.y as i64 + s.height as i64
+        })
+    }).map(|(x, y)| PhysicalPosition::new(x as i32, y as i32));
+    let monitor = saved
+        .and_then(|p| event_loop.available_monitors().find(|m| {
+            let (o, s) = (m.position(), m.size());
+            p.x + 60 > o.x && p.x + 60 < o.x + s.width as i32 && p.y >= o.y && p.y < o.y + s.height as i32
+        }))
+        .or_else(|| event_loop.primary_monitor());
+    let centered = |width: u32, height: u32| monitor.as_ref().map(|m| {
+        let (p, s) = (m.position(), m.size());
+        PhysicalPosition::new(p.x + (s.width as i32 - width as i32).max(0) / 2, p.y + (s.height as i32 - height as i32).max(0) / 2)
+    });
+    let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
+    let splash: PhysicalSize<u32> = LogicalSize::new(460.0, 300.0).to_physical(scale);
+    let position = saved.or_else(|| centered(w, h));
     let mut wb = WindowBuilder::new()
         .with_theme(interface_theme(preference))
         .with_visible(false)
+        .with_decorations(false)
         .with_title("Binam Data")
-        .with_inner_size(PhysicalSize::new(w, h))
-        .with_min_inner_size(LogicalSize::new(900, 600))
-        .with_maximized(st["max"].as_bool().unwrap_or(false))
+        .with_inner_size(splash)
         .with_window_icon(Icon::from_rgba(include_bytes!("../assets/icon64.rgba").to_vec(), 64, 64).ok());
-    if let (Some(x), Some(y)) = (num("x"), num("y")) {
-        // only if the saved spot is still on a connected monitor
-        let on_screen = event_loop.available_monitors().any(|m| {
-            let (p, s) = (m.position(), m.size());
-            x + 60 > p.x as i64 && x + 60 < p.x as i64 + s.width as i64 && y >= p.y as i64 && y + 40 < p.y as i64 + s.height as i64
-        });
-        if on_screen {
-            wb = wb.with_position(PhysicalPosition::new(x as i32, y as i32));
-        }
+    if let Some(p) = centered(splash.width, splash.height) {
+        wb = wb.with_position(p);
     }
     let window = std::sync::Arc::new(wb.build(&event_loop).expect("window"));
 
@@ -273,11 +316,11 @@ pub fn run() {
     let privacy_file2 = privacy_file.clone();
     let recent_file = dir("APPDATA").join("recent.json");
     let recent = load_recent(&recent_file);
-    if let Some(path) = project { allow_project(path); }
+    if let Some(path) = project.or(protegido) { allow_project(path); }
     let built = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(&start_url)
         .with_background_color(background)
-        .with_initialization_script(format!("if (window === window.top) {{\n{BRIDGE}\n{token_script}\nwindow.__BINAM_NATIVE__.privacy = {}; if (location.origin === {origin_json}) {{ window.__BINAM_NATIVE__.uiTheme = {theme_json}; window.__BINAM_NATIVE__.recuperacion = {recuperacion}; window.__BINAM_NATIVE__.recent = {recent}; window.__BINAM_NATIVE__.project = {project_json}; if (!sessionStorage.getItem('startupConsumed')) window.__BINAM_NATIVE__.startup = {startup_json}; }}\n}}", privacy_file.exists(), origin_json = json!(origin), theme_json = json!(preference), startup_json = json!(startup), project_json = json!(project)))
+        .with_initialization_script(format!("if (window === window.top) {{\n{BRIDGE}\n{token_script}\nwindow.__BINAM_NATIVE__.privacy = {}; if (location.origin === {origin_json}) {{ window.__BINAM_NATIVE__.uiTheme = {theme_json}; window.__BINAM_NATIVE__.uiLang = {lang_json}; window.__BINAM_NATIVE__.recuperacion = {recuperacion}; window.__BINAM_NATIVE__.recent = {recent}; window.__BINAM_NATIVE__.project = {project_json}; if (!sessionStorage.getItem('startupConsumed')) {{ window.__BINAM_NATIVE__.startup = {startup_json}; window.__BINAM_NATIVE__.protegido = {protegido_json}; }} }}\n}}", privacy_file.exists(), origin_json = json!(origin), theme_json = json!(preference), lang_json = json!(lang), startup_json = json!(startup), project_json = json!(project), protegido_json = json!(protegido)))
         .with_devtools(cfg!(debug_assertions))
         .with_browser_accelerator_keys(false)
         .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeOnRamp --disable-background-networking --disable-sync --no-first-run --force-webrtc-ip-handling-policy=disable_non_proxied_udp")
@@ -300,6 +343,15 @@ pub fn run() {
                         ipc_window.set_theme(interface_theme(value));
                         let _ = std::fs::create_dir_all(dir("APPDATA"));
                         let _ = std::fs::write(&theme_file, value);
+                    }
+                }
+                Some("ready") => {
+                    let _ = ipc_proxy.send_event(Ev::Ready);
+                }
+                Some("uiLang") => {
+                    if let Some(value @ ("es" | "en" | "system")) = m["value"].as_str() {
+                        let _ = std::fs::create_dir_all(dir("APPDATA"));
+                        let _ = std::fs::write(&lang_file, value);
                     }
                 }
                 Some("privacy") => {
@@ -325,7 +377,7 @@ pub fn run() {
                                 approve_save(ruta);
                                 allow_project(ruta);
                                 archivo.huella.is_some_and(|huella| {
-                                    let coincide = read_bytes(ruta).ok()
+                                    let coincide = read_bytes(ruta, false).ok()
                                         .is_some_and(|bytes| binam::actualizar::huella(&bytes) == huella);
                                     remember_hash(ruta, huella);
                                     coincide
@@ -343,11 +395,11 @@ pub fn run() {
                     std::thread::spawn(move || {
                         let r = match op.as_str() { "recordarPbix" => {
                             m["path"].as_str().map(Path::new).filter(|p| APPROVED.lock().unwrap().iter().any(|a| a == p)).and_then(|p| {
-                                let bytes = read_bytes(p).ok()?;
+                                let bytes = read_bytes(p, false).ok()?;
                                 remember(p, &bytes);
                                 Some(Value::Null)
                             })
-                        }, "recentProject" => m["path"].as_str().and_then(|p| recent_project(Path::new(p))), "open" => native_open(&win, &m), "pickfolder" => native_pickfolder(&win), "saveCurrent" => save_current(&m), "reload" => reload(&m), _ => native_save(&win, &m) };
+                        }, "recentProject" => m["path"].as_str().and_then(|p| recent_project(Path::new(p))), "open" => native_open(&win, &m, english), "pickfolder" => native_pickfolder(&win, english), "saveCurrent" => save_current(&m, english), "reload" => reload(&m), _ => native_save(&win, &m, english) };
                         if op == "recentProject" && r.is_some() {
                             if let Some(path) = m["path"].as_str() { approve_save(Path::new(path)); }
                         }
@@ -369,7 +421,7 @@ pub fn run() {
     let webview = match built {
         Ok(w) => w,
         Err(e) => {
-            error_box(&format!("No se pudo iniciar WebView2 (Microsoft Edge WebView2 Runtime).\nInstálalo desde https://developer.microsoft.com/microsoft-edge/webview2/\n\n{e}"));
+            error_box(&format!("{} https://developer.microsoft.com/microsoft-edge/webview2/\n\n{e}", ui("No se pudo iniciar WebView2 (Microsoft Edge WebView2 Runtime).\nInstálalo desde", "Could not start WebView2 (Microsoft Edge WebView2 Runtime).\nInstall it from")));
             return;
         }
     };
@@ -382,7 +434,7 @@ pub fn run() {
                 let mut uri = Default::default();
                 args.SetCancel(true)?;
                 args.Uri(&mut uri)?;
-                if take_pwstr(uri).parse::<Uri>().is_ok_and(|uri| allowed_frame_source(&uri, app_port)) {
+                if allowed_frame_navigation(&take_pwstr(uri), app_port) {
                     args.SetCancel(false)?;
                 }
             }
@@ -391,17 +443,38 @@ pub fn run() {
     }));
     // This WebView owns the callback until it closes.
     if let Err(e) = unsafe { webview.webview().add_FrameNavigationStarting(&frame_navigation, &mut frame_navigation_token) } {
-        error_box(&format!("No se pudo proteger la navegación de marcos de WebView2.\n\n{e}"));
+        error_box(&format!("{}\n\n{e}", ui("No se pudo proteger la navegación de marcos de WebView2.", "Could not secure WebView2 frame navigation.")));
         return;
     }
 
     window.set_visible(true);
+    // si la página no llegara a avisar, la ventana no se queda pequeña
+    {
+        let proxy = proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            let _ = proxy.send_event(Ev::Ready);
+        });
+    }
+    let mut expanded = false;
     let mut server = Some(server);
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(Ev::Js(js)) => {
                 let _ = webview.evaluate_script(&js);
+            }
+            Event::UserEvent(Ev::Ready) if !expanded => {
+                expanded = true;
+                window.set_decorations(true);
+                window.set_min_inner_size(Some(LogicalSize::new(900, 600)));
+                window.set_inner_size(PhysicalSize::new(w, h));
+                if let Some(p) = position {
+                    window.set_outer_position(p);
+                }
+                if maximized {
+                    window.set_maximized(true);
+                }
             }
             Event::UserEvent(Ev::Print) => {
                 let _ = webview.print();
@@ -413,7 +486,7 @@ pub fn run() {
                     return;
                 }
                 if !openable(&p) {
-                    error_box(&format!("{}: solo se pueden abrir proyectos .pbix/.pbit/.pbip/.binam/.openbi/.json y datos .csv/.tsv/.txt desde otra instancia", p.display()));
+                    error_box(&format!("{}: {}", p.display(), ui("solo se pueden abrir proyectos .pbix/.pbit/.pbip/.binam/.openbi/.json y datos .csv/.tsv/.txt desde otra instancia", "another instance can only open .pbix/.pbit/.pbip/.binam/.openbi/.json projects and .csv/.tsv/.txt data")));
                     return;
                 }
                 approve_save(&p);
@@ -421,7 +494,7 @@ pub fn run() {
                     let _ = webview.evaluate_script(&format!("window.importPbip&&importPbip({})", json!(p)));
                     return;
                 }
-                match read_text(&p) {
+                match read_text(&p, english) {
                     Ok(t) => {
                         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         let _ = webview.evaluate_script(&format!("window.openFileText&&openFileText({},{})", json!(if p.extension().is_some_and(|x| (x.eq_ignore_ascii_case("binam") || x.eq_ignore_ascii_case("openbi"))) { allow_project(&p); p.to_string_lossy().into_owned() } else { name }), json!(t)));
@@ -433,18 +506,21 @@ pub fn run() {
                 let _ = webview.evaluate_script("window.requestNativeClose ? window.requestNativeClose() : window.ipc.postMessage(JSON.stringify({op:'closeConfirmed'}))");
             }
             Event::UserEvent(Ev::Close) => {
-                if !window.is_maximized() && !window.is_minimized() {
+                if expanded && !window.is_maximized() && !window.is_minimized() {
                     if let Ok(p) = window.outer_position() {
                         let s = window.inner_size();
                         st = json!({ "x": p.x, "y": p.y, "w": s.width, "h": s.height });
                     }
                 }
-                st["max"] = json!(window.is_maximized());
+                if expanded {
+                    st["max"] = json!(window.is_maximized());
+                }
                 let _ = std::fs::create_dir_all(state_file.parent().unwrap());
                 let _ = std::fs::write(&state_file, st.to_string());
                 if let Some(s) = server.take() {
                     s.stop();
                 }
+                binam::errores::cerrar_sesion();
                 *flow = ControlFlow::Exit;
             }
             _ => {}
@@ -511,30 +587,34 @@ mod source_tests {
         ] {
             assert!(!source.parse::<Uri>().is_ok_and(|uri| trusted_ipc_source(&uri, port)));
             assert!(!source.parse::<Uri>().is_ok_and(|uri| allowed_frame_source(&uri, port)));
+            assert!(!allowed_frame_navigation(source, port));
         }
+        assert!(allowed_frame_navigation("about:srcdoc", port));
+        assert!(!allowed_frame_navigation("data:text/html,x", port));
     }
 }
 
 /// File-type filters sent by the page: `types: [{ label, exts: [..] }]` (first = default). `None` when absent or empty.
-fn type_filters(m: &Value) -> Option<Vec<(String, Vec<String>)>> {
+fn type_filters(m: &Value, english: bool) -> Option<Vec<(String, Vec<String>)>> {
     let v: Vec<(String, Vec<String>)> = m["types"]
         .as_array()?
         .iter()
         .filter_map(|t| {
             let exts: Vec<String> = t["exts"].as_array()?.iter().filter_map(|e| e.as_str().map(|s| s.trim_start_matches('.').to_lowercase())).filter(|e| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric())).collect();
-            (!exts.is_empty()).then(|| (t["label"].as_str().unwrap_or("Archivos").to_string(), exts))
+            (!exts.is_empty()).then(|| (t["label"].as_str().unwrap_or(native_label(english, "Archivos", "Files")).to_string(), exts))
         })
         .collect();
     (!v.is_empty()).then_some(v)
 }
 
-fn native_open(win: &tao::window::Window, m: &Value) -> Option<Value> {
+fn native_open(win: &tao::window::Window, m: &Value, english: bool) -> Option<Value> {
+    let ui = |es, en| native_label(english, es, en);
     let d = rfd::FileDialog::new().set_parent(win);
     // Open dialog with the page's file types (Power BI files and Binam Data projects/data): project containers travel as a path
     // (the server reads them through binam-data-convert), text files travel with their text
     if m["kind"].as_str() == Some("all") {
         let mut d = d;
-        for (label, exts) in type_filters(m).unwrap_or_default() {
+        for (label, exts) in type_filters(m, english).unwrap_or_default() {
             let e: Vec<&str> = exts.iter().map(String::as_str).collect();
             d = d.add_filter(label, &e);
         }
@@ -544,7 +624,7 @@ fn native_open(win: &tao::window::Window, m: &Value) -> Option<Value> {
         if matches!(ext.as_str(), "pbip" | "pbit" | "pbix" | "bim") {
             return Some(json!({ "path": p.to_string_lossy(), "name": name }));
         }
-        return match read_text(&p) {
+        return match read_text(&p, english) {
             Ok(text) => Some(json!({ "path": p.to_string_lossy(), "name": name, "text": text })),
             Err(e) => {
                 error_box(&e);
@@ -555,7 +635,7 @@ fn native_open(win: &tao::window::Window, m: &Value) -> Option<Value> {
     // Data source (Excel, CSV, JSON, XML, Parquet...): only the path travels, so that Refresh reads the file again
     if m["kind"].as_str() == Some("datafile") {
         let mut d = d;
-        for (label, exts) in type_filters(m).unwrap_or_default() {
+        for (label, exts) in type_filters(m, english).unwrap_or_default() {
             let e: Vec<&str> = exts.iter().map(String::as_str).collect();
             d = d.add_filter(label, &e);
         }
@@ -564,20 +644,20 @@ fn native_open(win: &tao::window::Window, m: &Value) -> Option<Value> {
     }
     // SQLite database: only the path travels (the server opens the file)
     if m["kind"].as_str() == Some("sqlite") {
-        let p = d.add_filter("Base de datos SQLite", &["db", "sqlite", "sqlite3", "db3"]).pick_file()?;
+        let p = d.add_filter(ui("Base de datos SQLite", "SQLite database"), &["db", "sqlite", "sqlite3", "db3"]).pick_file()?;
         return Some(json!({ "path": p.to_string_lossy(), "name": p.file_name()?.to_string_lossy() }));
     }
     // Power BI project: only the path travels (the server reads it through binam-data-convert)
     if m["kind"].as_str() == Some("pbip") {
-        let p = d.add_filter("Proyecto de informe", &["pbip", "bim"]).pick_file()?;
+        let p = d.add_filter(ui("Proyecto de informe", "Report project"), &["pbip", "bim"]).pick_file()?;
         return Some(json!({ "path": p.to_string_lossy(), "name": p.file_name()?.to_string_lossy() }));
     }
     let d = match m["kind"].as_str() {
-        Some("csv") => d.add_filter("Datos CSV", &["csv", "tsv", "txt"]),
-        _ => d.add_filter("Proyecto Binam Data", &["binam", "openbi", "json"]).add_filter("Datos CSV", &["csv", "tsv", "txt"]),
+        Some("csv") => d.add_filter(ui("Datos CSV", "CSV data"), &["csv", "tsv", "txt"]),
+        _ => d.add_filter(ui("Proyecto Binam Data", "Binam Data project"), &["binam", "openbi", "json"]).add_filter(ui("Datos CSV", "CSV data"), &["csv", "tsv", "txt"]),
     };
     let p = d.pick_file()?;
-    match read_text(&p) {
+    match read_text(&p, english) {
         Ok(text) => Some(json!({ "path": p.to_string_lossy(), "name": p.file_name()?.to_string_lossy(), "text": text })),
         Err(e) => {
             error_box(&e);
@@ -634,7 +714,7 @@ fn reload(m: &Value) -> Option<Value> {
     if !APPROVED.lock().unwrap().iter().any(|a| a == p) {
         return None;
     }
-    let text = read_text(p).ok()?;
+    let text = read_text(p, false).ok()?;
     Some(json!({ "text": text }))
 }
 
@@ -645,7 +725,7 @@ fn approve_save(p: &Path) {
 }
 
 /// `None` si la ruta no está aprobada (la página abre Guardar como). Un `.pbix` lo escribe el servidor: vuelve con `written: false`.
-fn save_current(m: &Value) -> Option<Value> {
+fn save_current(m: &Value, english: bool) -> Option<Value> {
     let p = Path::new(m["path"].as_str()?);
     if !APPROVED.lock().unwrap().iter().any(|a| a == p) {
         return None;
@@ -657,7 +737,7 @@ fn save_current(m: &Value) -> Option<Value> {
     };
     let expected = confirmed.unwrap_or_else(|| seen(p));
     if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("pbix")) {
-        let actual = match read_bytes(p) {
+        let actual = match read_bytes(p, english) {
             Ok(bytes) => Some(binam::actualizar::huella(&bytes)),
             Err(_) if !p.exists() => None,
             Err(e) => {
@@ -696,7 +776,7 @@ fn guardar_solo_escribe_en_rutas_aprobadas() {
     let (a, b) = (dir.join("a.binam"), dir.join("b.binam"));
     std::fs::write(&b, "intacto").unwrap();
     approve_save(&a);
-    let call = |p: &Path| save_current(&json!({ "path": p.to_string_lossy(), "text": "{}" }));
+    let call = |p: &Path| save_current(&json!({ "path": p.to_string_lossy(), "text": "{}" }), false);
     assert!(call(&b).is_none());
     assert_eq!(std::fs::read_to_string(&b).unwrap(), "intacto");
     assert_eq!(call(&a).unwrap()["path"], json!(a.to_string_lossy()));
@@ -707,7 +787,7 @@ fn guardar_solo_escribe_en_rutas_aprobadas() {
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "datos nuevos");
     // «Guardar encima» solo sustituye la versión del aviso; un cambio posterior vuelve a preguntar
     std::fs::write(&a, "todavía más nuevos").unwrap();
-    let force = |p: &Path| save_current(&json!({ "path": p.to_string_lossy(), "text": "{}", "force": true }));
+    let force = |p: &Path| save_current(&json!({ "path": p.to_string_lossy(), "text": "{}", "force": true }), false);
     assert_eq!(force(&a).unwrap()["changed"], json!(true));
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "todavía más nuevos");
     std::fs::write(&a, "datos nuevos").unwrap();
@@ -721,9 +801,10 @@ fn guardar_solo_escribe_en_rutas_aprobadas() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-// Folder picker for Obtener datos > Carpeta (Desktop: native "Buscar carpeta" dialog); only the path travels
-fn native_pickfolder(win: &tao::window::Window) -> Option<Value> {
-    let p = rfd::FileDialog::new().set_parent(win).set_title("Buscar carpeta").pick_folder()?;
+// Folder picker for Obtener datos > Carpeta (Desktop: native ui("Buscar carpeta", "Browse for folder") dialog); only the path travels
+fn native_pickfolder(win: &tao::window::Window, english: bool) -> Option<Value> {
+    let ui = |es, en| native_label(english, es, en);
+    let p = rfd::FileDialog::new().set_parent(win).set_title(ui("Buscar carpeta", "Browse for folder")).pick_folder()?;
     Some(json!({ "path": p.to_string_lossy() }))
 }
 
@@ -755,25 +836,41 @@ fn recent_paths_require_native_approval() {
 fn recent_project(path: &Path) -> Option<Value> {
     let p = path.canonicalize().ok()?;
     if !project_paths().contains(&p) { return None; }
-    let text = read_text(path).ok()?;
+    let text = read_text(path, false).ok()?;
     Some(json!({"text":text}))
 }
 
-fn native_save(win: &tao::window::Window, m: &Value) -> Option<Value> {
+/// Tipo que muestra el cuadro Guardar según la extensión propuesta.
+fn etiqueta_tipo(ext: &str, english: bool) -> &'static str {
+    let ui = |es, en| native_label(english, es, en);
+    match ext.to_ascii_lowercase().as_str() {
+        "csv" => ui("Datos CSV", "CSV data"),
+        "xlsx" => ui("Libro de Excel", "Excel workbook"),
+        "pdf" => ui("Documento PDF", "PDF document"),
+        "pptx" => ui("Presentación de PowerPoint", "PowerPoint presentation"),
+        "png" => ui("Imagen PNG", "PNG image"),
+        "bim" => ui("Modelo semántico (model.bim)", "Semantic model (model.bim)"),
+        "zip" => ui("Archivo ZIP", "ZIP file"),
+        "binam" | "openbi" | "json" => ui("Proyecto Binam Data", "Binam Data project"),
+        _ => ui("Archivos", "Files"),
+    }
+}
+
+#[test]
+fn guardar_muestra_el_tipo_de_cada_extension() {
+    assert_eq!(etiqueta_tipo("pdf", false), "Documento PDF");
+    assert_eq!(etiqueta_tipo("PPTX", false), "Presentación de PowerPoint");
+    assert_eq!(etiqueta_tipo("png", true), "PNG image");
+    assert_eq!(etiqueta_tipo("binam", false), "Proyecto Binam Data");
+}
+
+fn native_save(win: &tao::window::Window, m: &Value, english: bool) -> Option<Value> {
+    let ui = |es, en| native_label(english, es, en);
     let name = m["name"].as_str().unwrap_or("proyecto.binam");
     let ext = name.rsplit('.').next().unwrap_or("binam");
-    // file-type filter shown by the dialog, by extension
-    let label = match ext {
-        "csv" => "Datos CSV",
-        "xlsx" => "Libro de Excel",
-        "pptx" => "Presentación de PowerPoint",
-        "png" => "Imagen PNG",
-        "bim" => "Modelo semántico (model.bim)",
-        "zip" => "Archivo ZIP",
-        _ => "Proyecto Binam Data",
-    };
+    let label = etiqueta_tipo(ext, english);
     let mut d = rfd::FileDialog::new().set_parent(win).set_file_name(name);
-    let types = type_filters(m);
+    let types = type_filters(m, english);
     match &types {
         Some(v) => {
             for (l, exts) in v {
@@ -806,7 +903,8 @@ fn native_save(win: &tao::window::Window, m: &Value) -> Option<Value> {
         Some(h) => (0..h.len() / 2).filter_map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect(),
         None => m["text"].as_str().unwrap_or("").as_bytes().to_vec(),
     };
-    match std::fs::write(&p, &bytes) {
+    // atómico: un fallo a medias nunca deja roto el archivo anterior
+    match binam::guardar_atomico(&p, &bytes) {
         Ok(()) => {
             remember(&p, &bytes);
             Some(json!({ "path": p.to_string_lossy() }))

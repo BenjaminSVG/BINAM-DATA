@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Binam Data</title>
+<script>
+  setTimeout(() => {
+    const deadline = __DEADLINE__ * 1000;
+    function replace(html) {
+      document.open();
+      document.write(html);
+      document.close();
+    }
+    function expired() {
+      replace('<!doctype html><meta charset="utf-8"><title>Binam Data</title><p lang="es">Este informe caducó</p><p lang="en">This report has expired.</p>');
+    }
+    if (Date.now() >= deadline) {
+      expired();
+      return;
+    }
+    const bytes = Uint8Array.from(atob("__REPORT__"), c => c.charCodeAt(0));
+    replace(new TextDecoder().decode(bytes));
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        expired();
+        return;
+      }
+      timer = setTimeout(check, Math.min(remaining, 2147483647));
+    }
+    addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    check();
+  }, 0);
+</script>

@@ -24,6 +24,7 @@ instalacion-automatica = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+argon2 = "0.5"
 ring = "=0.17.14"
 dax_eval = { path = "../dax_eval" }
 dax_parser = { path = "../dax_parser" }
@@ -37,7 +38,7 @@ tiny_http = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
 zip = { workspace = true }
+zeroize = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_System_Registry", "Win32_Security_Credentials", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading"] }
-zeroize = "1"

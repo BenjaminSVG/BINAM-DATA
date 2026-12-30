@@ -30,6 +30,7 @@ try {
   const vis = (id) => p.locator(`.visual[data-id="${id}"]`);
 
   // A4: el total es el de la medida sin agrupar (proyecto de ejemplo)
+  const cardText = { "Margen %": "36,4 %", Ventas: "2,73 mill." };
   for (const name of ["Margen %", "Clientes activos", "Ventas"]) {
     const { qa, card, smart, want } = await p.evaluate(async (name) => {
       const tables = S.model.tables, m = S.model.measures.find((m) => m.name === name);
@@ -43,6 +44,7 @@ try {
       S.page = S.report.pages.length - 1; renderAll(); await settle();
       return { qa, card: value, smart, want };
     }, name);
+    if (cardText[name]) check(card === cardText[name], `formato de la tarjeta de ${name}`, card);
     const ask = async (q) => { await vis(qa).locator("input.qi").fill(q); await vis(qa).locator("input.qi").press("Enter"); return vis(qa).locator(".qa-a").textContent(); };
     const total = await ask(`total de ${name}`);
     check(total === `El total de ${name} es ${card}${card.endsWith(".") ? "" : "."}`, `total de ${name} = tarjeta`, { total, card });

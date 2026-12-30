@@ -461,16 +461,24 @@ pub fn export_project(project: &Value, outdir: &Path) -> Res<Value> {
 fn read_project(path: &Path) -> Res<Value> {
     const LIMIT: u64 = crate::safefs::MAX_FILE_BYTES;
     let io = |e| ConvError::io(format!("{}: {e}", path.display()));
-    let file = std::fs::File::open(path).map_err(io)?;
-    if file.metadata().map_err(io)?.len() > LIMIT {
-        return Err(ConvError::limit("project file larger than 16 MiB"));
-    }
     let mut bytes = Vec::new();
-    file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(io)?;
+    // "-": el proyecto llega por la entrada estándar (un informe protegido no puede pasar por un archivo temporal)
+    if path.as_os_str() == "-" {
+        std::io::stdin().take(LIMIT + 1).read_to_end(&mut bytes).map_err(io)?;
+    } else {
+        let file = std::fs::File::open(path).map_err(io)?;
+        if file.metadata().map_err(io)?.len() > LIMIT {
+            return Err(ConvError::limit("project file larger than 16 MiB"));
+        }
+        file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(io)?;
+    }
     if bytes.len() as u64 > LIMIT {
         return Err(ConvError::limit("project file larger than 16 MiB"));
     }
     let mut value: Value = serde_json::from_slice(&bytes).map_err(|e| ConvError::syntax(format!("project JSON: {e}")))?;
+    if value["binam"] == "cifrado-proyecto" {
+        return Err(ConvError::format("el proyecto está protegido con contraseña: ábrelo en Binam Data y escribe la contraseña"));
+    }
     if let Some(project) = value.get_mut("project").filter(|project| project.is_object()) {
         return Ok(project.take());
     }

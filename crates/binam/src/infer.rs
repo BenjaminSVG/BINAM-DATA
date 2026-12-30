@@ -231,7 +231,7 @@ enum Num {
 
 fn parse_num(s: &str, c: &Culture) -> Option<Num> {
     let n = culture::parse_number_ext(s, c)?;
-    let int = n.v.fract() == 0.0 && (n.v.abs() < 9.2e18 || s.trim().trim_start_matches(['+', '-']).parse::<i64>().is_ok());
+    let int = n.v.fract() == 0.0 && (n.v.abs() < 9.2e18 || s.trim().parse::<i64>().is_ok());
     Some(if n.pct {
         Num::Pct(n.v)
     } else if n.cur {
@@ -273,6 +273,13 @@ pub fn infer_typed(raw: &[&str], culture_name: &str) -> (ColType, Vec<Value>) {
             ColType::Decimal
         };
         let vals = blanks(&|s| {
+            if ty == ColType::Int64 {
+                if let Ok(value) = s.trim().parse::<i64>() {
+                    if value.unsigned_abs() > (1 << 53) {
+                        return Value::Int(value);
+                    }
+                }
+            }
             let v = match parse_num(s, c).unwrap() {
                 Num::Int(v) | Num::Dec(v) | Num::Cur(v) | Num::Pct(v) => v,
             };

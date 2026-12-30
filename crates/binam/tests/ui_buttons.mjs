@@ -14,6 +14,7 @@ const errors = [];
 p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
 p.on("pageerror", (e) => errors.push(String(e)));
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 let pass = 0, fail = 0;
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const settle = (ms = 400) => p.waitForTimeout(ms);
@@ -78,6 +79,11 @@ await p.evaluate(() => { S.page = 0; renderAll(); }); await settle(500);
 // modo lectura
 await p.click('#menutabs [data-tab="Ver"]'); await p.click('#ribbon .rbtn[data-act="reading"]'); await settle(300);
 check(await p.evaluate(() => S.reading === true && document.body.classList.contains("reading")), "Ver > Vista de lectura activa el modo lectura");
+check(await p.locator("#pane-viz").isHidden() && await p.locator("#pane-data").isHidden(), "la lectura oculta los paneles de edición");
+const antesLectura = await nv();
+await p.keyboard.press("Control+a");
+await p.keyboard.press("Delete");
+check(await nv() === antesLectura, "Ctrl+A y Supr no modifican el informe en lectura");
 await p.locator(`.visual[data-id="${nid}"] .nav-b`, { hasText: "Dos" }).click({ force: true }); await settle(600);
 check(await p.evaluate(() => page().name === "Dos"), "en modo lectura un clic normal navega");
 check(await p.evaluate(() => S.sel === null), "en modo lectura no se selecciona el visual");
@@ -89,6 +95,7 @@ check(await p.evaluate(() => page().name === "Dos"), "botón con acción de pág
 await p.evaluate(() => { S.page = 0; renderAll(); }); await settle(400);
 await p.click('#menutabs [data-tab="Ver"]'); await p.click('#ribbon .rbtn[data-act="reading"]'); await settle(300);
 check(await p.evaluate(() => !S.reading), "se vuelve a edición");
+check(await p.locator("#pane-viz").isVisible() && await p.locator("#pane-data").isVisible(), "volver a editar recupera los paneles");
 
 /* ---- Navegador de marcadores ---- */
 await p.evaluate(() => { S.page = 0; renderAll(); }); await settle(500);

@@ -61,3 +61,20 @@ fn la_presentacion_sobrevive_al_pbix() {
     let warned = saved["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "OBC313" && d["message"].as_str().is_some_and(|m| m.contains("a_avg.show")));
     assert!(warned, "{saved}");
 }
+
+#[test]
+fn una_medida_importada_con_porcentaje_en_el_nombre_no_gana_formato() {
+    let mut app = local_app();
+    assert_eq!(app.handle("POST", "/api/import/csv?name=V", b"a,n\nx,1\ny,2\n").status, 200);
+    call(&mut app, "POST", "/api/measures", json!({ "name": "% A", "home": "V", "expression": "DIVIDE(1, 3)" }));
+    // como la deja la importación de un .pbix de Desktop: tipo decimal y sin cadena de formato
+    let meta = json!({ "measures": { "% A": { "nativeDataType": 8 } } });
+    call(&mut app, "PUT", "/api/meta", meta);
+    let path = std::env::temp_dir().join(format!("binam_pres_nat_{}.pbix", std::process::id())).to_string_lossy().into_owned();
+    app.export_pbix(&path, true, "").unwrap();
+    let mut back = local_app();
+    back.import_pbix(&path).unwrap();
+    let model = call(&mut back, "GET", "/api/model", Value::Null);
+    let _ = std::fs::remove_file(&path);
+    assert!(model["meta"]["measures"]["% A"]["fmt"].is_null(), "{model}");
+}

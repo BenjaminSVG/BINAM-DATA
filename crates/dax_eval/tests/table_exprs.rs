@@ -33,7 +33,7 @@ fn same(a: &C, b: &C) -> bool {
 fn cell(v: &Value) -> C {
     match v {
         Value::Blank => C::Null,
-        Value::Num(n) => C::N(*n),
+        Value::Num(n) | Value::Currency(n) => C::N(*n),
         Value::Int(n) => C::N(*n as f64),
         Value::Str(s) => C::S(s.clone()),
         Value::Bool(b) => C::S(format!("b:{b}")),

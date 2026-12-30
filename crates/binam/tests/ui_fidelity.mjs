@@ -28,6 +28,8 @@ try {
     if (!groups.length) {
       const values = { Ventas: 1924338, Meta: 2020000, Devoluciones: 0.1267, Legado: 1639760000 };
       rows = [names.map((name) => values[name])];
+    } else if (groups[0] === "Prioridad") {
+      rows = ["Critical", "Not Specified", "Low", "Medium", "High"].map((c, i) => [c, 450000 - i * 30000]);
     } else if (names.includes("Devoluciones")) {
       tableOrder = q.order;
       rows = [["Norte", 1598000, 0.12], ["Sur", 326338, 0.1339]];
@@ -155,6 +157,19 @@ try {
   fs.mkdirSync(out, { recursive: true });
   await page.locator("#pagebox").screenshot({ path: path.join(out, "fidelity.png") });
   console.log("PASS 12: Devoluciones desc., barras rosas por columna, alternancia y total $1,924,338 / 12.67%");
+  assert.equal(await find("table", ".vb").evaluate((el) => getComputedStyle(el).paddingBottom), "0px");
+  const visto = await page.evaluate(async () => {
+    S.report.pbi.baseTheme = { name: "Fluent2-CY26" };
+    const v = { id: "cinco", type: "stackbar", x: 1, y: 1, w: 7, h: 4.5, format: { title: { show: false } }, fields: { groups: [{ table: "Datos", column: "Prioridad" }], values: [{ type: "measure", name: "Ventas" }] },
+      pbi: { visualType: "barChart", z: 1, objects: { valueAxis: [{ properties: { show: { expr: { Literal: { Value: "false" } } }, showAxisTitle: { expr: { Literal: { Value: "false" } } } } }] } } };
+    S.report.pages[0].visuals = [v];
+    renderCanvas();
+    await new Promise((r) => setTimeout(r, 1500));
+    const et = (x) => fvd(v, x, "Ventas", null, "lab", x);
+    return { desplaza: !!document.querySelector('.visual[data-id="cinco"] .vb div[style*="overflow-y:auto"]'), etiquetas: [et(288000), et(450000)] };
+  });
+  assert.deepEqual(visto, { desplaza: false, etiquetas: ["$288 mil", "$0.45 mill."] });
+  console.log("PASS 13: cinco barras sin desplazar, «$288 mil» y «$0.45 mill.», y el total sin relleno por debajo");
   for (const [active, expected] of [["detail", 1], [0, 0], ["second", 1], ["unknown", 0]]) {
     await page.evaluate(async ({ active, expected }) => {
       const load = window.api;

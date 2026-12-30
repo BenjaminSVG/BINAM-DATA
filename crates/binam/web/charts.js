@@ -14,7 +14,7 @@ const PALETTES = {
 const PALNAMES = [["default", "Predeterminada"], ["calida", "Cálida"], ["fria", "Fría"], ["gris", "Gris"], ["pastel", "Pastel"]];
 const NUMFMT = [["auto", "Automático"], ["int", "Entero"], ["dec2", "2 decimales"], ["pct", "Porcentaje"], ["eur", "Euros (€)"], ["compact", "Compacto"]];
 const UNITS = [["auto", "Automático"], ["none", "Ninguna"], ["k", "Miles"], ["m", "Millones"], ["b", "Miles de millones"]];
-const UNIT = { k: [1e3, " mil"], m: [1e6, " mill."], b: [1e9, " mil M"] };
+const UNIT = { k: [1e3, tr(" mil")], m: [1e6, tr(" mill.")], b: [1e9, tr(" mil M")] };
 
 /* ---------- types, wells ([key, label, max, kind col|val, "legacy"]) ----------
    Orden y nombres medidos en Desktop 2.161 (notes/68 R143-R147). «legacy»: pozo que Desktop no tiene; solo se ve si un informe guardado trae campos en él. */
@@ -40,8 +40,8 @@ T("line", "line", "Gráfico de líneas", [10, 8], 3500, lineW);
 T("area", "area", "Gráfico de áreas", [10, 8], 3500, lineW);
 T("pctarea", "stackarea", "Gráfico de áreas 100 % apiladas", [10, 8], 3500, cartW(0));
 T("stackarea", "stackarea", "Gráfico de áreas apiladas", [10, 8], 3500, cartW(0));
-T("combostack", "combostack", "Gráfico de líneas y columnas apiladas", [10, 8], 1000, [wl("groups", "Eje X", 4, "col"), wl("values", "Eje Y de columna", 8, "val"), wl("y2", "Eje Y de línea", 4, "val"), wl("series", "Leyenda de columna", 1, "col"), wl("smallmult", "Múltiplos pequeños", 1, "col"), wl("tooltips", "Información sobre herramientas", 4, "val")]);
-T("combo", "combo", "Gráfico de líneas y columnas agrupadas", [10, 8], 1000, TD.combostack.wells);
+T("combostack", "combostack", tr("Gráfico de líneas y columnas apiladas"), [10, 8], 1000, [wl("groups", "Eje X", 4, "col"), wl("values", "Eje Y de columna", 8, "val"), wl("y2", "Eje Y de línea", 4, "val"), wl("series", "Leyenda de columna", 1, "col"), wl("smallmult", "Múltiplos pequeños", 1, "col"), wl("tooltips", "Información sobre herramientas", 4, "val")]);
+T("combo", "combo", tr("Gráfico de líneas y columnas agrupadas"), [10, 8], 1000, TD.combostack.wells);
 T("ribbon", "ribbon", "Gráfico de cintas", [10, 8], 1000, [wl("groups", "Eje X", 4, "col"), wl("values", "Eje Y", 8, "val"), wl("series", "Leyenda", 1, "col"), wl("smallmult", "Múltiplos pequeños", 1, "col"), wl("tooltips", "Información sobre herramientas", 4, "val")]);
 T("waterfall", "waterfall", "Gráfico de cascada", [10, 8], 1000, [wl("groups", "Categoría", 4, "col"), wl("breakdown", "Desglose", 1, "col"), wl("values", "Eje Y", 1, "val"), wl("tooltips", "Información sobre herramientas", 4, "val")]);
 T("funnel", "funnel", "Embudo", [8, 8], 1000, [wl("groups", "Categoría", 4, "col"), ...pieW.slice(1)]);
@@ -57,7 +57,7 @@ T("kpi", "kpi", "KPI", [5, 5], 10000, [wl("values", "Valor", 1, "val"), wl("grou
 T("slicer", "slicer", "Segmentación de datos", [4, 6], 2000, [wl("groups", "Campo", 8, "col")]);
 T("table", "tablevis", "Tabla", [10, 8], 1000, [wl("groups", "Columnas", 12, "col"), wl("values", "Valores", 8, "val")]);
 T("matrix", "matrix", "Matriz", [12, 9], 1000, [wl("groups", "Filas", 4, "col"), wl("series", "Columnas", 1, "col"), wl("values", "Valores", 6, "val")]);
-for (const [id, label, w] of [["map", "Mapa", mapW], ["filledmap", "Mapa coroplético", choroW], ["shapemap", "Mapa de formas", fillW], ["azuremap", "Mapa de Azure", azureW]]) T(id, id, label, [10, 8], 3500, w);
+for (const [id, label, w] of [["map", "Mapa", mapW], ["filledmap", "Mapa coroplético", choroW], ["shapemap", "Mapa de formas", fillW], ["azuremap", tr("Mapa de Azure"), azureW]]) T(id, id, label, [10, 8], 3500, w);
 const MAPS = new Set(["map", "filledmap", "shapemap", "azuremap", "arcgis"]);
 const memoW = [wl("groups", "Categoría", 1, "col"), wl("values", "Valores", 4, "val")];
 T("keyinf", "keyinf", "Elementos influyentes clave", [9, 8], 40, [wl("values", "Analizar", 1, "val"), wl("groups", "Explicar por", 4, "col"), wl("expandBy", "Expandir por", 4, "col")]);
@@ -126,7 +126,10 @@ const sGrid = () => sec("grid", "Líneas de cuadrícula", [P.b("show", "Mostrar"
 const sLabels = (show = false, extra = []) => sec("labels", "Etiquetas de datos", [P.b("show", "Mostrar", show), P.n("fontSize", "Tamaño de texto", 11, 8, 24), P.c("color", "Color", DARK), ...extra]);
 const sColors = (vary = true) => sec("colors", "Colores de datos", [P.s("palette", "Paleta", "default", PALNAMES), ...(vary ? [P.b("vary", "Color por punto (categoría)", false)] : [])], { dyn: true });
 const sBars = () => sec("bars", "Barras", [P.n("gap", "Espacio entre categorías (%)", 25, 0, 80)]);
-const sLines = () => sec("lines", "Líneas", [P.n("width", "Ancho de línea", 2, 1, 6, 0.5), P.s("markers", "Marcadores", "auto", [["auto", "Automático"], ["on", "Sí"], ["off", "No"]])]);
+const sLines = () => sec("lines", "Líneas", [P.n("width", "Ancho de línea", 2, 1, 6, 0.5), P.s("markers", "Marcadores", "auto", [["auto", "Automático"], ["on", tr("Sí")], ["off", "No"]])]);
+const sShade = (t) => sec("shade", "Sombrear área", [P.b("show", "Mostrar", t !== "line"), P.n("transparency", "Transparencia (%)", t === "line" ? 60 : t === "area" ? 78 : 45, 0, 100)]);
+const sSeriesLabels = () => sec("serieslabels", "Etiquetas de serie", [P.b("show", "Mostrar", false), P.n("fontSize", "Tamaño de texto", 11, 8, 24)]);
+const sLayout = (matrix) => sec("layout", "Presentación", [...(matrix ? [P.s("mode", "Diseño de filas", "auto", [["auto", "Automático"], ["compact", "Compacto"], ["tabular", "Tabular"]])] : [P.n("pad", "Relleno de fila", 0, 0, 30)]), P.b("wrap", "Ajustar texto", false)]);
 const sTip = () => sec("tooltip", "Información sobre herramientas", [P.b("show", "Mostrar", true)]);
 const sCallout = () => sec("callout", "Valor de llamada", [P.n("size", "Tamaño de texto (0 = automático)", 0, 0, 96), P.c("color", "Color", DARK), P.b("label", "Etiqueta de categoría", true), P.n("labelSize", "Tamaño de la etiqueta", 12, 8, 24), P.c("labelColor", "Color de la etiqueta", INK)]);
 const sSmall = () => sec("small", "Múltiplos pequeños", [P.n("rows", "Filas", 2, 1, 6), P.n("cols", "Columnas", 2, 1, 6), P.b("titles", "Títulos de los paneles", true), P.n("titleSize", "Tamaño del título", 10, 8, 20), P.b("sameScale", "Escala común del eje", true)]);
@@ -149,7 +152,7 @@ function visualSections(t) {
   const hz = ["bar", "stackbar", "pctbar"].includes(t), pct = t === "pctbar" || t === "pctcol" || t === "pctarea";
   if (CARTESIAN.has(t)) {
     const lineish = ["line", "area", "stackarea", "pctarea", "combo", "combostack"].includes(t), combo = t === "combo" || t === "combostack";
-    return [sLegend(), sAxis("xAxis", "Eje X", hz, true), sAxis("yAxis", "Eje Y", !hz, true), ...(combo ? [sAxis("y2Axis", "Eje Y secundario", true, true)] : []), sGrid(), sLabels(false, [P.s("position", "Posición", "auto", [["auto", "Automática"], ["outside", "Fuera"], ["inside", "Dentro"], ["center", "Centro"]])]),
+    return [sLegend(), sAxis("xAxis", "Eje X", hz, true), sAxis("yAxis", "Eje Y", !hz, true), ...(combo || t === "line" || t === "area" ? [sAxis("y2Axis", "Eje Y secundario", true, true)] : []), ...(lineish && !combo ? [sShade(t), sSeriesLabels()] : []), sGrid(), sLabels(false, [P.s("position", "Posición", "auto", [["auto", "Automática"], ["outside", "Fuera"], ["inside", "Dentro"], ["center", "Centro"]])]),
       ...(hz || ["column", "stackcol", "pctcol", "combo", "combostack"].includes(t) ? [sBars()] : []), ...(lineish ? [sLines()] : []), sColors(!lineish || combo), ...(pct ? [] : [sNum()]), sTip(), sSmall(), sZoom(), ...(["stackcol", "stackbar", "stackarea", "combostack"].includes(t) ? [sTotal()] : []), sPlot()].map((s) => (pct && s.id === (hz ? "xAxis" : "yAxis") ? { ...s, props: s.props.filter((p) => p.k !== "units") } : s));
   }
   switch (t) {
@@ -165,8 +168,8 @@ function visualSections(t) {
     case "kpi": return [sec("kpi", "Indicador", [P.s("good", "Dirección buena", "high", [["high", "Alta es buena"], ["low", "Baja es buena"]]), P.b("trend", "Gráfico de tendencia", true), P.s("trendStyle", "Estilo del gráfico de tendencia", "area", [["area", "Área"], ["line", "Línea"], ["bars", "Columnas"]]), P.b("goal", "Mostrar objetivo", true), P.b("variance", "Mostrar variación respecto al objetivo", true), P.b("axisLbl", "Mostrar el eje de tendencia (primer y último valor)", false), P.c("goodColor", "Color bueno", "#3da35d"), P.c("badColor", "Color malo", "#d64550")]), sCallout(), sNum()];
     case "card": return [sCallout(), sNum()];
     case "multicard": return [sec("cards", "Tarjetas", [P.n("titleSize", "Tamaño del título", 14, 8, 32), P.n("labelSize", "Tamaño de la etiqueta", 11, 8, 24), P.n("valueSize", "Tamaño del valor", 14, 8, 32), P.c("color", "Color del valor", DARK)]), sCallout(), sNum()];
-    case "table": return [sTable("Cuadrícula"), sNum()];
-    case "matrix": return [sTable("Cuadrícula"), sNum()];
+    case "table": return [sTable("Cuadrícula"), sLayout(false), sNum()];
+    case "matrix": return [sTable("Cuadrícula"), sLayout(true), sNum()];
   case "slicer": return [sec("slicer", "Configuración del segmentador", [P.s("style", "Estilo", "list", [["list", "Lista"], ["dropdown", "Desplegable"], ["between", "Entre (intervalo)"], ["slider", "Control deslizante"], ["tiles", "Mosaicos"], ["input", "Entrada (cuadro de texto)"]]), P.s("orient", "Orientación", "v", [["v", "Vertical"], ["h", "Horizontal"]]), P.b("search", "Cuadro de búsqueda", false), P.b("single", "Selección única", false), P.b("selectAll", "Seleccionar todo", false), P.n("fontSize", "Tamaño de texto", 12, 8, 24), P.c("color", "Color", DARK)]),
     sec("slhdr", "Encabezado de segmentación", [P.b("show", "Mostrar", false), P.x("text", "Texto", ""), P.n("size", "Tamaño de texto", 12, 8, 36), P.c("color", "Color", DARK)]),
     sec("slhier", "Jerarquía", [P.n("indent", "Sangría de diseño escalonado (px)", 15, 0, 60)])];
@@ -175,7 +178,7 @@ function visualSections(t) {
     case "keyinf": return [sec("kinf", "Influenciadores", [P.n("rows", "Máx. de influenciadores", 8, 3, 20), P.b("chart", "Gráfico del influenciador seleccionado", true), P.c("up", "Color de aumento", "#3da35d"), P.c("down", "Color de disminución", "#d64550"), P.n("fontSize", "Tamaño de texto", 12, 8, 24)]), sNum()];
     case "decomp": return [sec("tree", "Nodos", [P.n("max", "Máx. de nodos por nivel", 7, 3, 15), P.c("bar", "Color de la barra", "#2f80ed"), P.c("sel", "Color del nodo seleccionado", "#f2c811"), P.n("fontSize", "Tamaño de texto", 12, 8, 24), P.s("order", "Orden", "desc", [["desc", "Valor: descendente"], ["asc", "Valor: ascendente"]])]), sNum()];
     case "smart": return [sec("text", "Texto", [P.n("fontSize", "Tamaño de texto", 14, 8, 36), P.c("color", "Color", DARK), P.c("hi", "Color de los valores resaltados", "#1b3a8c"), P.b("bold", "Valores en negrita", true), P.b("trend", "Incluir tendencia", true)]), sNum()];
-    case "qa": return [sec("qabox", "Cuadro de preguntas", [P.b("suggest", "Preguntas sugeridas", true), P.x("placeholder", "Texto de ayuda", "Haz una pregunta sobre tus datos"), P.n("fontSize", "Tamaño de texto", 13, 8, 24), P.c("color", "Color", DARK)]), sNum()];
+    case "qa": return [sec("qabox", "Cuadro de preguntas", [P.b("suggest", "Preguntas sugeridas", true), P.x("placeholder", "Texto de ayuda", tr("Haz una pregunta sobre tus datos")), P.n("fontSize", "Tamaño de texto", 13, 8, 24), P.c("color", "Color", DARK)]), sNum()];
     case "gantt": return [sec("schedule", "Barras de tareas", [P.c("fill", "Color", "#2f80ed")]), sTip()];
     case "goals": return [sec("goals", "Estado", [P.s("good", "Dirección buena", "high", [["high", "Alta es buena"], ["low", "Baja es buena"]]), P.n("risk", "Umbral de riesgo (% del objetivo)", 90, 0, 100), P.c("onTrack", "Color de En curso", "#3da35d"), P.c("atRisk", "Color de En riesgo", "#f2a60c"), P.c("behind", "Color de Retrasado", "#d64550"), P.n("fontSize", "Tamaño de texto", 12, 8, 24)]), sNum()];
     default: return [];
@@ -183,7 +186,7 @@ function visualSections(t) {
 }
 const GENERAL = [
   sec("pos", "Propiedades", [P.n("x", "Posición X (columna)", 0, 0, 19), P.n("y", "Posición Y (fila)", 0, 0, 200), P.n("w", "Ancho (columnas)", 4, 2, 20), P.n("h", "Alto (filas)", 4, 2, 60), P.b("lockAspect", "Bloquear la relación de aspecto", false)], { st: "r" }),
-  sec("title", "Título", [P.b("show", "Mostrar", true), { ...P.x("text", "Texto del título", ""), fx: "text" }, { ...P.c("color", "Color", "#3b3a39"), fx: "color" }, { ...P.c("bg", "Color de fondo", ""), fx: "bg" }, P.n("size", "Tamaño de texto", 12, 8, 32), P.b("bold", "Negrita", true), P.s("align", "Alineación", "left", [["left", "Izquierda"], ["center", "Centro"], ["right", "Derecha"]])]),
+  sec("title", "Título", [P.b("show", "Mostrar", true), { ...P.x("text", "Texto del título", ""), fx: "text" }, P.x("subtitle", "Subtítulo", ""), { ...P.c("color", "Color", "#3b3a39"), fx: "color" }, { ...P.c("bg", "Color de fondo", ""), fx: "bg" }, P.n("size", "Tamaño de texto", 12, 8, 32), P.b("bold", "Negrita", true), P.s("align", "Alineación", "left", [["left", "Izquierda"], ["center", "Centro"], ["right", "Derecha"]])]),
   sec("background", "Fondo",[P.b("show", "Mostrar", true), P.c("color", "Color", "#ffffff"), P.n("transparency", "Transparencia (%)", 0, 0, 100)]),
   sec("border", "Borde",[P.b("show", "Mostrar", true), P.c("color", "Color", "#e1dfdd"), P.n("radius", "Radio de esquina", 0, 0, 24)]),
   sec("shadow", "Sombra", [P.b("show", "Mostrar", false)]),
@@ -197,43 +200,43 @@ const fmtSub = (s, fid, label, keys, extra = {}) => ({ ...s, fid, label, props: 
 const lineFamily = (by, t) => {
   const lines = by("lines");
   return [sPresets(), by("xAxis"), by("yAxis"), ...(t === "stackarea" || t === "pctarea" ? [] : [by("y2Axis") || fmtDis("y2Axis", "Eje Y secundario")]), by("legend"), by("small"), by("grid"), by("zoom"),
-    { ...fmtSub(lines, "lines", "Líneas", ["width"]), with: [by("colors")] }, fmtDis("shade", "Sombrear área"), fmtSub(lines, "markers", "Marcadores", ["markers"]),
-    by("labels"), fmtDis("serieslabels", "Etiquetas de serie"), ...(by("total") ? [by("total")] : []), by("plotarea")];
+    { ...fmtSub(lines, "lines", "Líneas", ["width"]), with: [by("colors")] }, by("shade") || fmtDis("shade", "Sombrear área"), fmtSub(lines, "markers", "Marcadores", ["markers"]),
+    by("labels"), by("serieslabels") || fmtDis("serieslabels", "Etiquetas de serie"), ...(by("total") ? [by("total")] : []), by("plotarea")];
 };
 const MEASURED = {
   line: lineFamily, area: lineFamily, stackarea: lineFamily, pctarea: lineFamily,
-  combo: (by, t) => [sPresets(), by("xAxis"), by("yAxis"), by("y2Axis"), by("legend"), by("small"), by("grid"), by("zoom"), { ...by("bars"), label: "Columnas", with: [by("colors")] }, by("lines") ? fmtSub(by("lines"), "lines", "Líneas", ["width", "markers"]) : null, by("labels"), ...(by("total") ? [by("total")] : []), by("plotarea")].filter(Boolean),
+  combo: (by, t) => [sPresets(), by("xAxis"), by("yAxis"), by("y2Axis"), by("legend"), by("small"), by("grid"), by("zoom"), { ...by("bars"), label: tr("Columnas"), with: [by("colors")] }, by("lines") ? fmtSub(by("lines"), "lines", "Líneas", ["width", "markers"]) : null, by("labels"), ...(by("total") ? [by("total")] : []), by("plotarea")].filter(Boolean),
   ribbon: (by) => [sPresets(), by("xAxis"), by("yAxis"), by("legend"), by("small"), by("grid"), fmtDis("zoom", "Control deslizante de zoom"), { ...fmtDis("bars", "Columnas") }, fmtDis("ribbons", "Cintas"), by("labels"), fmtDis("total", "Total de etiquetas"), fmtDis("plotarea", "Fondo de área de trazado")],
-  waterfall: (by, t, v) => [sPresets(), by("xAxis"), by("yAxis"), by("legend"), by("grid"), { ...by("colors"), label: "Columnas", props: by("colors").props.filter((p) => p.k !== "showTotal" || !v?.fields.breakdown?.length) }, fmtDis("breakdown", "Desglose"), by("labels"), fmtDis("plotarea", "Fondo de área de trazado")],
-  funnel: (by) => [sPresets(), by("colors") && { ...by("colors"), label: "Colores" }, fmtSub(by("labels"), "labels", "Etiquetas de datos", ["show", "fontSize", "color"]), by("catlabels"), fmtSub(by("labels"), "conv", "Etiquetas de tasa de conversión", ["conv"])].filter(Boolean),
-  scatter: (by) => [sPresets(), by("xAxis"), by("yAxis"), by("legend"), by("grid"), by("zoom") || fmtDis("zoom", "Control deslizante de zoom"), { ...by("bubbles"), label: "Marcadores", with: [by("colors")] }, { ...by("labels"), label: "Etiqueta de categoría" }, fmtDis("plotarea", "Fondo de área de trazado")],
-  pie: (by, t) => [sPresets(), by("legend"), { ...(t === "donut" ? by("slices") : by("colors")), label: "Segmentos", with: t === "donut" ? [by("colors")] : [] }, { ...by("labels"), label: "Etiquetas de detalles" }, fmtDis("rotation", "Rotación"), ...(t === "donut" ? [fmtDis("center", "Valor central")] : [])],
-  treemap: (by) => [sPresets(), by("legend"), { ...by("colors"), label: "Colores" }, fmtDis("layout", "Presentación"), fmtSub(by("labels"), "labels", "Etiquetas de datos", ["show", "fontSize", "color"]), fmtDis("catlabels", "Etiquetas de categoría")],
-  gauge: (by) => [sPresets(), by("gauge") && { ...by("gauge"), label: "Eje medidor" }, by("colors"), by("labels"), fmtDis("targetlabel", "Etiqueta objetivo"), fmtDis("callout", "Valor de globo")].filter(Boolean),
+  waterfall: (by, t, v) => [sPresets(), by("xAxis"), by("yAxis"), by("legend"), by("grid"), { ...by("colors"), label: tr("Columnas"), props: by("colors").props.filter((p) => p.k !== "showTotal" || !v?.fields.breakdown?.length) }, fmtDis("breakdown", "Desglose"), by("labels"), fmtDis("plotarea", "Fondo de área de trazado")],
+  funnel: (by) => [sPresets(), by("colors") && { ...by("colors"), label: tr("Colores") }, fmtSub(by("labels"), "labels", "Etiquetas de datos", ["show", "fontSize", "color"]), by("catlabels"), fmtSub(by("labels"), "conv", tr("Etiquetas de tasa de conversión"), ["conv"])].filter(Boolean),
+  scatter: (by) => [sPresets(), by("xAxis"), by("yAxis"), by("legend"), by("grid"), by("zoom") || fmtDis("zoom", "Control deslizante de zoom"), { ...by("bubbles"), label: tr("Marcadores"), with: [by("colors")] }, { ...by("labels"), label: tr("Etiqueta de categoría") }, fmtDis("plotarea", "Fondo de área de trazado")],
+  pie: (by, t) => [sPresets(), by("legend"), { ...(t === "donut" ? by("slices") : by("colors")), label: tr("Segmentos"), with: t === "donut" ? [by("colors")] : [] }, { ...by("labels"), label: tr("Etiquetas de detalles") }, fmtDis("rotation", "Rotación"), ...(t === "donut" ? [fmtDis("center", "Valor central")] : [])],
+  treemap: (by) => [sPresets(), by("legend"), { ...by("colors"), label: tr("Colores") }, fmtDis("layout", "Presentación"), fmtSub(by("labels"), "labels", "Etiquetas de datos", ["show", "fontSize", "color"]), fmtDis("catlabels", "Etiquetas de categoría")],
+  gauge: (by) => [sPresets(), by("gauge") && { ...by("gauge"), label: tr("Eje medidor") }, by("colors"), by("labels"), fmtDis("targetlabel", "Etiqueta objetivo"), fmtDis("callout", "Valor de globo")].filter(Boolean),
 };
 MEASURED.donut = MEASURED.pie;
 /* KPI, tarjeta, tabla, matriz, segmentador y mapas: orden medido en Desktop 2.159 (notes/32); lo que no tiene efecto en Binam Data queda como cabecera gris */
-const mapFam = (by, t) => [sPresets(), { ...by("mapopts"), label: "Configuración del mapa", with: [by("mapctl")] }, by("legend"),
-  t === "filledmap" || t === "shapemap" ? { ...by("scale"), label: "Colores", with: [by("labels")] } : { ...by("bubbles"), label: "Burbujas", with: [{ ...by("colors"), label: "Colores" }] }, ...(t === "filledmap" || t === "shapemap" ? [] : [by("catlabels")])];
+const mapFam = (by, t) => [sPresets(), { ...by("mapopts"), label: tr("Configuración del mapa"), with: [by("mapctl")] }, by("legend"),
+  t === "filledmap" || t === "shapemap" ? { ...by("scale"), label: tr("Colores"), with: [by("labels")] } : { ...by("bubbles"), label: tr("Burbujas"), with: [{ ...by("colors"), label: tr("Colores") }] }, ...(t === "filledmap" || t === "shapemap" ? [] : [by("catlabels")])];
 MEASURED.map = MEASURED.azuremap = MEASURED.filledmap = MEASURED.shapemap = MEASURED.arcgis = mapFam;
 MEASURED.kpi = (by) => [sPresets(), fmtSub(by("callout"), "callout", "Valor de globo", ["size", "color", "label", "labelSize", "labelColor"]), fmtSub(by("kpi"), "kicons", "Iconos", ["good", "goodColor", "badColor"]), fmtSub(by("kpi"), "ktrend", "Eje de tendencia", ["trend", "trendStyle", "axisLbl"]),
   fmtSub(by("kpi"), "kgoal", "Etiqueta objetivo", ["goal", "variance"]), fmtDis("kdate", "Fecha")];
-MEASURED.card = (by) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), fmtDis("multilayout", "Diseño de múltiples tarjetas"), fmtDis("cards", "Tarjetas"), { ...by("callout"), label: "Llamada" }, fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
-MEASURED.multicard = (by, t, v) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), sCardLayout(), by("cards"), v?.pbi?.visualType === "cardVisual" ? { ...by("callout"), label: "Llamada" } : fmtDis("callout", "Llamada"), fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
+MEASURED.card = (by) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), fmtDis("multilayout", "Diseño de múltiples tarjetas"), fmtDis("cards", "Tarjetas"), { ...by("callout"), label: tr("Llamada") }, fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
+MEASURED.multicard = (by, t, v) => [sPresets(), fmtDis("multicat", "Diseño de varias categorías"), fmtDis("catheader", "Encabezado de categoría"), sCardLayout(), by("cards"), v?.pbi?.visualType === "cardVisual" ? { ...by("callout"), label: tr("Llamada") } : fmtDis("callout", "Llamada"), fmtDis("image", "Imagen"), fmtDis("reflayout", "Diseño de etiquetas de referencia"), fmtDis("reflabels", "Etiquetas de referencia"), fmtDis("trendchart", "Gráfico de Tendencias (versión preliminar)")];
 const sCardLayout = () => sec("cardlayout", "Diseño de múltiples tarjetas", [P.n("cellPadding", "Espaciado", 0, 0, 60), P.n("maxTiles", "Máximo de tarjetas", 12, 1, 100)]);
 const sMatrixGrid = () => sec("matrixgrid", "Cuadrícula", [
   ...["Horizontal", "Vertical"].flatMap((axis) => [
-    P.b("grid" + axis, "Cuadrícula " + axis.toLowerCase(), axis === "Horizontal"),
+    P.b("grid" + axis, tr("Cuadrícula ") + axis.toLowerCase(), axis === "Horizontal"),
     P.c("grid" + axis + "Color", "Color " + axis.toLowerCase(), "#e8e6e4"),
     P.n("grid" + axis + "Weight", "Grosor " + axis.toLowerCase(), 1, 0, 8),
   ]),
   P.n("rowPadding", "Relleno de fila", 0, 0, 30),
 ]);
 const tblSub = (by, fid, label, keys) => fmtSub(by("tbl"), fid, label, keys);
-MEASURED.table = (by) => [sPresets(), fmtDis("layout", "Presentación"), tblSub(by, "grid", "Cuadrícula", ["lines"]), tblSub(by, "values", "Valores", ["fontSize", "stripe"]), tblSub(by, "colhdr", "Encabezados de columna", ["headerBg", "headerColor"]), tblSub(by, "totals", "Totales", ["totals"]),
-  fmtDis("specific", "Columna específica"), tblSub(by, "cells", "Elementos de celda", ["dataBars", "barColor"]), fmtDis("urlicon", "Icono de URL"), fmtDis("imgsize", "Tamaño de la imagen"), tblSub(by, "spark", "Minigráficos", ["spark", "sparkColor"]), fmtDis("a11y", "Accesibilidad")];
-MEASURED.matrix = (by) => [sPresets(), fmtDis("layout", "Presentación"), sMatrixGrid(), fmtDis("blankrows", "Filas en blanco"), tblSub(by, "values", "Valores", ["fontSize", "stripe"]), tblSub(by, "colhdr", "Encabezados de columna", ["headerBg", "headerColor"]), fmtDis("rowhdr", "Encabezados de fila"),
-  tblSub(by, "colsub", "Subtotales de columnas", ["colSub"]), tblSub(by, "rowsub", "Subtotales de fila", ["rowSub"]), fmtDis("colgt", "Total general de columna"), tblSub(by, "rowgt", "Total general de fila", ["totals"]), fmtDis("specific", "Columna específica"), tblSub(by, "cells", "Elementos de celda", ["dataBars", "barColor"]),
+MEASURED.table = (by) => [sPresets(), by("layout"), tblSub(by, "grid", "Cuadrícula", ["lines"]), tblSub(by, "values", "Valores", ["fontSize", "stripe"]), tblSub(by, "colhdr", "Encabezados de columna", ["headerBg", "headerColor"]), tblSub(by, "totals", "Totales", ["totals"]),
+  fmtDis("specific", "Columna específica"), tblSub(by, "cells", tr("Elementos de celda"), ["dataBars", "barColor"]), fmtDis("urlicon", "Icono de URL"), fmtDis("imgsize", "Tamaño de la imagen"), tblSub(by, "spark", "Minigráficos", ["spark", "sparkColor"]), fmtDis("a11y", "Accesibilidad")];
+MEASURED.matrix = (by) => [sPresets(), by("layout"), sMatrixGrid(), fmtDis("blankrows", "Filas en blanco"), tblSub(by, "values", "Valores", ["fontSize", "stripe"]), tblSub(by, "colhdr", "Encabezados de columna", ["headerBg", "headerColor"]), fmtDis("rowhdr", "Encabezados de fila"),
+  tblSub(by, "colsub", "Subtotales de columnas", ["colSub"]), tblSub(by, "rowsub", "Subtotales de fila", ["rowSub"]), fmtDis("colgt", "Total general de columna"), tblSub(by, "rowgt", tr("Total general de fila"), ["totals"]), fmtDis("specific", "Columna específica"), tblSub(by, "cells", tr("Elementos de celda"), ["dataBars", "barColor"]),
   fmtDis("urlicon", "Icono de URL"), fmtDis("imgsize", "Tamaño de la imagen"), tblSub(by, "spark", "Minigráficos", ["spark", "sparkColor"])];
 /* Estilos medidos en Desktop 2.159 (notes/33 §5): campo de fecha = 9 estilos (nace «Selector de fecha»); 2 o más campos (jerarquía) = solo Lista vertical y Menú desplegable + sección Jerarquía (sangría 15 px). Texto y número: no medido, se conservan los estilos propios. */
 const SL_DATE = [["list", "Lista vertical"], ["tiles", "Mosaico"], ["between", "Entre"], ["before", "Anterior a"], ["after", "Posterior a"], ["dropdown", "Menú desplegable"], ["relDate", "Fecha relativa"], ["relTime", "Hora relativa"], ["datepicker", "Selector de fecha"]];
@@ -242,22 +245,22 @@ const SL_OTHER = [["list", "Lista vertical"], ["tiles", "Mosaico"], ["between", 
 const slHier = (v) => !!v && (v.fields.groups || []).length >= 2;
 const slIsDate = (v) => { const g = v && v.fields.groups && v.fields.groups[0]; return !!g && !slHier(v) && g.column != null && colType(g.table, g.column) === "date"; };
 MEASURED.slicer = (by, t, v) => { const b = by("slicer"), o = slHier(v) ? SL_HIER : slIsDate(v) ? SL_DATE : SL_OTHER, style = fo(v, "slicer", "style"), only = { tiles: ["style", "single"], list: null, dropdown: ["style", "single", "selectAll"] }[style], props = b.props.filter((p) => !["fontSize", "color"].includes(p.k) && (only === null || (only || ["style"]).includes(p.k))).map((p) => (p.k === "style" ? { ...p, o } : p));
-  return [sPresets(), { ...b, label: "Configuración de la segmentación", props }, by("slhdr"),
+  return [sPresets(), { ...b, label: tr("Configuración de la segmentación"), props }, by("slhdr"),
     fmtSub(b, "slvalues", "Valores", ["fontSize", "color"]), ...(slHier(v) ? [by("slhier")] : []), fmtDis("slicon", "Icono de selección")]; };
 /* R149 y R150 (Desktop 2.161): secciones de cada visual con Formato propio; las que Binam Data no dibuja quedan en gris */
 const disList = (id, labels) => labels.map((l, i) => fmtDis(id + i, l));
 for (const [t, own, labels] of [
-  ["keyinf", "kinf", ["Análisis", "Colores visuales de burbuja", "Gráfico"]],
-  ["decomp", "tree", ["Análisis", "Árbol", "Barras", "Etiquetas de categoría", "Valores", "Encabezados", "Formato condicional"]],
-  ["goals", "goals", ["Cuadro de mandos conectado", "Tarjeta de resultados", "Encabezado", "Encabezados de columna", "Goals", "Panel de detalles"]],
-  ["gantt", "schedule", ["Presentación", "Eje", "Columnas", "Filas", "Jerarquía", "Línea de referencia"]],
-  ["paginated", null, ["Barra de herramientas", "Exportar", "Aplicar filtros de forma automática"]],
+  ["keyinf", "kinf", [tr("Análisis"), tr("Colores visuales de burbuja"), tr("Gráfico")]],
+  ["decomp", "tree", [tr("Análisis"), "Árbol", "Barras", "Etiquetas de categoría", "Valores", "Encabezados", "Formato condicional"]],
+  ["goals", "goals", [tr("Cuadro de mandos conectado"), tr("Tarjeta de resultados"), "Encabezado", "Encabezados de columna", "Goals", tr("Panel de detalles")]],
+  ["gantt", "schedule", ["Presentación", "Eje", "Columnas", "Filas", "Jerarquía", tr("Línea de referencia")]],
+  ["paginated", null, [tr("Barra de herramientas"), "Exportar", tr("Aplicar filtros de forma automática")]],
   ["automate", null, ["Button text", "Fill"]],
 ]) MEASURED[t] = (by) => [...(own ? [by(own)] : []), ...disList(t, labels)];
 const SL_NEW = { // [secciones, la que aloja tamaño y color del texto]
-  advancedSlicerVisual: [["Diseño con varios botones", "Llamada", "Imagen", "Icono de selección", "Botones", "Buscar", "Mostrar primero los seleccionados"], "Llamada"],
-  listSlicer: [["Presentación", "Llamada", "Imagen", "Icono de selección", "Elementos", "Buscar", "Mostrar primero los seleccionados", "Menú desplegable", "Botón desplegable", "Selección de la selección", "Cuadro de selección"], "Elementos"],
-  textSlicer: [["Filtros", "Operador de filtro", "Botón para aplicar", "Cuadro de entrada"], "Cuadro de entrada"],
+  advancedSlicerVisual: [[tr("Diseño con varios botones"), "Llamada", "Imagen", "Icono de selección", "Botones", "Buscar", tr("Mostrar primero los seleccionados")], "Llamada"],
+  listSlicer: [["Presentación", "Llamada", "Imagen", "Icono de selección", "Elementos", "Buscar", tr("Mostrar primero los seleccionados"), "Menú desplegable", tr("Botón desplegable"), tr("Selección de la selección"), tr("Cuadro de selección")], "Elementos"],
+  textSlicer: [["Filtros", tr("Operador de filtro"), tr("Botón para aplicar"), tr("Cuadro de entrada")], tr("Cuadro de entrada")],
 };
 SL_NEW.listSlicerVisual = SL_NEW.listSlicer;
 const slClassic = MEASURED.slicer;
@@ -282,20 +285,20 @@ function fmtVisual(t, v) {
 function fmtGeneral(t) {
   const num = visualSections(t).find((s) => s.id === "numbers");
   return [{ ...gsec("pos"), with: [gsec("interactions")] }, gsec("title"), fmtDis("actionbuttons", "Botones de acción"), { ...sec("effects", "Efectos", []), with: [gsec("background"), gsec("border"), gsec("shadow")] },
-    num ? { ...num, label: "Formato de datos" } : sec("dataformat", "Formato de datos", [], { dis: "Este visual no tiene formato de datos" }), gsec("headicons"), gsec("tooltip"), gsec("alt")];
+    num ? { ...num, label: tr("Formato de datos") } : sec("dataformat", "Formato de datos", [], { dis: tr("Este visual no tiene formato de datos") }), gsec("headicons"), gsec("tooltip"), gsec("alt")];
 }
 const LST = [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]];
 const ANALYTICS = [
-  ["a_const", "Línea constante", [P.b("show", "Mostrar", false), P.n("value", "Valor", "", null, null, "any"), P.c("color", "Color", "#d64550"), P.s("style", "Estilo", "dashed", [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]]), P.n("width", "Ancho", 1.5, 0.5, 4, 0.5), P.b("label", "Etiqueta de datos", true)]],
+  ["a_const", tr("Línea constante"), [P.b("show", "Mostrar", false), P.n("value", "Valor", "", null, null, "any"), P.c("color", "Color", "#d64550"), P.s("style", "Estilo", "dashed", [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]]), P.n("width", "Ancho", 1.5, 0.5, 4, 0.5), P.b("label", "Etiqueta de datos", true)]],
   ["a_min", "Mínimo", [P.b("show", "Mostrar", false), P.c("color", "Color", "#7b3fa0"), P.s("style", "Estilo", "dotted", [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]]), P.b("label", "Etiqueta de datos", true)]],
   ["a_max", "Máximo", [P.b("show", "Mostrar", false), P.c("color", "Color", "#27ae9a"), P.s("style", "Estilo", "dotted", [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]]), P.b("label", "Etiqueta de datos", true)]],
   ["a_avg", "Promedio", [P.b("show", "Mostrar", false), P.c("color", "Color", "#c08a00"), P.s("style", "Estilo", "dashed", [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]]), P.n("width", "Ancho", 1.5, 0.5, 4, 0.5), P.b("label", "Etiqueta de datos", true)]],
   ["a_med", "Mediana", [P.b("show", "Mostrar", false), P.c("color", "Color", "#0f6cbd"), P.s("style", "Estilo", "dashed", [["solid", "Continuo"], ["dashed", "Discontinuo"], ["dotted", "Punteado"]]), P.b("label", "Etiqueta de datos", true)]],
-  ["a_pct", "Línea de percentil", [P.b("show", "Mostrar", false), P.n("p", "Percentil", 90, 0, 100), P.c("color", "Color", "#a4262c"), P.s("style", "Estilo", "dashed", LST), P.b("label", "Etiqueta de datos", true)]],
-  ["a_trend", "Línea de tendencia", [P.b("show", "Mostrar", false), P.c("color", "Color", "#6b6b6b"), P.s("style", "Estilo", "solid", LST), P.n("width", "Ancho", 1.5, 0.5, 4, 0.5), P.b("label", "Etiqueta de datos (pendiente)", true)]],
-  ["a_fc", "Previsión", [P.b("show", "Mostrar", false), P.n("points", "Longitud de la previsión (puntos)", 3, 1, 24), P.n("conf", "Intervalo de confianza (%)", 95, 50, 99), P.c("color", "Color", "#7b3fa0"), P.n("opacity", "Transparencia de la banda (%)", 70, 0, 100)]],
-  ["a_err", "Barras de error", [P.b("show", "Mostrar", false), P.s("mode", "Tipo", "pct", [["pct", "Porcentaje"], ["abs", "Valor fijo"], ["sd", "Desviación estándar"]]), P.n("value", "Valor", 10, 0, null, "any"), P.c("color", "Color", "#3b3a39"), P.n("width", "Ancho", 1.2, 0.5, 4, 0.5)]],
-  ["a_anom", "Buscar anomalías", [P.b("show", "Mostrar", false), P.n("sens", "Sensibilidad (desviaciones estándar)", 2, 1, 4, 0.1), P.c("color", "Color", "#d64550")]],
+  ["a_pct", tr("Línea de percentil"), [P.b("show", "Mostrar", false), P.n("p", "Percentil", 90, 0, 100), P.c("color", "Color", "#a4262c"), P.s("style", "Estilo", "dashed", LST), P.b("label", "Etiqueta de datos", true)]],
+  ["a_trend", tr("Línea de tendencia"), [P.b("show", "Mostrar", false), P.c("color", "Color", "#6b6b6b"), P.s("style", "Estilo", "solid", LST), P.n("width", "Ancho", 1.5, 0.5, 4, 0.5), P.b("label", "Etiqueta de datos (pendiente)", true)]],
+  ["a_fc", tr("Previsión"), [P.b("show", "Mostrar", false), P.n("points", "Longitud de la previsión (puntos)", 3, 1, 24), P.n("conf", "Intervalo de confianza (%)", 95, 50, 99), P.c("color", "Color", "#7b3fa0"), P.n("opacity", "Transparencia de la banda (%)", 70, 0, 100)]],
+  ["a_err", tr("Barras de error"), [P.b("show", "Mostrar", false), P.s("mode", "Tipo", "pct", [["pct", "Porcentaje"], ["abs", "Valor fijo"], ["sd", "Desviación estándar"]]), P.n("value", "Valor", 10, 0, null, "any"), P.c("color", "Color", "#3b3a39"), P.n("width", "Ancho", 1.2, 0.5, 4, 0.5)]],
+  ["a_anom", tr("Buscar anomalías"), [P.b("show", "Mostrar", false), P.n("sens", "Sensibilidad (desviaciones estándar)", 2, 1, 4, 0.1), P.c("color", "Color", "#d64550")]],
 ].map(([id, l, p]) => sec(id, l, p));
 const SCAT_AN = ["a_avg", "a_med", "a_trend"];
 const ANALYTICS_SC = [...ANALYTICS.filter((s) => SCAT_AN.includes(s.id)), sec("a_sym", "Sombreado de simetría", [P.b("show", "Mostrar", false), P.c("color", "Color", "#2f80ed"), P.n("opacity", "Opacidad (%)", 12, 0, 60), P.b("line", "Línea de simetría (x = y)", true)])];
@@ -485,7 +488,7 @@ function fo(v, s, k) {
   if (o && o[k] !== undefined) return o[k];
   const imported = pbiFormat(v, s, k);
   if (imported !== undefined) return imported;
-  if (s === "slhdr" && k === "show") { const t = v.pbi?.visualType; return t === "slicer" || ((!t || t === "advancedSlicerVisual") && !vtitle(v)); } // sin título propio, Desktop encabeza con el nombre del campo
+  if (s === "slhdr" && k === "show") { const t = v.pbi?.visualType; return t === "slicer" || ((!t || t === "advancedSlicerVisual") && !vtitle(v) && !(t && v.format?.title?.show === false)); } // sin título propio, Desktop encabeza con el nombre del campo
   if (k === "show" && s === "legend" && v.type === "treemap") return false; // Desktop no la dibuja por defecto (notes/68 R135): el interruptor dice lo mismo
   if (v.pbi?.visualType && k === "show" && (s === "border" || s === "shadow")) return false; // Desktop no los dibuja si el informe no los activa
   if (v.pbi?.visualType && S.report?.pbi?.legacyLayout && !S.report.pbi.legacyLayout.baseTheme) {
@@ -499,7 +502,11 @@ function fo(v, s, k) {
   const extra = s === "cardlayout" ? sCardLayout() : s === "matrixgrid" ? sMatrixGrid() : null;
   return d ? d[k] : extra?.props.find((p) => p.k === k)?.d;
 }
-const crossMode = (v) => { const src = S.cross && S.cross.page === S.page && page().visuals.find((x) => x.id === S.cross.vid); return (src && src.interactions && src.interactions.to && src.interactions.to[v.id]) || (v.interactions && v.interactions.mode) || "highlight"; };
+function webUrl(target) {
+  if (typeof target !== "string" || !/^https?:\/\//i.test(target.trim())) return null;
+  try { return new URL(target.trim()).href; } catch { return null; }
+}
+const crossMode = (v) => { const src = S.cross && S.cross.page === S.page && page().visuals.find((x) => x.id === S.cross.vid); return (src && src.interactions && src.interactions.to && src.interactions.to[v.id]) || (v.interactions && v.interactions.mode) || (S.report.queryReduction ? "none" : "highlight"); };
 const hlOn = (v) => HL_TYPES.has(v.type) && !(v.type === "waterfall" && v.fields.breakdown?.length) && crossMode(v) === "highlight";
 
 /* make a (possibly legacy) visual follow the contract; idempotent */
@@ -615,7 +622,7 @@ function pbiTableOrder(v) {
 }
 function fv(v, x, label = "", field) {
   if (x === null || x === undefined) return "";
-  if (typeof x !== "number") return String(x);
+  if (typeof x !== "number") return displayDate(x, modelFmtString(label, field));
   const fs_ = fo(v, "numbers", "fmtstr") || (!fo(v, "numbers", "num") || fo(v, "numbers", "num") === "auto" ? (/^%T[GCR] /.test(label) ? "0.00%" : modelFmtString(label, field)) : "");
   if (fs_) {
     try {
@@ -646,18 +653,25 @@ function fv(v, x, label = "", field) {
 }
 /* formato dinámico de un grupo de cálculo en tooltips y etiquetas (medido en Desktop 2.159, notes/25 §4): el tooltip usa la cadena tal cual;
    las etiquetas la combinan con las unidades de presentación automáticas («9,6 mill.»; con % se multiplica por 100 y el % va tras la unidad); el eje no cambia */
-const DYN_UNITS = [[1e9, " mil mill."], [1e6, " mill."], [1e3, " mil"]];
+const DYN_UNITS = [[1e9, tr(" mil mill.")], [1e6, tr(" mill.")], [1e3, tr(" mil")]];
 function fvd(v, x, label, f, how, magnitude, field) { // magnitude: valor absoluto más alto del visual; todas sus etiquetas comparten unidad
   const base = () => fv(v, x, label, field);
   if (!f && how === "lab" && typeof x === "number" && (v.pbi?.visualType || ((fo(v, "numbers", "num") || "auto") === "auto" && !/%/.test(label)))) {
     const fluent = fluentReport();
     const units = fo(v, "labels", "units") ?? fo(v, "numbers", "units");
-    const autoUnits = !magnitude ? "auto" : magnitude < 1e4 && !fluent ? 1 : "axis";
+    // circular y anillo no tienen eje que salte a millones antes: Desktop escribe «$712K».
+    // Barras Fluent2: «$288K» con máximo de 288 mil y «$0.45M» con 450 mil (PDF de Desktop); el corte exacto entre ambos no está medido
+    const autoUnits = !magnitude ? "auto" : magnitude < 1e4 && !fluent ? 1 : fluent && v.pbi?.visualType && magnitude >= 1e5 && ((v.type === "pie" || v.type === "donut") && magnitude < 1e6 || /bar|col/.test(v.type) && magnitude <= 4e5) ? 1e3 : "axis";
     const unit = visualUnits(units, autoUnits);
     const field = v.fields.values.length === 1 ? v.fields.values[0] : undefined;
     const format = fo(v, "numbers", "fmtstr") || modelFmtString(label, field);
     let dec = fo(v, "labels", "decimals") ?? fo(v, "numbers", "decimals");
     if (dec == null || dec === "auto") dec = magnitude && PBIFMT.needsDecimals(unit, magnitude) ? 2 : !format && (fluent || !v.pbi?.visualType) && (magnitude ?? Math.abs(x)) >= 1e3 && unit !== 1 ? 1 : undefined;
+    // con dos cifras enteras en la unidad, Fluent2 escribe un decimal («$20.7K», pero «$288K»)
+    if (dec === undefined && fluent && v.pbi?.visualType && magnitude && !/%/.test(format || "")) {
+      const scale = PBIFMT.scaleOf(unit, magnitude);
+      if (scale > 1 && magnitude / scale >= 10 && magnitude / scale < 100) dec = 1;
+    }
     return PBIFMT.visual(x, format, visualCulture(), unit, dec, magnitude);
   }
   if (!f || typeof x !== "number" || !window.dfv) return base();
@@ -677,7 +691,11 @@ function axisLabels(v, sec_, scale, label, field) {
   const pattern = (fo(v, "numbers", "fmtstr") || modelFmtString(label, field))?.replace(/\s+%/g, "%"), magnitude = Math.max(Math.abs(scale.lo), Math.abs(scale.hi));
   // por debajo de 10 000 Desktop no pasa a miles: «500, 1,000», «200», «1132» (notes/68 R10 y R106)
   // el eje salta a millones más tarde que las etiquetas: Desktop escribe «160 mil» y «340 mil», pero «0.8 mill.» (notes/68 R129)
-  const units = visualUnits(fo(v, sec_, "units"), magnitude < 1e4 ? 1 : magnitude >= 1e5 && magnitude < 5e5 ? 1e3 : "axis");
+  // con marcas de mil en mil o más, sí: «0 mil, 1 mil, 2 mil, 3 mil» (medido 2026-12-26, Desktop 2.161)
+  const step = Math.abs((scale.ticks[1] ?? 0) - (scale.ticks[0] ?? 0));
+  // Fluent2: con marcas de cien mil en cien mil, el eje de líneas ya va en millones («$0.0M», «$0.1M»)
+  const bigStep = step >= 1e5 && v.pbi?.visualType === "lineChart" && fluentReport();
+  const units = visualUnits(fo(v, sec_, "units"), magnitude < 1e4 ? (step >= 1e3 ? 1e3 : 1) : magnitude >= 1e5 && magnitude < 5e5 && !bigStep ? 1e3 : "axis");
   const decimals = fo(v, sec_, "decimals") ?? PBIFMT.axisDecimals(scale.ticks, pattern, units, magnitude);
   return scale.ticks.map((t) => PBIFMT.visual(t, pattern, visualCulture(), units, decimals, magnitude));
 }
@@ -796,7 +814,7 @@ async function drawVisual(v, body, token, order) {
   if (PLACEHOLDER.has(v.type)) { await EL.drawElement(v, body, token); return; }
   if (v.pbi?.visualType && (v.type === "pctbar" || v.type === "stackbar") && !(v.fields.groups || []).length && !(v.fields.series || []).length && (v.fields.values || []).length) return drawProgressBar(v, body, token); // barra de progreso: solo medidas, sin categoria
   if (isEmpty(v) && drawSlicerShell(v, body)) return;
-  if (isEmpty(v)) { body.append(h("div", { class: "vempty" }, h("p", { class: "muted" }, ["smart", "goals"].includes(v.type) ? "Este objeto visual no tiene pozos de campos" : "Seleccione o arrastre campos para rellenar este objeto visual"), silhouette(v.type))); return; }
+  if (isEmpty(v)) { body.append(h("div", { class: "vempty" }, h("p", { class: "muted" }, ["smart", "goals"].includes(v.type) ? tr("Este objeto visual no tiene pozos de campos") : tr("Seleccione o arrastre campos para rellenar este objeto visual")), silhouette(v.type))); return; }
   let r, hr = null, cut = 0;
   const hl = hlOn(v) && S.cross && S.cross.page === S.page && S.cross.vid !== v.id;
   try {
@@ -843,7 +861,7 @@ async function drawVisual(v, body, token, order) {
     M5.plain(v, low, r.cap ? { ...r, rows: r.rows.slice(0, r.cap) } : r);
     body = top;
   }
-  try { await f(v, body, r, token, hr); if (window.M5) M5.after(v, body, r); trimPad(body); if (cut) body.append(h("p", { class: "muted cutnote", role: "status" }, "Demasiados valores: no se muestran todos. Filtra los datos para verlos completos.")); } catch (e) { console.warn(e); body.replaceChildren(h("div", { class: "err" }, e.message)); }
+  try { await f(v, body, r, token, hr); if (window.M5) M5.after(v, body, r); trimPad(body); if (cut) body.append(h("p", { class: "muted cutnote", role: "status" }, tr("Demasiados valores: no se muestran todos. Filtra los datos para verlos completos."))); } catch (e) { console.warn(e); body.replaceChildren(h("div", { class: "err" }, e.message)); }
   if (token === S.tick && S.sel === v.id && S.vtab === "format" && S.fsub === "visual" && S.fopen.has("visual:colors") && v._names && JSON.stringify(v._names) !== v._namesShown && !$("#vizpane").contains(document.activeElement)) renderViz();
 }
 
@@ -883,16 +901,16 @@ function autoTitle(v) {
   const join = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " y " + a.at(-1) : a[0] || ""), f = v.fields || {};
   const groups = window.M5 && M5.hasHier(v) ? M5.dg(v, f.groups).slice(0, M5.nG(v)) : f.groups;
   const values = join(names([...(f.x || []), ...(f.y || []), ...(f.size || []), ...(f.values || []), ...(f.y2 || []), ...(v.type === "gauge" ? [...(f.minimum || []), ...(f.maximum || []), ...(f.target || [])] : [])])), by = join(names([...(groups || []), ...(f.series || []), ...(f.breakdown || [])]));
-  return values && by ? { title: values, by: "por " + by } : { title: values || by, by: "" };
+  return values && by ? { title: values, by: tr("por ") + by } : { title: values || by, by: "" };
 }
 function pbiAutoTitle(v) {
   if (!v.pbi?.visualType || !AUTO_TITLE.has(v.type) || v.format?.title?.show === false || pbiLiteral(pbiProps(v, "title", true)?.show) === false) return "";
-  const nm = (l) => (l || []).map((f) => f.alias || f.name || f.column).filter(Boolean), join = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " y " + a[a.length - 1] : a[0] || "");
+  const nm = (l) => (l || []).map((f) => f.alias || (f.type === "agg" && f.pbi?.nativeQueryRef) || f.name || f.column).filter(Boolean), join = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " y " + a[a.length - 1] : a[0] || "");
   const groups = window.M5 && M5.hasHier(v) ? M5.dg(v, v.fields.groups).slice(0, M5.nG(v)) : v.fields?.groups;
   if (v.type === "gauge") return join(nm([v.fields?.values, v.fields?.minimum, v.fields?.maximum, v.fields?.target].flatMap((l) => l || [])));
   const vals = v.type === "scatter" ? [v.fields.x, v.fields.y, v.fields.size].flatMap(nm) : nm(v.fields?.values);
   const by = [...new Set([...nm(groups), ...nm(v.fields?.series)])];
-  return vals.length && by.length ? join(vals) + " por " + join(by) : "";
+  return vals.length && by.length ? join(vals) + tr(" por ") + join(by) : "";
 }
 function pbiShadow(v, object, container, show) {
   const get = (key) => pbiSetting(v, object, key, container);
@@ -932,11 +950,12 @@ function styleVisual(el, v) {
   el.querySelector(".pbi-title-extras")?.remove();
   if (fo(v, "title", "show")) {
     const sub = pbiProps(v, "subTitle", true), divider = pbiProps(v, "divider", true);
-    const subtitle = pbiLiteral(sub?.text) || (txt || v.format.title?.fx?.text ? "" : auto.by);
+    const subtitle = v.format.title?.subtitle ?? (pbiLiteral(sub?.text) || (txt || v.format.title?.fx?.text ? "" : auto.by));
+    const showSubtitle = subtitle && (v.format.title?.subtitle != null || pbiLiteral(sub?.show) !== false);
     const lineOn = pbiLiteral(divider?.show) === true;
-    if ((subtitle && pbiLiteral(sub?.show) !== false) || lineOn) {
+    if (showSubtitle || lineOn) {
       const extras = h("div", { class: "pbi-title-extras" });
-      if (subtitle && pbiLiteral(sub?.show) !== false) {
+      if (showSubtitle) {
         const node = h("div", { class: "pbi-subtitle" }, subtitle);
         cardTextStyle(node, sub);
         extras.append(node);
@@ -966,6 +985,7 @@ function styleVisual(el, v) {
   if (alt) el.setAttribute("aria-label", alt); else el.removeAttribute("aria-label");
 }
 function redrawVisual(v) {
+  TIP.redraw();
   const el = $(`.visual[data-id="${v.id}"]`);
   if (!el) return renderCanvas();
   styleVisual(el, v);
@@ -1021,7 +1041,7 @@ function addField(f, vis) {
   vis = vis || (S.sel && visual(S.sel)) || addVisual(f.kind === "measure" || f.type === "number" ? "card" : "table");
   norm(vis);
   const w = wellFor(vis, f);
-  if (!w) return toast("Este visual no admite ese campo", true);
+  if (!w) return toast(tr("Este visual no admite ese campo"), true);
   place_field(vis, w[0], f, w[2]);
   S.sel = vis.id; saveReport(); renderCanvas(); renderViz();
 }
@@ -1049,26 +1069,26 @@ function drillWell() {
   return h("div", { class: "well", "data-well": "drillthrough", ondragover: (e) => e.preventDefault(), ondrop: (e) => {
     e.preventDefault();
     let f; try { f = JSON.parse(e.dataTransfer.getData("text/plain")); } catch { return; }
-    if (f.kind === "measure" || !f.column) return toast("Esta área solo admite columnas", true);
+    if (f.kind === "measure" || !f.column) return toast(tr("Esta área solo admite columnas"), true);
     if (p.drillthrough) IX.dtAddField(p, f.table, f.column); else { p.drillthrough = { table: f.table, column: f.column }; saveReport(); }
     renderViz();
-  } }, h("h4", {}, "Obtención de detalles"), list.length ? list.map((f) => h("div", { class: "chip" }, h("span", { title: f.table }, f.column),
-    h("button", { title: "Quitar", "aria-label": "Quitar", onclick: () => { if (list.length > 1) IX.dtRemoveField(p, f.table, f.column); else { delete p.drillthrough; saveReport(); } renderViz(); } }, "×"))) : h("span", { class: "muted ph" }, "Agregar campos de datos aquí"));
+  } }, h("h4", {}, tr("Obtención de detalles")), list.length ? list.map((f) => h("div", { class: "chip" }, h("span", { title: f.table }, f.column),
+    h("button", { title: tr("Quitar"), "aria-label": tr("Quitar"), onclick: () => { if (list.length > 1) IX.dtRemoveField(p, f.table, f.column); else { delete p.drillthrough; saveReport(); } renderViz(); } }, "×"))) : h("span", { class: "muted ph" }, tr("Agregar campos de datos aquí")));
 }
 function renderViz() {
   if (window.M5) M5.onSel();
   const box = $("#vizpane"), v = S.sel && visual(S.sel);
   if (v && v.type === "textbox" && S.vtab !== "format") S.vtab = "format"; // un cuadro de texto no tiene campos de datos ni analítica
   box.replaceChildren();
-  box.append(h("div", { class: "vlabel" }, vtabLabel(S.vtab, v)),
-    h("div", { class: "vtabs", role: "tablist" }, VTABS.map(([k, i, n]) => h("button", { class: "vt" + (S.vtab === k ? " on" : ""), role: "tab", title: n, "aria-label": n, "aria-selected": S.vtab === k ? "true" : "false", onclick: () => { S.vtab = k; renderViz(); } }, ico(i, 22)))));
+  box.append(h("div", { class: "vlabel" }, tr(vtabLabel(S.vtab, v))),
+    h("div", { class: "vtabs", role: "tablist" }, VTABS.map(([k, i, n]) => h("button", { class: "vt" + (S.vtab === k ? " on" : ""), role: "tab", title: tr(n), "aria-label": tr(n), "aria-selected": S.vtab === k ? "true" : "false", onclick: () => { S.vtab = k; renderViz(); } }, ico(i, 22)))));
   if (v) norm(v);
   if (S.vtab === "analytics") return renderAnalytics(box, v);
   if (S.vtab === "theme" && window.PGF) return PGF.themePane(box);
   if (S.vtab === "format") return renderFormat(box, v);
   box.append(h("div", { class: "vgrid" },
     GALLERY.map(([type, label, icon]) => {
-      const def = TD[type], name = label || def.label, variant = VARIANT[type];
+      const def = TD[type], name = tr(label || def.label), variant = VARIANT[type];
       const active = v?.type === "slicer" && ["advancedSlicerVisual", "listSlicer", "listSlicerVisual", "textSlicer"].includes(v.pbi?.visualType)
         ? variant?.[2] === v.pbi.visualType : v?.type === type;
       return h("button", { class: "vi" + (active ? " on" : ""), title: name, "aria-label": name, "data-type": type,
@@ -1090,14 +1110,14 @@ function renderViz() {
         },
       }, ico(icon || def.icon, 24));
     }), CustomVisual.buttons()));
-  if (!v) { box.append(h("p", { class: "muted pad" }, "Selecciona un visual del lienzo para editar sus campos, o elige un tipo para añadir uno nuevo."), drillWell()); return; }
+  if (!v) { box.append(h("p", { class: "muted pad" }, tr("Selecciona un visual del lienzo para editar sus campos, o elige un tipo para añadir uno nuevo.")), drillWell()); return; }
   const redo = () => { saveReport(); redrawVisual(v); renderViz(); };
   const dropInto = (key, max, kind) => (e) => {
     e.preventDefault();
     try {
       const f = JSON.parse(e.dataTransfer.getData("text/plain"));
-      if (v.type.startsWith("custom:") && !CustomVisual.accepts(v, key, f)) return toast("El tipo de campo no coincide con el rol.", true);
-      if (kind === "any" ? false : kind === "val" ? !isValField(f) : f.kind === "measure") return toast(kind === "val" ? "Esta área solo admite medidas y campos numéricos" : "Esta área solo admite columnas", true);
+      if (v.type.startsWith("custom:") && !CustomVisual.accepts(v, key, f)) return toast(tr("El tipo de campo no coincide con el rol."), true);
+      if (kind === "any" ? false : kind === "val" ? !isValField(f) : f.kind === "measure") return toast(kind === "val" ? tr("Esta área solo admite medidas y campos numéricos") : tr("Esta área solo admite columnas"), true);
       place_field(v, key, f, max); redo();
     } catch { /* not a field */ }
   };
@@ -1106,12 +1126,12 @@ function renderViz() {
     try { const f = JSON.parse(e.dataTransfer.getData("text/plain")), w = wellFor(v, f); if (w) { place_field(v, w[0], f, w[2]); redo(); } } catch { /* no es un campo */ }
   };
   // columna numérica de una tabla: «No resumir» la deja como grupo; una agregación, como valor
-  const columnAgg = (f, key, i) => h("select", { "aria-label": "Agregación", onchange: (e) => {
+  const columnAgg = (f, key, i) => h("select", { "aria-label": tr("Agregación"), onchange: (e) => {
     const agg = e.target.value, next = agg === "NONE" ? { table: f.table, column: f.column } : { type: "agg", agg, table: f.table, column: f.column }, to = agg === "NONE" ? "groups" : "values";
     if (f.alias) next.alias = f.alias;
     if (to === key) v.fields[key][i] = next; else { v.fields[key].splice(i, 1); v.fields[to].push(next); }
     redo();
-  } }, [["NONE", "No resumir"], ...aggWellFor(f).map((a) => [a, aggLabel(a)])].map(([a, t]) => h("option", { value: a, selected: a === (f.agg || "NONE") }, t)));
+  } }, [["NONE", "No resumir"], ...aggWellFor(f).map((a) => [a, aggLabel(a)])].map(([a, t]) => h("option", { value: a, selected: a === (f.agg || "NONE") }, tr(t))));
   for (const [key, title, max, kind, legacy] of wellsOf(v.type, v)) {
     const list = v.fields[key] || [];
     if (legacy && !list.length) continue;
@@ -1119,15 +1139,15 @@ function renderViz() {
        el segundo grupo va pegado al primero, sin título, y el campo soltado acaba en el que le toca. */
     const one = v.type === "table", tail = one && key === "values";
     if (tail && !list.length) continue;
-    box.append(h("div", { class: "well" + (tail ? " joined" : ""), "data-well": key, ondragover: (e) => e.preventDefault(), ondrop: one ? dropColumn : dropInto(key, max, kind) }, tail ? null : h("h4", {}, title),
+    box.append(h("div", { class: "well" + (tail ? " joined" : ""), "data-well": key, ondragover: (e) => e.preventDefault(), ondrop: one ? dropColumn : dropInto(key, max, kind) }, tail ? null : h("h4", {}, v.type.startsWith("custom:") ? title : tr(title)),
       list.length ? list.map((f, i) => h("div", { class: "chip" }, h("span", { title: f.table || "" }, f.alias || f.name || f.column),
         one && f.table && f.type !== "param" && colType(f.table, f.column) === "number" && !f.hier ? columnAgg(f, key, i)
-          : f.type === "agg" ? h("select", { "aria-label": "Agregación", onchange: (e) => { f.agg = e.target.value; saveReport(); redrawVisual(v); } }, aggWellFor(f).map((a) => h("option", { value: a, selected: a === f.agg }, aggLabel(a)))) : null,
-        list.length > 1 ? h("button", { class: "mv", title: "Mover antes", "aria-label": "Mover antes", disabled: i === 0, onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; redo(); } }, "↑") : null,
-        list.length > 1 ? h("button", { class: "mv", title: "Mover después", "aria-label": "Mover después", disabled: i === list.length - 1, onclick: () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; redo(); } }, "↓") : null,
-        h("button", { title: "Quitar", "aria-label": "Quitar", onclick: () => { list.splice(i, 1); redo(); } }, "×"))) : one && v.fields.values?.length ? null : h("span", { class: "muted ph" }, "Agregar campos de datos aquí")));
+          : f.type === "agg" ? h("select", { "aria-label": tr("Agregación"), onchange: (e) => { f.agg = e.target.value; saveReport(); redrawVisual(v); } }, aggWellFor(f).map((a) => h("option", { value: a, selected: a === f.agg }, tr(aggLabel(a))))) : null,
+        list.length > 1 ? h("button", { class: "mv", title: tr("Mover antes"), "aria-label": tr("Mover antes"), disabled: i === 0, onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; redo(); } }, "↑") : null,
+        list.length > 1 ? h("button", { class: "mv", title: tr("Mover después"), "aria-label": tr("Mover después"), disabled: i === list.length - 1, onclick: () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; redo(); } }, "↓") : null,
+        h("button", { title: tr("Quitar"), "aria-label": tr("Quitar"), onclick: () => { list.splice(i, 1); redo(); } }, "×"))) : one && v.fields.values?.length ? null : h("span", { class: "muted ph" }, tr("Agregar campos de datos aquí"))));
   }
-  box.append(h("button", { class: "danger wide", onclick: () => deleteVisual(v.id) }, "Eliminar visual"));
+  box.append(h("button", { class: "danger wide", onclick: () => deleteVisual(v.id) }, tr("Eliminar visual")));
 }
 
 /* ---- format controls ---- */
@@ -1166,26 +1186,28 @@ function control(v, s, p) {
 }
 function control0(v, s, p) {
   const cur = s.id === "title" && p.k === "text" && !vtitle(v) ? [autoTitle(v).title, autoTitle(v).by].filter(Boolean).join(" ") : getv(v, s, p), set = (x) => { setv(v, s, p, x); applyFormat(v, s); };
-  const lab = h("label", { class: "pl" }, p.l);
-  const aria = { "aria-label": `${s.label}: ${p.l}`, "data-fmt": `${s.id}.${p.k}` };
+  const label = s.id.startsWith("cv_object_") ? p.l : tr(p.l);
+  const lab = h("label", { class: "pl" }, label);
+  const aria = { "aria-label": `${s.id.startsWith("cv_object_") ? s.label : tr(s.label)}: ${label}`, "data-fmt": `${s.id}.${p.k}` };
   switch (p.t) {
-    case "b": return h("div", { class: "prow" }, lab, h("label", { class: "sw" }, h("input", { type: "checkbox", checked: !!cur, ...aria, onchange: (e) => set(e.target.checked) }), h("span", { class: "sl" }), h("em", {}, cur ? "Sí" : "No")));
+    case "b": return h("div", { class: "prow" }, lab, h("label", { class: "sw" }, h("input", { type: "checkbox", checked: !!cur, ...aria, onchange: (e) => set(e.target.checked) }), h("span", { class: "sl" }), h("em", {}, cur ? tr("Sí") : "No")));
     case "c": return h("div", { class: "prow" }, lab, h("input", { type: "color", class: "pc" + (/^#[0-9a-f]{6}$/i.test(cur) ? "" : " none"), value: /^#[0-9a-f]{6}$/i.test(cur) ? cur : "#000000", ...aria, onchange: (e) => set(e.target.value) }));
     case "n": return h("div", { class: "prow" }, lab, h("input", { type: "number", class: "pn", value: cur === undefined || cur === null ? "" : cur, min: p.min ?? false, max: p.max ?? false, step: p.step ?? 1, ...aria, onchange: (e) => set(e.target.value === "" ? "" : +e.target.value) }));
-    case "s": return h("div", { class: "prow" }, lab, h("select", { class: "ps", ...aria, onchange: (e) => set(e.target.value) }, p.o.map(([k, n]) => h("option", { value: k, selected: String(k) === String(cur) }, n))));
-    default: if (p.area) return h("div", { class: "prow wide" }, lab, h("textarea", { class: "px pa", rows: 3, placeholder: p.ph || "", ...aria, oninput: (e) => set(e.target.value) }, cur ?? ""));
+    case "s": return h("div", { class: "prow" }, lab, h("select", { class: "ps", ...aria, onchange: (e) => set(e.target.value) }, p.o.map(([k, n]) => h("option", { value: k, selected: String(k) === String(cur) }, s.id.startsWith("cv_object_") ? n : tr(n)))));
+    default: if (p.area) return h("div", { class: "prow wide" }, lab, h("textarea", { class: "px pa", rows: 3, placeholder: s.id.startsWith("cv_object_") ? p.ph || "" : tr(p.ph || ""), ...aria, oninput: (e) => set(e.target.value) }, cur ?? ""));
       return h("div", { class: "prow wide" }, lab, h("input", { type: "text", class: "px", value: cur ?? "", ...aria, oninput: (e) => set(e.target.value) }));
   }
 }
 // Desktop 2.161 no pone interruptor en la cabecera de estas secciones: «Mostrar» va dentro (notes/68 R78)
 const INNER_SHOW = new Set(["xAxis", "yAxis", "grid", "plotarea"]);
-const secText = (s) => [s.label, ...s.props.map((p) => p.l), ...(s.with || []).map(secText)].join(" ");
+const secText = (s) => [s.id.startsWith("cv_object_") ? s.label : tr(s.label), ...s.props.map((p) => s.id.startsWith("cv_object_") ? p.l : tr(p.l)), ...(s.with || []).map(secText)].join(" ");
 function section(v, tab, s, nested) {
-  if (s.dis) return h("div", { class: "fsec2", "data-q": s.label }, h("div", { class: "fhead off", role: "button", tabindex: -1, "aria-disabled": "true", "data-dis": s.id, title: s.dis }, h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, s.label)));
+  const label = s.id.startsWith("cv_object_") ? s.label : tr(s.label);
+  if (s.dis) return h("div", { class: "fsec2", "data-q": label }, h("div", { class: "fhead off", role: "button", tabindex: -1, "aria-disabled": "true", "data-dis": s.id, title: s.id.startsWith("cv_object_") ? s.dis : tr(s.dis) }, h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, label)));
   const key = tab + ":" + (s.fid || s.id), open = S.fopen.has(key), master = INNER_SHOW.has(s.id) ? undefined : s.props.find((p) => p.k === "show" && p.t === "b");
   const head = h("div", { class: "fhead" + (open ? " open" : ""), role: "button", tabindex: 0, "aria-expanded": open ? "true" : "false", "data-sec": s.fid || s.id, onclick: (e) => { if (e.target.closest(".sw")) return; open ? S.fopen.delete(key) : S.fopen.add(key); renderViz(); }, onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); } },
-    h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft", title: s.label }, s.label),
-    master ? h("label", { class: "sw", title: "Activar o desactivar" }, h("input", { type: "checkbox", checked: !!getv(v, s, master), "data-fmt": `${s.id}.show`, "aria-label": `${s.label}: mostrar`, onchange: (e) => { setv(v, s, master, e.target.checked); applyFormat(v, s); renderViz(); } }), h("span", { class: "sl" })) : null);
+    h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft", title: label }, label),
+    master ? h("label", { class: "sw", title: tr("Activar o desactivar") }, h("input", { type: "checkbox", checked: !!getv(v, s, master), "data-fmt": `${s.id}.show`,  "aria-label": tr("{0}: mostrar", label), onchange: (e) => { setv(v, s, master, e.target.checked); applyFormat(v, s); renderViz(); } }), h("span", { class: "sl" })) : null);
   const out = h("div", { class: "fsec2", "data-q": nested ? null : secText(s) }, head);
   if (open) out.append(h("div", { class: "fbody" }, s.props.filter((p) => p !== master).map((p) => control(v, s, p)), s.dyn ? dynColors(v) : null, window.M5 && M5.secExtra(v, s.fid || s.id), (s.with || []).map((c) => section(v, tab, c, true))));
   return out;
@@ -1196,34 +1218,34 @@ function dynColors(v) {
   v._namesShown = JSON.stringify(v._names || []);
   if (!names.length) return null;
   return h("div", { class: "dyn" }, names.map((n, i) => h("div", { class: "prow" }, h("label", { class: "pl", title: n }, String(n)),
-    h("input", { type: "color", class: "pc", value: color(v, i, n), "aria-label": `Color de ${n}`, "data-color-for": n, onchange: (e) => { v.format.colors = { ...v.format.colors, byName: { ...(v.format.colors && v.format.colors.byName), [n]: e.target.value } }; saveReport(); redrawVisual(v); } }))));
+    h("input", { type: "color", class: "pc", value: color(v, i, n), "aria-label": tr("Color de {0}", n), "data-color-for": n, onchange: (e) => { v.format.colors = { ...v.format.colors, byName: { ...(v.format.colors && v.format.colors.byName), [n]: e.target.value } }; saveReport(); redrawVisual(v); } }))));
 }
 // search box under the pane tabs (as in Desktop): hides the sections whose title does not match
 function fmtSearch(box) {
   const apply = () => { const q = (S.fq || "").toLowerCase(); box.querySelectorAll(".fmt > .fsec2").forEach((e) => (e.hidden = !!q && !(e.dataset.q || e.querySelector(".ft").textContent).toLowerCase().includes(q))); };
-  const inp = h("input", { placeholder: "Buscar", "aria-label": "Buscar en el formato", value: S.fq || "", oninput: (e) => { S.fq = e.target.value; apply(); } });
+  const inp = h("input", { placeholder: tr("Buscar"), "aria-label": tr("Buscar en el formato"), value: S.fq || "", oninput: (e) => { S.fq = e.target.value; apply(); } });
   queueMicrotask(apply);
   return h("div", { class: "searchbox fq" }, ico("search", 15), inp);
 }
 const PAGE_SECS = ["Configuración del lienzo", "Fondo del lienzo", "Papel tapiz", "Panel de filtros", "Tarjetas de filtro"];
 function pageSections() {
-  const open = S.fopen.has("page:info"), head = (label, dis) => h("div", { class: "fhead" + (dis ? " off" : "") + (!dis && open ? " open" : ""), role: "button", tabindex: dis ? -1 : 0, "aria-expanded": dis ? null : open ? "true" : "false", "aria-disabled": dis ? "true" : null, "data-sec": dis ? null : "pageinfo", title: dis ? label + " (aún no disponible)" : null,
-    onclick: dis ? null : () => { open ? S.fopen.delete("page:info") : S.fopen.add("page:info"); renderViz(); } }, h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, label));
-  const info = h("div", { class: "fsec2" }, head("Información de la página", false), open && window.M5 ? h("div", { class: "fbody" }, M5.pageFmt()) : null);
+  const open = S.fopen.has("page:info"), head = (label, dis) => h("div", { class: "fhead" + (dis ? " off" : "") + (!dis && open ? " open" : ""), role: "button", tabindex: dis ? -1 : 0, "aria-expanded": dis ? null : open ? "true" : "false", "aria-disabled": dis ? "true" : null, "data-sec": dis ? null : "pageinfo", title: dis ? tr("{0} (aún no disponible)", tr(label)) : null,
+    onclick: dis ? null : () => { open ? S.fopen.delete("page:info") : S.fopen.add("page:info"); renderViz(); } }, h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, tr(label)));
+  const info = h("div", { class: "fsec2" }, head(tr("Información de la página"), false), open && window.M5 ? h("div", { class: "fbody" }, M5.pageFmt()) : null);
   return h("div", { class: "fmt" }, info, PAGE_SECS.map((n) => (window.PGF && PGF.SEC[n] ? PGF.section(n) : h("div", { class: "fsec2" }, head(n, true)))));
 }
 function renderFormat(box, v) {
   if (!v) { box.append(fmtSearch(box), pageSections()); return; }
   const sub = S.fsub, secs = sub === "visual" ? fmtVisual(v.type, v) : fmtGeneral(v.type);
-  box.append(fmtSearch(box), h("div", { class: "fsubs" }, [["visual", "Objeto visual"], ["general", "General"]].map(([k, n]) => h("button", { class: k === sub ? "on" : "", "data-sub": k, onclick: () => { S.fsub = k; renderViz(); } }, n))),
-    h("div", { class: "fmt" }, secs.length ? secs.map((s) => section(v, sub, s)) : h("p", { class: "muted" }, "Este tipo de visual no tiene opciones de formato propias."),
+  box.append(fmtSearch(box), h("div", { class: "fsubs" }, [["visual", "Objeto visual"], ["general", "General"]].map(([k, n]) => h("button", { class: k === sub ? "on" : "", "data-sub": k, onclick: () => { S.fsub = k; renderViz(); } }, tr(n)))),
+    h("div", { class: "fmt" }, secs.length ? secs.map((s) => section(v, sub, s)) : h("p", { class: "muted" }, tr("Este tipo de visual no tiene opciones de formato propias.")),
       sub === "visual" && window.M5 ? M5.extraFmt(v) : null,
-      sub === "visual" && v.type === "slicer" && (v.selected?.length || v.range) ? h("button", { onclick: () => { v.selected = []; v.range = null; saveReport(); renderCanvas(); } }, "Borrar selección") : null));
+      sub === "visual" && v.type === "slicer" && (v.selected?.length || v.range) ? h("button", { onclick: () => { v.selected = []; v.range = null; saveReport(); renderCanvas(); } }, tr("Borrar selección")) : null));
 }
 function renderAnalytics(box, v) {
-  if (!v) { box.append(h("p", { class: "muted pad" }, "Selecciona un visual para añadir líneas de análisis.")); return; }
+  if (!v) { box.append(h("p", { class: "muted pad" }, tr("Selecciona un visual para añadir líneas de análisis."))); return; }
   const secs = analyticsSections(v.type);
-  box.append(h("div", { class: "fmt" }, secs.length ? [h("p", { class: "muted sub" }, "Líneas de referencia sobre la primera serie de cada medida."), ...secs.map((s) => section(v, "analytics", s))] : h("p", { class: "muted" }, "Este tipo de visual no admite líneas de análisis.")));
+  box.append(h("div", { class: "fmt" }, secs.length ? [h("p", { class: "muted sub" }, tr("Líneas de referencia sobre la primera serie de cada medida.")), ...secs.map((s) => section(v, "analytics", s))] : h("p", { class: "muted" }, tr("Este tipo de visual no admite líneas de análisis."))));
 }
 
 /* ---------- Objetos visuales de script de R y Python (rvis / pyvis) ----------
@@ -1232,10 +1254,10 @@ function renderAnalytics(box, v) {
    «Habilitar» vale para esta sesión del navegador (variable en memoria); la política del servidor solo se cambia en Opciones con su confirmación: aquí jamás.
    Todo texto del servidor se pinta con textContent. El script se guarda con el visual (v.script); la imagen y el estado (v._sv) no se guardan. */
 const SCRIPTVIS = (() => {
-  const LANG = { rvis: { id: "r", name: "R", enable: "script R", page: "Script de R", title: "Editor de script R", notEnabled: "Los objetos visuales de script R no están habilitados." },
-    pyvis: { id: "python", name: "Python", enable: "script de Python", page: "Creación de scripts de Python", title: "Editor de scripts de Python", notEnabled: "Los objetos visuales de script de Python no están habilitados." } };
+  const LANG = { rvis: { id: "r", name: "R", enable: "script R", page: "Script de R", title: tr("Editor de script R"), notEnabled: tr("Los objetos visuales de script R no están habilitados.") },
+    pyvis: { id: "python", name: "Python", enable: tr("script de Python"), page: "Creación de scripts de Python", title: tr("Editor de scripts de Python"), notEnabled: tr("Los objetos visuales de script de Python no están habilitados.") } };
   const MAX_ROWS = 150000, MAX_TEXT = 4000;
-  const EMPTY = "Arrastre campos al área Valores del panel de visualización para iniciar el scripting.";
+  const EMPTY = tr("Arrastre campos al área Valores del panel de visualización para iniciar el scripting.");
   const sess = { enabled: false };
   if (!document.getElementById("sv-css")) {
     const css = document.createElement("style"); css.id = "sv-css";
@@ -1259,7 +1281,7 @@ const SCRIPTVIS = (() => {
       document.querySelectorAll(".sv-modal").forEach((x) => x.remove());
       const done = (r) => { m.remove(); res(r); };
       const m = h("div", { class: "mdl-modal sv-modal", role: "dialog", "aria-modal": "true", "aria-label": title },
-        h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": "Cerrar", onclick: () => done(null) }, "✕")),
+        h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, title), h("button", { class: "md-x", "aria-label": tr("Cerrar"), onclick: () => done(null) }, "✕")),
           h("div", { class: "md-b" }, h("p", {}, text)),
           h("div", { class: "md-f" }, h("span", { class: "sp" }), buttons.map((b, i) => h("button", { class: i === 0 ? "primary" : "", onclick: () => done(b) }, b)))));
       m.addEventListener("keydown", (e) => { if (e.key === "Escape") done(null); });
@@ -1268,7 +1290,7 @@ const SCRIPTVIS = (() => {
   }
   async function askEnable(v) {
     const L = LANG[v.type];
-    const r = await modal("Habilitar objetos visuales de script", `Debe habilitar objetos visuales de script para empezar a crear ${L.enable}. Los objetos visuales de script pueden ejecutar código de script que puede contener riesgos en cuestiones de seguridad o privacidad.`, ["Habilitar", "Cancelar"]);
+    const r = await modal(tr("Habilitar objetos visuales de script"), `Debe habilitar objetos visuales de script para empezar a crear ${L.enable}. Los objetos visuales de script pueden ejecutar código de script que puede contener riesgos en cuestiones de seguridad o privacidad.`, ["Habilitar", "Cancelar"]);
     if (r !== "Habilitar") return false;
     sess.enabled = true; // solo esta sesión del navegador
     await checkPolicy(v);
@@ -1283,9 +1305,9 @@ const SCRIPTVIS = (() => {
 
   async function dataset(v) {
     const it = items(v), groups = it.filter((f) => f.type !== "measure" && f.column).map((f) => [f.table, f.column]), measures = it.filter((f) => f.type === "measure").map((f) => ({ name: f.name }));
-    if (!groups.length && !measures.length) throw new Error("Arrastra campos al área Valores antes de ejecutar el script.");
+    if (!groups.length && !measures.length) throw new Error(tr("Arrastra campos al área Valores antes de ejecutar el script."));
     const r = await api("POST", "/api/query", { groups, measures, filters: filtersFor(v), limit: MAX_ROWS + 1 });
-    if (r.rows.length > MAX_ROWS) throw new Error("El conjunto de datos sobrepasa el límite de 150 000 filas. Quita campos o aplica filtros.");
+    if (r.rows.length > MAX_ROWS) throw new Error(tr("El conjunto de datos sobrepasa el límite de 150 000 filas. Quita campos o aplica filtros."));
     return { columns: r.columns, rows: r.rows };
   }
   async function run(v) {
@@ -1304,9 +1326,9 @@ const SCRIPTVIS = (() => {
       const j = await resp.json().catch(() => ({}));
       s.stdout = j.stdout || ""; s.stderr = j.stderr || "";
       if (!resp.ok || j.ok === false) {
-        s.err = j.error || resp.statusText || "Error al ejecutar el script.";
+        s.err = j.error || resp.statusText || tr("Error al ejecutar el script.");
         if (resp.status === 403) s.warn = !(await policy(v));
-      } else if (!j.image_png_base64) s.err = "El script no generó ninguna imagen: llama a plt.show() (Python) o dibuja con plot() (R).";
+      } else if (!j.image_png_base64) s.err = tr("El script no generó ninguna imagen: llama a plt.show() (Python) o dibuja con plot() (R).");
       else { s.img = "data:image/png;base64," + j.image_png_base64; s.key = key; s.warn = false; s.millis = j.millis; }
     } catch (e) { s.err = e.message; }
     s.running = false; paint(v);
@@ -1319,15 +1341,15 @@ const SCRIPTVIS = (() => {
     if (!sess.enabled) img.append(h("div", { class: "err", "data-sv-err": "off" }, L.notEnabled));
     else {
       if (s.err) img.append(h("div", { class: "err", "data-sv-err": "run" }, trunc(s.err)));
-      else if (s.img) img.append(h("img", { src: s.img, alt: "Resultado del script de " + L.name }));
-      else if (!s.running) img.append(h("div", { class: "sv-note" }, items(v).length ? "Pulsa «Ejecutar script» para generar el objeto visual." : "Sin datos: añade campos al área Valores."));
+      else if (s.img) img.append(h("img", { src: s.img, alt: tr("Resultado del script de ") + L.name }));
+      else if (!s.running) img.append(h("div", { class: "sv-note" }, items(v).length ? tr("Pulsa «Ejecutar script» para generar el objeto visual.") : tr("Sin datos: añade campos al área Valores.")));
       if (s.running) img.append(h("div", { class: "sv-note" }, "Ejecutando…"));
-      if (stale && !s.err) img.append(h("div", { class: "sv-stale", "data-sv-stale": "1" }, "desactualizado: ejecuta de nuevo"));
-      if (s.warn) img.append(h("div", { class: "sv-warn", "data-sv-warn": "1" }, `La ejecución de scripts de ${L.name} está desactivada: actívala en Opciones `, h("button", { class: "link", onclick: () => openOptions(v) }, `(Opciones > ${L.page})`)));
-      if (s.stdout || s.stderr) img.append(h("details", { class: "sv-det" }, h("summary", {}, "Salida del script"), s.stdout ? h("pre", { "data-sv-out": "stdout" }, trunc(s.stdout)) : null, s.stderr ? h("pre", { "data-sv-out": "stderr" }, trunc(s.stderr)) : null));
+      if (stale && !s.err) img.append(h("div", { class: "sv-stale", "data-sv-stale": "1" }, tr("desactualizado: ejecuta de nuevo")));
+      if (s.warn) img.append(h("div", { class: "sv-warn", "data-sv-warn": "1" }, tr("La ejecución de scripts de {0} está desactivada: actívala en Opciones ", L.name), h("button", { class: "link", onclick: () => openOptions(v) }, `(Opciones > ${L.page})`)));
+      if (s.stdout || s.stderr) img.append(h("details", { class: "sv-det" }, h("summary", {}, tr("Salida del script")), s.stdout ? h("pre", { "data-sv-out": "stdout" }, trunc(s.stdout)) : null, s.stderr ? h("pre", { "data-sv-out": "stderr" }, trunc(s.stderr)) : null));
     }
     w.run.disabled = s.running;
-    w.min.setAttribute("aria-label", s.collapsed ? "Expandir o contraer el botón de alternancia" : "Minimizar el panel de scripts"); w.min.title = w.min.getAttribute("aria-label"); w.min.textContent = s.collapsed ? "⌃" : "⌄";
+    w.min.setAttribute("aria-label", s.collapsed ? tr("Expandir o contraer el botón de alternancia") : tr("Minimizar el panel de scripts")); w.min.title = w.min.getAttribute("aria-label"); w.min.textContent = s.collapsed ? "⌃" : "⌄";
     w.body.style.display = s.collapsed ? "none" : "";
     const empty = !items(v).length && !(v.script || "").trim();
     w.ta.style.display = empty ? "none" : ""; w.empty.style.display = empty ? "" : "none";
@@ -1336,19 +1358,19 @@ const SCRIPTVIS = (() => {
   async function optionsBox(v) {
     const L = LANG[v.type]; let home = "";
     try { const j = await (await fetch("/api/scripting/settings")).json(); home = (j[L.id] && j[L.id].home) || ""; } catch { /* sin datos */ }
-    const m = h("div", { class: "mdl-modal sv-modal", role: "dialog", "aria-modal": "true", "aria-label": "Opciones de script" },
-      h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, "Opciones de script"), h("button", { class: "md-x", "aria-label": "Cerrar", onclick: () => m.remove() }, "✕")),
-        h("div", { class: "md-b" }, h("p", {}, `Directorio actual de ${L.name}: `, h("code", { "data-sv-home": "1" }, home || "no configurado (se detecta automáticamente)")), h("p", {}, h("button", { class: "link", "data-sv-open-opts": "1", onclick: () => { m.remove(); openOptions(v); } }, `Abrir Opciones > ${L.page}`))),
-        h("div", { class: "md-f" }, h("span", { class: "sp" }), h("button", { class: "primary", onclick: () => m.remove() }, "Cerrar"))));
+    const m = h("div", { class: "mdl-modal sv-modal", role: "dialog", "aria-modal": "true", "aria-label": tr("Opciones de script") },
+      h("div", { class: "md-box" }, h("div", { class: "md-h" }, h("b", {}, tr("Opciones de script")), h("button", { class: "md-x", "aria-label": tr("Cerrar"), onclick: () => m.remove() }, "✕")),
+        h("div", { class: "md-b" }, h("p", {}, tr("Directorio actual de {0}: ", L.name), h("code", { "data-sv-home": "1" }, home || tr("no configurado (se detecta automáticamente)"))), h("p", {}, h("button", { class: "link", "data-sv-open-opts": "1", onclick: () => { m.remove(); openOptions(v); } }, `Abrir Opciones > ${L.page}`))),
+        h("div", { class: "md-f" }, h("span", { class: "sp" }), h("button", { class: "primary", onclick: () => m.remove() }, tr("Cerrar")))));
     m.addEventListener("keydown", (e) => { if (e.key === "Escape") m.remove(); });
     document.querySelectorAll(".sv-modal").forEach((x) => x.remove()); document.body.append(m);
   }
   function draw(v, body) {
     const s = st(v), L = LANG[v.type]; v._names = []; items(v);
-    const btn = (label, glyph, on, dis) => h("button", { type: "button", "aria-label": label, title: dis ? label + ": no disponible en Binam Data" : label, disabled: !!dis, onclick: on }, glyph);
-    const ta = h("textarea", { "aria-label": "Script de " + L.name, spellcheck: "false", placeholder: "Escribe aquí el script. Los campos del área Valores llegan en el dataframe «dataset».", oninput: (e) => { v.script = e.target.value; s.trusted = true; saveReport(); paint(v); } }, v.script || "");
+    const btn = (label, glyph, on, dis) => h("button", { type: "button", "aria-label": label, title: dis ? label + tr(": no disponible en Binam Data") : label, disabled: !!dis, onclick: on }, glyph);
+    const ta = h("textarea", { "aria-label": tr("Script de ") + L.name, spellcheck: "false", placeholder: tr("Escribe aquí el script. Los campos del área Valores llegan en el dataframe «dataset»."), oninput: (e) => { v.script = e.target.value; s.trusted = true; saveReport(); paint(v); } }, v.script || "");
     const w = { img: h("div", { class: "sv-img" }), ta, empty: h("div", { class: "sv-empty" }, EMPTY) };
-    w.min = btn("Minimizar el panel de scripts", "⌄", () => { s.collapsed = !s.collapsed; paint(v); });
+    w.min = btn(tr("Minimizar el panel de scripts"), "⌄", () => { s.collapsed = !s.collapsed; paint(v); });
     w.run = btn("Ejecutar script", "▶", () => run(v));
     w.body = h("div", { class: "sv-body" }, ta, w.empty);
     w.root = h("div", { class: "sv", "data-sv": v.id, "data-sv-type": v.type }, w.img,

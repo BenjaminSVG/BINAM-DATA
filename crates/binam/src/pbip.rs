@@ -100,14 +100,35 @@ fn run_convert(exe: &Path, path: &str) -> Result<Json, E> {
 }
 
 fn run_convert_args(exe: &Path, args: &[&str]) -> Result<Json, E> {
+    run_convert_input(exe, args, None)
+}
+
+/// El proyecto para el convertidor: un temporal, o `-` y los bytes por la entrada estándar si el informe está protegido.
+fn run_convert_project(exe: &Path, command: &str, rest: &[&str], project: &Json, tag: &str, protegido: bool) -> Result<Json, E> {
+    let text = zeroize::Zeroizing::new(project.to_string().into_bytes());
+    if protegido {
+        return run_convert_input(exe, &[&[command, "-"], rest].concat(), Some(text));
+    }
+    let tmp = std::env::temp_dir().join(format!("binam_{tag}_{}_{}.json", std::process::id(), temp_stamp()));
+    std::fs::write(&tmp, &*text).map_err(|e| (500, format!("no se pudo preparar la exportación: {e}")))?;
+    let tmps = tmp.to_string_lossy().into_owned();
+    let r = run_convert_input(exe, &[&[command, tmps.as_str()], rest].concat(), None);
+    let _ = std::fs::remove_file(&tmp);
+    r
+}
+
+fn run_convert_input(exe: &Path, args: &[&str], input: Option<zeroize::Zeroizing<Vec<u8>>>) -> Result<Json, E> {
     let mut cmd = Command::new(exe);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.args(args).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = cmd.spawn().map_err(|e| (500, format!("No se pudo ejecutar el convertidor {}: {e}", exe.display())))?;
+    if let (Some(mut pipe), Some(input)) = (child.stdin.take(), input) {
+        std::thread::spawn(move || std::io::Write::write_all(&mut pipe, &input));
+    }
     let mut out = child.stdout.take().ok_or((500, "sin salida del convertidor".to_string()))?;
     let capped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = capped.clone();
@@ -177,21 +198,19 @@ impl App {
             return Err((403, "Binam Data solo guarda en carpetas elegidas en el cuadro de diálogo de guardado".into()));
         }
         let exe = find_convert().map_err(|e| (501, e))?;
-        let stamp = crate::pbip::temp_stamp();
-        let tmp = std::env::temp_dir().join(format!("binam_export_{}_{}.json", std::process::id(), stamp));
         let mut pj = self.export_project_json();
         if let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) {
             pj["name"] = json!(n);
         }
-        std::fs::write(&tmp, pj.to_string()).map_err(|e| (500, format!("no se pudo preparar la exportación: {e}")))?;
-        let r = run_convert_args(&exe, &["export-pbip", &tmp.to_string_lossy(), dir]);
-        let _ = std::fs::remove_file(&tmp);
-        r
+        run_convert_project(&exe, "export-pbip", &[dir], &pj, "export", self.proteccion.is_some())
     }
 
     /// Write the current project as a Power BI template (`.pbit`: model, Power Query and report, no data) at `path`.
     /// Loopback only; the extension must be `.pbit`. An existing file is replaced only with `replace` (the native Save dialog already asked).
     pub fn export_pbit(&mut self, path: &str, replace: bool, description: &str) -> Result<Json, E> {
+        if path.trim() == "-" {
+            return Err((400, "ruta de destino no válida".into()));
+        }
         if !super::trust::write_allowed(path.trim()) {
             return Err((403, "Binam Data solo guarda en carpetas elegidas en el cuadro de diálogo de guardado".into()));
         }
@@ -216,15 +235,15 @@ impl App {
             return Err((403, "Guardar como plantilla solo está permitido en un servidor local (loopback)".into()));
         }
         let path = path.trim();
-        if path.is_empty() || path.starts_with('-') {
+        // "-" solo lo pide `export_pbix` con un informe protegido: la plantilla intermedia vuelve en memoria
+        let memoria = path == "-";
+        if path.is_empty() || (path.starts_with('-') && !memoria) {
             return Err((400, "ruta de destino no válida".into()));
         }
-        if !path.to_ascii_lowercase().ends_with(".pbit") {
+        if !memoria && !path.to_ascii_lowercase().ends_with(".pbit") {
             return Err((400, "la plantilla debe tener la extensión .pbit".into()));
         }
         let exe = find_convert().map_err(|e| (501, e))?;
-        let stamp = crate::pbip::temp_stamp();
-        let tmp = std::env::temp_dir().join(format!("binam_pbit_{}_{}.json", std::process::id(), stamp));
         let mut pj = self.export_project_json();
         if let Some(stem) = Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| !s.is_empty()) {
             pj["name"] = json!(stem);
@@ -232,15 +251,11 @@ impl App {
         if !description.trim().is_empty() {
             pj["description"] = json!(description.trim());
         }
-        std::fs::write(&tmp, pj.to_string()).map_err(|e| (500, format!("no se pudo preparar la exportación: {e}")))?;
-        let tmps = tmp.to_string_lossy().into_owned();
-        let mut args = vec!["export-pbit", tmps.as_str(), path];
+        let mut rest = vec![path];
         if replace {
-            args.push("--replace");
+            rest.push("--replace");
         }
-        let r = run_convert_args(&exe, &args);
-        let _ = std::fs::remove_file(&tmp);
-        r
+        run_convert_project(&exe, "export-pbit", &rest, &pj, "pbit", self.proteccion.is_some())
     }
 
     /// Export only the semantic model as `bim` (one text file) or `tmdl` (folder layout). Returns `{files:[{path,text}]}`;
@@ -250,12 +265,8 @@ impl App {
             return Err((400, "tipo de exportación no válido (bim o tmdl)".into()));
         }
         let exe = find_convert().map_err(|e| (501, e))?;
-        let stamp = crate::pbip::temp_stamp();
-        let tmp = std::env::temp_dir().join(format!("binam_model_{}_{}.json", std::process::id(), stamp));
-        std::fs::write(&tmp, self.export_project_json().to_string()).map_err(|e| (500, format!("no se pudo preparar la exportación: {e}")))?;
-        let r = run_convert_args(&exe, &["export-model", &tmp.to_string_lossy(), kind]);
-        let _ = std::fs::remove_file(&tmp);
-        let mut r = r?;
+        let pj = self.export_project_json();
+        let mut r = run_convert_project(&exe, "export-model", &[kind], &pj, "model", self.proteccion.is_some())?;
         let dir = dir.trim();
         if kind == "tmdl" && !dir.is_empty() {
             if !self.local {

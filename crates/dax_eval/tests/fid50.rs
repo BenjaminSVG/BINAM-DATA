@@ -29,7 +29,7 @@ fn model() -> Model {
 
 fn num(m: &Model, name: &str) -> f64 {
     match m.measure(name, &Ctx::default()).unwrap_or_else(|e| panic!("{name}: {e:?}")) {
-        dax_eval::Value::Num(n) => n,
+        dax_eval::Value::Num(n) | dax_eval::Value::Currency(n) => n,
         dax_eval::Value::Blank => f64::NAN,
         v => panic!("{name}: {v:?}"),
     }

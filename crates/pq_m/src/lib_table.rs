@@ -208,7 +208,9 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
             let f = arg(a, 1)?;
             let mut rows = vec![];
             for r in &t.rows {
-                if truthy(&apply(f, &[row_rec(t, r)])?)? {
+                // a null condition (a comparison with a null cell) leaves the row out
+                let keep = apply(f, &[row_rec(t, r)])?;
+                if !matches!(keep.strip(), Value::Null) && truthy(&keep)? {
                     rows.push(r.clone());
                 }
             }

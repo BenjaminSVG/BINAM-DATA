@@ -17,7 +17,7 @@ fn key(row: &[Value], idx: &[usize]) -> String {
 fn num(v: &Value) -> Option<f64> {
     match v {
         Value::Int(n) => Some(*n as f64),
-        Value::Num(n) if n.is_finite() => Some(*n),
+        Value::Num(n) | Value::Currency(n) if n.is_finite() => Some(*n),
         _ => None,
     }
 }

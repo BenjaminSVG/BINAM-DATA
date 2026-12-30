@@ -21,7 +21,7 @@ fn matches(got: &Result<Value, dax_eval::Unsupported>, case: &Json) -> bool {
         (Json::Bool(a), Value::Bool(b)) => a == b,
         (Json::Number(a), Value::Int(b)) if a.is_i64() => a.as_i64() == Some(*b),
         (Json::Number(a), Value::Int(b)) => a.as_f64() == Some(*b as f64),
-        (Json::Number(a), Value::Num(b)) => {
+        (Json::Number(a), Value::Num(b) | Value::Currency(b)) => {
             let a = a.as_f64().unwrap();
             // XIRR stops at a looser tolerance in the engine
             (a - b).abs() <= if case["expr"].as_str().is_some_and(|e| e.starts_with("XIRR")) { 1e-7 } else { 1e-9 } * a.abs().max(1.0)
@@ -52,10 +52,6 @@ fn model_expressions_match_engine() {
         let mut bad = vec![];
         for c in cases {
             let expr = c["expr"].as_str().unwrap();
-            // Currency/decimal subtypes of numbers are not modeled: type tests on CURRENCY() are a known difference
-            if expr.starts_with("IS") && expr.contains("CURRENCY(") {
-                continue;
-            }
             let got = parse(expr).map_err(|e| dax_eval::Unsupported(format!("parse {e}"))).and_then(|e| m.eval_scalar(&e, &Ctx::default()));
             if !matches(&got, c) {
                 bad.push(format!("{expr}: got {got:?}, engine {}", if c.get("error").is_some() { "ERROR".to_string() } else { c["value"].to_string() }));

@@ -5,6 +5,12 @@ members = ["crates/*"]
 [workspace.dependencies]
 zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2", "deflate-zopfli"] }
 
+# Argon2 sin optimizar tarda segundos: las pruebas derivan claves muchas veces
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
 # `cargo build --profile dist`: small, stripped binaries for the Windows downloads
 [profile.dist]
 inherits = "release"

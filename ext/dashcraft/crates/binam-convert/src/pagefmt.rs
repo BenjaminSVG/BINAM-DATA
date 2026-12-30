@@ -138,7 +138,7 @@ fn set_lit(p: &mut Map<String, Value>, k: &str, v: &str) {
 
 /// Writes size, vertical alignment, background and wallpaper of an Binam Data page into the PBIR `page` document.
 /// `res` collects `(ItemName, bytes)` of the images (files under `StaticResources/RegisteredResources`).
-pub fn export_page(pg: &Value, page: &mut Value, res: &mut Vec<(String, Vec<u8>)>, diags: &mut Vec<crate::diag::Diag>) {
+pub fn export_page(pg: &Value, page: &mut Value, original: &Value, res: &mut Vec<(String, Vec<u8>)>, diags: &mut Vec<crate::diag::Diag>) {
     let at = pg["id"].as_str().unwrap_or("");
     let s = &pg["size"];
     if s.is_object() {
@@ -181,14 +181,24 @@ pub fn export_page(pg: &Value, page: &mut Value, res: &mut Vec<(String, Vec<u8>)
         match decoded {
             Some((m, bytes)) => {
                 let stem: String = f["name"].as_str().unwrap_or("imagen").rsplit_once('.').map_or(f["name"].as_str().unwrap_or("imagen"), |x| x.0).chars().filter(char::is_ascii_alphanumeric).take(40).collect();
-                let item = format!("{}{}.{}", if stem.is_empty() { "imagen" } else { &stem }, fnv(&bytes) % 10_000_000_000_000_000, ext_of_mime(&m));
-                let mut img = Map::new();
+                let mut img = p.get("image").and_then(|i| i["image"].as_object()).cloned().unwrap_or_default();
+                let old = img.get("url").and_then(|url| url["expr"]["ResourcePackageItem"]["ItemName"].as_str());
+                let reused = old.filter(|name| original[*name].as_str().and_then(b64_decode).as_deref() == Some(bytes.as_slice())).map(str::to_owned);
+                let item = reused.clone().unwrap_or_else(|| {
+                    format!("{}{}.{}", if stem.is_empty() { "imagen" } else { &stem }, fnv(&bytes) % 10_000_000_000_000_000, ext_of_mime(&m))
+                });
                 set_lit(&mut img, "name", &format!("'{}'", f["name"].as_str().unwrap_or(&item).replace('\'', "''")));
-                img.insert("url".into(), json!({ "expr": { "ResourcePackageItem": { "PackageName": "RegisteredResources", "PackageType": 1, "ItemName": item } } }));
+                if reused.is_none() {
+                    img.insert("url".into(), json!({ "expr": { "ResourcePackageItem": { "PackageName": "RegisteredResources", "PackageType": 1, "ItemName": item } } }));
+                }
                 match f["fit"].as_str() {
                     Some("stretch") => set_lit(&mut img, "scaling", "'Fit'"),
                     Some("fill") => set_lit(&mut img, "scaling", "'Fill'"),
-                    Some("fit") | None => {}
+                    Some("fit") | None => {
+                        if img.get("scaling").and_then(lit_str).is_some_and(|s| matches!(s.as_str(), "Fit" | "Fill")) {
+                            img.remove("scaling");
+                        }
+                    }
                     Some(x) => diags.push(crate::diag::Diag::info("OBC219", format!("page {at}: image fit {x} has no verified PBIR value; written without scaling")).at(at)),
                 }
                 p.insert("image".into(), json!({ "image": img }));

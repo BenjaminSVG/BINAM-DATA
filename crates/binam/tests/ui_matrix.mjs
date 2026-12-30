@@ -108,7 +108,7 @@ skip("[png:importa] Binam Data no importa imagenes de pagina; el boton Imagen in
 
 /* ---- PPTX ---- */
 const nPages = await p.evaluate(() => S.report.pages.length);
-r = await dl(() => p.evaluate(() => ACT.pptx()));
+r = await dl(() => p.evaluate(() => ACT.pptx()).then(() => p.click("#pp-ok")));
 check(zipNames(r.buf).filter((s) => /^ppt\/slides\/slide\d+\.xml$/.test(s)).length === nPages, `[pptx:exporta] ${nPages} diapositiva(s)`);
 if (pyOk) {
   const j = py("import sys,json\nfrom pptx import Presentation\nP=Presentation(sys.argv[1])\nprint(json.dumps([[s.shapes[0].shape_type==13,s.notes_slide.notes_text_frame.text] for s in P.slides]))", r.file);

@@ -15,6 +15,7 @@ const errors = [];
 p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 p.on("pageerror", (e) => errors.push(String(e)));
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 let pass = 0, fail = 0;
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const settle = (ms = 500) => p.waitForTimeout(ms);
@@ -75,7 +76,7 @@ for (const tab of ["Inicio", "Insertar", "Modelado", "Diseño", "Ver", "Optimiza
 }
 check(bad.length === 0, "ningún botón de la cinta queda sin acción ni explicación " + bad.join(","));
 await p.click('#menutabs [data-tab="Inicio"]');
-await p.click('[data-act="publish"]'); check((await modal().innerText()).includes("¿Desea guardar los cambios?"), "Publicar con cambios pide guardar (medido)"); await p.click("#pub-save"); await modal().waitFor(); check((await modal().innerText()).includes("no se conecta"), "Publicar explica que no está disponible");
+await p.click('[data-act="publish"]'); await p.locator("dialog").getByRole("button", { name: "Carpeta compartida", exact: true }).click(); check((await modal().innerText()).includes("¿Desea guardar los cambios?"), "Publicar con cambios pide guardar (medido)"); await p.click("#pub-save"); await modal().waitFor(); await p.locator("#comp-elegir").waitFor(); check((await modal().innerText()).includes("Elige una carpeta"), "Publicar publica en una carpeta compartida (equivalente local)");
 await modal().evaluateAll((m) => m.forEach((x) => x.remove()));
 
 /* ---- Obtener datos ---- */
@@ -111,7 +112,7 @@ await p.evaluate(() => localStorage.removeItem("binam.options"));
 
 /* ---- Acerca de / Guardar como / iniciar sesión ---- */
 await p.click('#menutabs [data-tab="Ayuda"]'); await p.click('[data-act="about"]'); check((await modal().innerText()).includes("Binam Data Analysis 0.1"), "Acerca de muestra versión"); await p.keyboard.press("Escape");
-await p.click("#btn-signin"); check((await modal().innerText()).includes("no usa cuentas"), "Iniciar sesión explica que Binam Data no usa cuentas"); await p.keyboard.press("Escape");
+await p.click("#btn-signin"); await p.click("#gh-perfil"); check((await modal().innerText()).includes("se guarda en este equipo") && (await p.locator("#perfil-nombre").count()) === 1, "Iniciar sesión abre el perfil local"); await p.keyboard.press("Escape");
 await p.click('#menutabs [data-tab="Archivo"]');
 const dl = p.waitForEvent("download"); await p.click('[data-act="saveas"]'); await p.fill("#sa-name", "prueba"); await p.click("#sa-ok");
 check((await dl).suggestedFilename() === "prueba.binam", "Guardar como descarga con el nombre elegido");

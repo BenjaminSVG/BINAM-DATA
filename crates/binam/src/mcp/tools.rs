@@ -64,6 +64,9 @@ pub(crate) struct Project {
     pub tools: Option<ai_tools::Tools>,
     pub open: bool,
     pub dirty: bool,
+    pub(super) chat_sensitive: bool,
+    pub(super) chat_file: bool,
+    pub(super) chat_replace: Option<super::save::FileVersion>,
     /// Archivos escritos por esta sesion, con la huella de lo escrito (los unicos .pbix que se pueden reemplazar).
     pub created: Vec<(PathBuf, Option<super::save::Stamp>)>,
     /// La comparte cada evaluacion DAX en curso, incluidas las ya vencidas o canceladas.
@@ -81,13 +84,17 @@ pub(crate) fn arg<'a>(args: &'a Json, key: &str) -> Result<&'a str, Fail> {
 
 impl Project {
     pub fn new(config: Config) -> Self {
-        Project { config, app: Self::blank(), tools: None, open: false, dirty: false, created: Vec::new(), slot: Arc::default(), window: None }
+        Project { config, app: Self::blank(), tools: None, open: false, dirty: false, chat_sensitive: false, chat_file: false, chat_replace: None, created: Vec::new(), slot: Arc::default(), window: None }
     }
 
     fn blank() -> App {
         let mut app = App::new();
         app.local = true; // abrir y guardar rutas locales; no se escucha en ningun puerto
         app
+    }
+
+    pub(super) fn privacy(&self) -> crate::sensitive::Sensitive {
+        crate::sensitive::for_chat(&self.app, self.chat_sensitive)
     }
 
     pub fn need_open(&self) -> Result<(), Fail> {
@@ -110,7 +117,8 @@ impl Project {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            let schema = ai::schema(&self.app).unwrap_or_default();
+            Arc::get_mut(&mut self.slot).expect("sin evaluaciones en curso").allow_sensitive = self.chat_sensitive;
+            let schema = ai::chat_schema(&self.app, self.chat_sensitive).unwrap_or_default();
             self.tools = Some(ai_tools::Tools::new(&self.app, schema, MAX_ROWS, self.slot.clone()));
         }
         Ok(self.tools.as_mut().expect("recién creado"))
@@ -150,7 +158,7 @@ impl Project {
         }
     }
 
-    fn open_file(&mut self, args: &Json, cancelled: &(dyn Fn() -> bool + Sync)) -> Outcome {
+    pub(super) fn open_file(&mut self, args: &Json, cancelled: &(dyn Fn() -> bool + Sync)) -> Outcome {
         let text = arg(args, "path")?;
         let add = args["add"].as_bool() == Some(true);
         if !add && self.dirty {
@@ -182,7 +190,7 @@ impl Project {
         let budget = Presupuesto::nuevo(LOAD_MEMORY);
         let loaded = vigilar(budget, Some(LOAD_TIMEOUT), cancelled, || match ext.as_str() {
             "csv" | "tsv" => load_csv(&mut app, &path, &mut warnings),
-            "binam" | "openbi" => load_binam(&mut app, &path),
+            "binam" | "openbi" => load_binam(&mut app, &path, self.chat_file),
             "xlsx" => {
                 let sheets: Option<Vec<String>> = args["sheets"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect());
                 super::excel::load(&mut app, &path, sheets.as_deref(), &mut warnings)
@@ -206,7 +214,7 @@ impl Project {
         self.tools = None;
         self.dirty = add;
         self.hide();
-        let mut schema = self.schema()?;
+        let mut schema = if self.chat_file { json!({}) } else { self.schema()? };
         schema["avisos"] = json!(warnings);
         Ok(schema)
     }
@@ -224,9 +232,9 @@ impl Project {
 
     pub fn schema(&mut self) -> Outcome {
         self.need_open()?;
-        let text = ai::schema(&self.app)
+        let text = ai::chat_schema(&self.app, self.chat_sensitive)
             .map_err(|_| Fail::new("El esquema es demasiado grande para enviarlo.", "Oculta columnas con --ocultar."))?;
-        let private = ai::analyze(&self.app);
+        let private = self.privacy();
         let mut schema: Json = serde_json::from_str(&text).unwrap_or_else(|_| json!({}));
         if !self.config.schema_only {
             let rows: serde_json::Map<String, Json> =
@@ -465,11 +473,14 @@ fn thousands_groups_must_have_three_digits() {
     assert!(!grouped_in_threes("1.25", ",", "."));
 }
 
-fn load_binam(app: &mut App, path: &Path) -> Result<(), Fail> {
+fn load_binam(app: &mut App, path: &Path, trust: bool) -> Result<(), Fail> {
     let fail = || Fail::new("No es un proyecto .binam válido.", "Elige otro archivo.");
     let text = read_capped(path).ok_or_else(fail)?;
     let project: Json = serde_json::from_slice(&text).map_err(|_| fail())?;
-    app.open_project(&project).map_err(|_| fail())
+    if crate::proteccion::es_protegido(&project) {
+        return Err(Fail::new(crate::proteccion::PROTEGIDO, "Trabaja con él en la ventana de Binam Data."));
+    }
+    if trust { app.open_project_file(&project, path) } else { app.open_project(&project) }.map_err(|_| fail())
 }
 
 /// Mensajes fijos: el detalle del convertidor puede citar consultas M, cadenas de conexion o parametros.
@@ -532,7 +543,7 @@ pub(crate) fn free_table(app: &App, stem: &str) -> String {
     (2..).map(|i| format!("{stem} ({i})")).find(|n| !taken(n)).expect("siempre hay un nombre libre")
 }
 
-fn tool(name: &str, description: &str, properties: Json, required: &[&str], read_only: bool, destructive: bool) -> Json {
+pub(super) fn tool(name: &str, description: &str, properties: Json, required: &[&str], read_only: bool, destructive: bool) -> Json {
     json!({"name": name, "description": description,
         "inputSchema": {"type": "object", "properties": properties, "required": required, "additionalProperties": false},
         "annotations": {"readOnlyHint": read_only, "destructiveHint": destructive, "openWorldHint": false}})
@@ -555,7 +566,7 @@ impl Server for Project {
         let mut single = visual.clone();
         single["page"] = text.clone();
         let item = json!({"type": "object", "properties": visual, "required": ["type", "title", "fields"]});
-        vec![
+        let mut tools = vec![
             tool("open_file", "Abre un Excel, CSV o TSV, .binam, .pbix o .pbit (ruta absoluta). add suma datos al proyecto abierto; sheets elige hojas de Excel.",
                 json!({"path": text, "add": flag, "sheets": {"type": "array", "items": text}}), &["path"], false, false),
             tool("connect_window", "Trabaja sobre la ventana de Binam Data abierta, si el usuario lo ha activado allí.", json!({}), &[], false, false),
@@ -575,7 +586,9 @@ impl Server for Project {
             tool("add_visual", "Añade un visual a una página.", single, &["page", "type", "title", "fields"], false, false),
             tool("save", "Guarda .binam o .pbix (ruta absoluta opcional). open: true abre Binam Data.",
                 json!({"path": text, "replace": flag, "open": flag, "include_sensitive": flag}), &[], false, true),
-        ]
+        ];
+        tools.extend(super::cleanup::definitions());
+        tools
     }
 
     fn call(&mut self, name: &str, args: &Json, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Result<Json, Json>> {
@@ -586,6 +599,10 @@ impl Server for Project {
             if let Some(window) = &self.window {
                 if matches!(name, "open_file" | "save") {
                     return Some(Err(Fail::new("Con la ventana conectada abre y guarda el usuario.", "Pídeselo al usuario.").json()));
+                }
+                if !self.config.hidden.is_empty() && (super::cleanup::read_only(name) || super::cleanup::edits(name)) {
+                    return Some(Err(Fail::new("Hay columnas ocultas configuradas en el conector.",
+                        "Usa open_file para trabajar con ese filtro de privacidad.").json()));
                 }
                 return Some(window.call(name, args, self.config.schema_only, cancelled));
             }
@@ -601,6 +618,8 @@ impl Server for Project {
             "create_page" => self.create_page(args),
             "add_visual" => self.add_visual(args),
             "save" => self.save(args),
+            name if super::cleanup::read_only(name) => self.query_read(name, args, cancelled),
+            name if super::cleanup::edits(name) => self.query_edit(name, args, cancelled),
             _ => panic!("pánico simulado"),
         }))
         .unwrap_or_else(|_| {

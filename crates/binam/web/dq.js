@@ -25,20 +25,20 @@ const DQ = (() => {
   };
   const tables = () => ((S.model && S.model.tables) || []).map((t) => t.name);
   const hasLive = () => tables().some((t) => modeOf(t) === "directquery");
-  const tip = (t) => "Modo de almacenamiento: " + LABEL[modeOf(t)];
+  const tip = (t) => tr("Modo de almacenamiento: ") + LABEL[modeOf(t)];
 
   /* resumen de la barra de estado: «Mixto» si hay mezcla de modos, «DirectQuery (clic para cambiar)» si todo es DirectQuery */
   function summary() {
     const ms = new Set(tables().map(modeOf));
     if (!tables().length || (ms.size === 1 && ms.has("import"))) return "";
-    if (ms.size > 1) return "Modo de almacenamiento: Mixto";
-    return "Modo de almacenamiento: " + LABEL[[...ms][0]] + " (clic para cambiar)";
+    if (ms.size > 1) return tr("Modo de almacenamiento: Mixto");
+    return tr("Modo de almacenamiento: ") + LABEL[[...ms][0]] + tr(" (clic para cambiar)");
   }
   function syncStatus() {
     const bar = document.querySelector(".statusbar"); if (!bar) return;
     let el = document.getElementById("st-dq");
     if (!el) {
-      el = h("button", { id: "st-dq", class: "st-dq", type: "button", title: "Cambiar el modo de almacenamiento en la vista de modelo", onclick: () => { if (typeof setView === "function") setView("model"); } });
+      el = h("button", { id: "st-dq", class: "st-dq", type: "button", title: tr("Cambiar el modo de almacenamiento en la vista de modelo"), onclick: () => { if (typeof setView === "function") setView("model"); } });
       const sp = bar.querySelector(".st-sp"); bar.insertBefore(el, sp);
     }
     const t = summary(); if (el.textContent !== t) el.textContent = t; el.hidden = !t;
@@ -85,8 +85,8 @@ const DQ = (() => {
   /* aviso al cambiar de modo (textos propios; consecuencias medidas en notes/49) */
   function warn(to) {
     const imp = to === "import", name = LABEL[to];
-    const kids = [para("Cambiar el modo de almacenamiento a " + name + " tiene consecuencias. Revísalas antes de continuar.", "dq-w-intro")];
-    if (imp) kids.push(para("Este cambio es irreversible: después ya no podrás volver a DirectQuery.", "dq-w-irrev"));
+    const kids = [para(tr("Cambiar el modo de almacenamiento a ") + name + tr(" tiene consecuencias. Revísalas antes de continuar."), "dq-w-intro")];
+    if (imp) kids.push(para(tr("Este cambio es irreversible: después ya no podrás volver a DirectQuery."), "dq-w-irrev"));
     kids.push(para("La tabla se actualizará al aplicar el cambio; el tiempo depende del volumen de datos.", "dq-w-refresh"));
     return modal("dq-warn", "Modo de almacenamiento", kids, [{ id: "dq-w-ok", text: "Aceptar", primary: true, value: true }, { id: "dq-w-cancel", text: "Cancelar", value: false }], "dq-w-cancel");
   }
@@ -100,7 +100,7 @@ const DQ = (() => {
     const list = h("ul", { id: "dq-c-list" }); origins.forEach((o) => { const li = h("li", {}); li.textContent = o; list.append(li); });
     const tabs = h("p", { id: "dq-c-tables" }); tabs.textContent = "Tablas: " + pend.map((x) => x.table).join(", ");
     return modal("dq-confirm", "Consulta en vivo (DirectQuery)", [
-      para("Este proyecto consulta en vivo estos orígenes cada vez que se actualiza un objeto visual. Binam Data no los consulta hasta que lo confirmes. Solo se envían consultas SELECT y siguen aplicándose la política de red y las credenciales guardadas.", "dq-c-text"), list, tabs],
+      para(tr("Este proyecto consulta en vivo estos orígenes cada vez que se actualiza un objeto visual. Binam Data no los consulta hasta que lo confirmes. Solo se envían consultas SELECT y siguen aplicándose la política de red y las credenciales guardadas."), "dq-c-text"), list, tabs],
     [{ id: "dq-c-ok", text: "Permitir consultas en vivo", primary: true, value: true }, { id: "dq-c-cancel", text: "Cancelar", value: false }], "dq-c-cancel").then(async (ok) => {
       if (!ok) return false;
       try { await api0("POST", "/api/dq/confirm", { origins }); origins.forEach((o) => asked.delete(o)); return true; } catch (e) { if (typeof toast === "function") toast(e.message, true); return false; }
@@ -132,7 +132,7 @@ const DQ = (() => {
   function liveEl() {
     let el = document.getElementById("dq-live");
     if (!el) {
-      const txt = h("span", { id: "dq-live-t" }, "Consultando el origen DirectQuery en vivo…");
+      const txt = h("span", { id: "dq-live-t" }, tr("Consultando el origen DirectQuery en vivo…"));
       const btn = h("button", { id: "dq-cancel", type: "button", onclick: async () => { btn.disabled = true; try { await api0("POST", "/api/dq/cancel"); } catch (e) { /* ya terminó */ } } }, "Cancelar");
       el = h("div", { id: "dq-live", class: "dq-live", role: "status", "aria-live": "polite", hidden: true }, txt, btn);
       document.body.append(el);
@@ -184,7 +184,7 @@ const DQ = (() => {
     const q = ((S.model && S.model.queries) || []).find((x) => x.name === t);
     try {
       if (to === "directquery") {
-        if (!q) throw new Error("La tabla no tiene una consulta M de origen.");
+        if (!q) throw new Error(tr("La tabla no tiene una consulta M de origen."));
         S.model = await window.api("POST", "/api/queries", { name: t, m: q.m, storage: "directQuery" });
       } else {
         const meta = JSON.parse(JSON.stringify((S.model && S.model.meta) || {}));
@@ -196,19 +196,19 @@ const DQ = (() => {
       }
       if (typeof renderAll === "function") renderAll();
       syncStatus();
-      if (typeof toast === "function") toast("Modo de almacenamiento de «" + t + "»: " + LABEL[to]);
+      if (typeof toast === "function") toast(tr("Modo de almacenamiento de «") + t + tr("»: ") + LABEL[to]);
       return true;
     } catch (e) {
       if (typeof renderAll === "function") renderAll();
-      if (typeof toast === "function") toast("No se pudo cambiar el modo de almacenamiento: " + e.message, true);
+      if (typeof toast === "function") toast(tr("No se pudo cambiar el modo de almacenamiento: ") + e.message, true);
       return false;
     }
   }
   /* lista desplegable de Propiedades; Importar -> DirectQuery no existe (irreversible), por eso se desactiva en tablas Importar */
   function select(t) {
     const cur = modeOf(t);
-    const sel = h("select", { id: "pr-storage", "aria-label": "Modo de almacenamiento", onchange: async (e) => { const to = e.target.value; const ok = await setMode(t, to); if (!ok) e.target.value = modeOf(t); } },
-      ["import", "directquery", "dual"].map((m) => h("option", { value: m, selected: m === cur, disabled: m === "directquery" && cur === "import", title: m === "directquery" && cur === "import" ? "Una tabla Importar no puede pasar a DirectQuery" : null }, LABEL[m])));
+    const sel = h("select", { id: "pr-storage", "aria-label": tr("Modo de almacenamiento"), onchange: async (e) => { const to = e.target.value; const ok = await setMode(t, to); if (!ok) e.target.value = modeOf(t); } },
+      ["import", "directquery", "dual"].map((m) => h("option", { value: m, selected: m === cur, disabled: m === "directquery" && cur === "import", title: m === "directquery" && cur === "import" ? tr("Una tabla Importar no puede pasar a DirectQuery") : null }, LABEL[m])));
     return sel;
   }
 
@@ -223,7 +223,7 @@ const DQ = (() => {
     }
     if (typeof renderAll === "function") renderAll();
     syncStatus();
-    if (typeof toast === "function") toast("Tablas DirectQuery creadas: " + made.join(", "));
+    if (typeof toast === "function") toast(tr("Tablas DirectQuery creadas: ") + made.join(", "));
     if (edit && typeof loadFromModel === "function" && typeof setView === "function") { loadFromModel(true); setView("pq"); }
     return made;
   }
@@ -235,38 +235,38 @@ const DQ = (() => {
     const sec = h("div", { id: "dq-options", class: "dq-options" });
     pane.append(sec);
     const msg = h("p", { id: "dq-opt-msg", class: "muted" });
-    const ttl = h("input", { id: "dq-ttl", type: "number", min: "0", max: "300", step: "1", value: "0", "aria-label": "Duración de la caché en segundos" });
+    const ttl = h("input", { id: "dq-ttl", type: "number", min: "0", max: "300", step: "1", value: "0", "aria-label": tr("Duración de la caché en segundos") });
     const box = pane.closest(".mdl-modal"); // box.dqTtl: valor escrito y aún sin guardar (sobrevive al cambiar de categoría)
     const limits = h("ul", { id: "dq-limits" });
     const origins = h("ul", { id: "dq-origins" });
-    const invalid = "La caché debe estar entre 0 y 300 segundos.";
+    const invalid = tr("La caché debe estar entre 0 y 300 segundos.");
     const valid = (v) => v !== "" && Number(v) >= 0 && Number(v) <= 300;
     ttl.addEventListener("input", () => {
       const v = (box.dqTtl = ttl.value);
-      msg.textContent = valid(v) ? "Se guardará al pulsar Aceptar." : invalid; msg.className = valid(v) ? "muted" : "md-err";
+      msg.textContent = valid(v) ? tr("Se guardará al pulsar Aceptar.") : invalid; msg.className = valid(v) ? "muted" : "md-err";
       box.pending.set("dqTtl", async () => {
         if (!valid(v)) throw new Error(invalid);
         await api0("PUT", "/api/dq/settings", { dq_cache_ttl_secs: Math.floor(Number(v)) });
       });
     });
     sec.append(h("h3", { style: "margin:14px 0 2px" }, "Consultas en vivo"),
-      h("label", { class: "op-row" }, "Duración de la caché de resultados (s, 0–300; 0 = sin caché)", ttl), msg,
-      h("h3", { style: "margin:14px 0 2px" }, "Límites por consulta (solo lectura)"), limits,
-      h("h3", { style: "margin:14px 0 2px" }, "Orígenes del proyecto"), origins,
-      h("p", { class: "muted" }, "Una tabla DirectQuery de Binam Data recupera datos en vivo con estos topes; no es el motor de Desktop. Sin probar con SQL Server real."));
+      h("label", { class: "op-row" }, tr("Duración de la caché de resultados (s, 0–300; 0 = sin caché)"), ttl), msg,
+      h("h3", { style: "margin:14px 0 2px" }, tr("Límites por consulta (solo lectura)")), limits,
+      h("h3", { style: "margin:14px 0 2px" }, tr("Orígenes del proyecto")), origins,
+      h("p", { class: "muted" }, tr("Una tabla DirectQuery de Binam Data recupera datos en vivo con estos topes; no es el motor de Desktop. Sin probar con SQL Server real.")));
     const li = (t) => { const e = h("li", {}); e.textContent = t; return e; };
     try {
       const s = await api0("GET", "/api/dq/settings"), st = await api0("GET", "/api/dq/status");
       ttl.value = box.dqTtl ?? String(s.dq_cache_ttl_secs || 0);
       const L = s.limits || {}, f = (n) => nloc(Number(n));
-      limits.replaceChildren(li("Filas: " + f(L.rows)), li("Celdas: " + f(L.cells)), li("Tamaño: " + f(Math.round(L.bytes / 1048576)) + " MiB"), li("Columnas: " + f(L.columns)), li("Tiempo máximo: " + f(L.timeout_secs) + " s"));
+      limits.replaceChildren(li("Filas: " + f(L.rows)), li("Celdas: " + f(L.cells)), li(tr("Tamaño: ") + f(Math.round(L.bytes / 1048576)) + " MiB"), li("Columnas: " + f(L.columns)), li(tr("Tiempo máximo: ") + f(L.timeout_secs) + " s"));
       const dqs = st.directquery || [];
-      origins.replaceChildren(...(dqs.length ? dqs.map((x) => li(x.table + " → " + (x.origin || "origen no reconocido") + (x.origin ? (x.confirmed ? " (confirmado)" : " (pendiente de confirmar)") : ""))) : [li("El proyecto no tiene tablas DirectQuery.")]));
+      origins.replaceChildren(...(dqs.length ? dqs.map((x) => li(x.table + " → " + (x.origin || tr("origen no reconocido")) + (x.origin ? (x.confirmed ? " (confirmado)" : tr(" (pendiente de confirmar)")) : ""))) : [li(tr("El proyecto no tiene tablas DirectQuery."))]));
       if (dqs.some((x) => x.origin && !x.confirmed)) {
-        const b = h("button", { id: "dq-opt-confirm", type: "button", onclick: async () => { await check(st, true); document.getElementById("dq-options")?.remove(); drawOptions(); } }, "Confirmar orígenes…");
+        const b = h("button", { id: "dq-opt-confirm", type: "button", onclick: async () => { await check(st, true); document.getElementById("dq-options")?.remove(); drawOptions(); } }, tr("Confirmar orígenes…"));
         sec.append(b);
       }
-    } catch (e) { msg.textContent = "No se pudo leer la configuración de DirectQuery: " + e.message; msg.className = "md-err"; }
+    } catch (e) { msg.textContent = tr("No se pudo leer la configuración de DirectQuery: ") + e.message; msg.className = "md-err"; }
   }
   new MutationObserver(() => { drawOptions(); }).observe(document.body, { childList: true, subtree: true });
 
@@ -277,7 +277,7 @@ const DQ = (() => {
   const done = (m) => async (items, edit) => {
     if (!items.length) return;
     m.remove();
-    try { await create(items, edit); } catch (e) { if (typeof toast === "function") toast("No se pudo crear la tabla DirectQuery: " + e.message, true); }
+    try { await create(items, edit); } catch (e) { if (typeof toast === "function") toast(tr("No se pudo crear la tabla DirectQuery: ") + e.message, true); }
   };
   return { done, modeOf, label: (t) => LABEL[modeOf(t)], tip, cls, badge, select, setMode, summary, check, create, hasLive, decorate, warn };
 })();

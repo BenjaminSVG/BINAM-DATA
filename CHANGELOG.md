@@ -4,6 +4,43 @@ Formato: Keep a Changelog; versionado: SemVer (una sola versión, la de `crates/
 
 Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: para eso, `PARITY.md`. Las cifras de pruebas son las de los mensajes de commit y notas, no se han reejecutado.
 
+## 2026-12-28 · Limpieza de datos con cualquier origen
+
+- AI Chat y el conector MCP limpian cualquier tabla cargada (antes, en AI Chat solo CSV leídos en la sesión, hasta 32 MB), también tras reabrir, sin releer el origen. Los datos cambian al momento y Deshacer funciona en la sesión.
+- Los filtros «>», «<» y «contiene» ya no fallan con celdas vacías.
+
+## 2026-12-27 · Informes compartidos con una carpeta
+
+- Correcciones vistas en pantalla (28-12): PowerPoint visible junto a Exportar a PDF; publicar dice primero que se publicó y explica qué se quitó; el menú Compartir verde es opaco y abre las opciones reales; el cuadro Guardar muestra el tipo correcto; textos en inglés que faltaban; en informes importados caben las barras, el total no deja asomar filas y las etiquetas usan «$288 mil» como Desktop.
+- **Inicio > Compartir** usa una carpeta que ya se sincroniza (OneDrive, Google Drive, Dropbox o red local), con **Publicar mis cambios**, **Traer cambios** e **Historial**; **Archivo > Abrir informe compartido** abre el informe en otro equipo. Si dos personas cambian el mismo objeto, se pregunta cuál queda.
+- Límites: no es en tiempo real; los permisos son los de la carpeta; quien tenga acceso ve los datos, incluidas las columnas sensibles; las versiones anteriores se quedan en la carpeta.
+
+## 2026-12-27 · Columnas, exportación con enlaces e inglés
+
+- **Columnas:** clic derecho en el encabezado > **Cambiar nombre** o **Eliminar del modelo**. No se ofrece en tablas DirectQuery o calculadas, ni se puede eliminar la única columna de una tabla. Lo que usaba una columna eliminada queda con error.
+- **Deshacer** recupera una tabla o columna eliminada mientras el modelo no haya cambiado después.
+- Las medidas se pueden renombrar y eliminar.
+- **PDF:** el texto visible de las páginas se puede seleccionar y buscar. Las páginas siguen siendo imágenes con una capa de texto.
+- **PDF y PowerPoint:** los botones, formas e imágenes con acción de página o de dirección web, y el navegador de páginas, quedan como enlaces. PowerPoint sigue siendo una imagen por página, sin filtros interactivos.
+- **Inglés:** traducidos menús, diálogos, avisos y mensajes del motor que salían en español; el conector MCP responde en el idioma de la interfaz.
+- **Skill de Binam Data** en español e inglés (`skills/binam-data/`). `--instalar-skill` instala la española para Claude Code; la inglesa y la de Codex se copian a mano.
+- Importación: decimales y miles según la cultura, CSV ANSI, todas las claves de JSON y errores de carga legibles. `DateTime.LocalNow` usa la zona horaria de Windows.
+- Al reabrir informes se conservan formatos numéricos, destinos de navegación y fondos.
+
+## 2026-12-27 · Informe de errores y correcciones de la prueba en pantalla
+
+- **Ayuda > Informar de un error**: registro local sin datos (64 KB), texto completo a la vista y botones para copiar, abrir una incidencia en GitHub o borrar el registro. Tras un cierre inesperado se ofrece al volver a abrir. Nada se envía solo: el enlace no lleva el informe, se copia y lo pegas tú.
+- La tarjeta nueva usa unidades automáticas («178 mil»), el error de columna inexistente sale en español y una medida con referencias rotas se guarda con aviso.
+- Al reabrir un .pbix, las medidas importadas sin formato ya no pasan a porcentaje y las decimales conservan miles y decimales en tablas.
+
+## 2026-12-27 · Importación, gráficos y edición de informes
+
+- **Tablas sugeridas** de Excel ordena las sugerencias por nombre e indica la hoja de origen. La vista previa y la importación conservan la fila de encabezados como datos. Las hojas con tablas de Excel definidas quedan fuera de las sugerencias.
+- Al importar una tabla con un nombre que ya existe en el modelo, la nueva recibe un número al final y se conserva la existente.
+- Con unidades automáticas, los ejes con marcas de mil en mil pueden mostrar «0 mil», «1 mil», «2 mil». Con formato automático, el valor y el objetivo del medidor se abrevian según su propia magnitud.
+- El margen alrededor de la página del informe es blanco en modo oscuro.
+- **Deshacer** conserva los cambios hechos justo después de abrir el informe.
+
 ## 2026-12-26: modo oscuro, tablas sugeridas y protección de cambios
 
 - Tema de la interfaz: Claro, Oscuro o el del sistema (nota 96). El lienzo y la impresión conservan los colores del informe.

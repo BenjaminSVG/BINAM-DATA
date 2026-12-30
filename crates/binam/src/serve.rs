@@ -53,6 +53,7 @@ pub fn serve_desktop(
     let bound = server.server_addr().to_ip().ok_or("dirección no IP")?;
     let guard = bound.ip().is_loopback();
     app.local = guard;
+    crate::errores::instalar_hook();
     let token = session_token();
     // Web.Contents may not reach this very server (one thread: it would block itself) nor the single-instance channel of the desktop app
     pq_m::deny_web_port(bound.port());
@@ -73,6 +74,7 @@ pub fn serve_desktop(
     // big stack: the M/DAX evaluators recurse and a hostile project must not overflow it
     let thread = std::thread::Builder::new().name("binam-http".into()).stack_size(256 << 20).spawn(move || {
         let mut network = NetworkSettings::load();
+        let mut github = crate::github::Session::default();
         let actualizador = crate::version_red::Actualizador::default();
         #[cfg(windows)]
         let mut maps = crate::maps::Maps::default();
@@ -149,7 +151,10 @@ pub fn serve_desktop(
             let dq_route = path.starts_with("/api/dq/");
             let pbix_upload = path == "/api/import/pbix";
             let mcp_window = path == "/api/ai/mcp" || path.starts_with("/api/ai/mcp/");
-            let limit = if mcp_route || mcp_window { crate::mcp::window::MAX_BODY } else if path == "/api/version/instalar" { 16 << 20 } else if maps_route || version_route { 4096 } else if visual_route { crate::scripting::MAX_VISUAL_BODY } else if custom_visual_route { crate::customvisual::MAX_PACKAGE } else if ai_route { crate::ai::MAX_BODY } else if dq_route || custom_visual_control { 64 << 10 } else { MAX_BODY };
+            let errores_route = path == "/api/errores" || path.starts_with("/api/errores/");
+            let compartir_route = path == crate::compartir_ui::RUTA || path.starts_with("/api/compartir/");
+            let sitio_route = path.starts_with(crate::sitio::PREFIX);
+            let limit = if sitio_route { crate::sitio::MAX_BODY } else if compartir_route { crate::compartir_ui::MAX_BODY } else if errores_route { 32 << 10 } else if mcp_route || mcp_window { crate::mcp::window::MAX_BODY } else if path == "/api/version/instalar" { 16 << 20 } else if maps_route || version_route { 4096 } else if visual_route { crate::scripting::MAX_VISUAL_BODY } else if custom_visual_route { crate::customvisual::MAX_PACKAGE } else if ai_route { crate::ai::MAX_BODY } else if dq_route || custom_visual_control { 64 << 10 } else { MAX_BODY };
             if req.body_length().is_some_and(|n| n > limit) {
                 if visual_route {
                     let _ = req.respond(visual_body_error());
@@ -159,7 +164,7 @@ pub fn serve_desktop(
                 continue;
             }
             let mut body = if maps_route { Vec::with_capacity(limit + 1) } else { Vec::new() };
-            let read = req.as_reader().take(limit as u64 + u64::from(version_route || mcp_route || maps_route || ai_route || visual_route || dq_route || custom_visual_route || custom_visual_control || pbix_upload)).read_to_end(&mut body);
+            let read = req.as_reader().take(limit as u64 + u64::from(version_route || mcp_route || maps_route || ai_route || visual_route || dq_route || custom_visual_route || custom_visual_control || pbix_upload || errores_route || compartir_route || sitio_route)).read_to_end(&mut body);
             if maps_route {
                 #[cfg(windows)]
                 {
@@ -176,7 +181,7 @@ pub fn serve_desktop(
                 let _ = req.respond(tiny_http::Response::empty(404));
                 continue;
             }
-            if (dq_route || custom_visual_route || custom_visual_control || pbix_upload) && (read.is_err() || body.len() > limit) {
+            if (dq_route || custom_visual_route || custom_visual_control || pbix_upload || errores_route || compartir_route || sitio_route) && (read.is_err() || body.len() > limit) {
                 let _ = req.respond(tiny_http::Response::empty(413));
                 continue;
             }
@@ -216,12 +221,20 @@ pub fn serve_desktop(
                     }
                     return bridge.window_route(&mut app, &method, &path, &body).into();
                 }
+                if sitio_route {
+                    if !guard { return crate::fail(403, "La publicación requiere una sesión local.").into(); }
+                    if path.starts_with(crate::github::PREFIX) {
+                        if !body.is_empty() { return crate::fail(400, "Solicitud inválida.").into(); }
+                        return github.route(network.allowed(), &method, &path).into();
+                    }
+                    return crate::sitio::route(&app, network.allowed(), &method, &path, &body).into();
+                }
                 if path.starts_with("/api/version/") {
                     if !guard { return crate::fail(403, "Las actualizaciones requieren el servidor local.").into(); }
                     if read.is_err() || body.len() > limit { return crate::fail(413, "Solicitud demasiado grande.").into(); }
                     let datos: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
                     if method == "POST" && path == "/api/version/recuperar" {
-                        return match crate::recuperacion::restaurar(&mut app, datos["id"].as_str().unwrap_or("")) {
+                        return match crate::recuperacion::restaurar(&mut app, datos["id"].as_str().unwrap_or(""), datos["contrasena"].as_str()) {
                             Ok(estado) => crate::ok(estado),
                             Err(e) => crate::fail(400, e),
                         }.into();
@@ -248,12 +261,15 @@ pub fn serve_desktop(
                     }
                     return actualizador.route(&network, &method, &path, &body).into();
                 }
-                if let Some(reply) = app.handle_ai(&mut network, &method, &path, &query, &body) {
-                    return reply;
+                if !compartir_route {
+                    if let Some(reply) = app.handle_ai(&mut network, &method, &path, &query, &body) {
+                        return reply;
+                    }
                 }
                 if let Some(reply) = network.route(guard, &method, &path, &body) {
                     #[cfg(windows)]
                     if path == "/api/settings/network" && method == "POST" {
+                        if !network.allowed() { github.cancel(); }
                         maps.network_changed(&network);
                     }
                     if method != "GET" && path != "/api/network/image" {
@@ -292,6 +308,10 @@ pub fn serve_desktop(
             }))
                 .unwrap_or_else(|_| crate::Resp { status: 500, ctype: "application/json", body: br#"{"error":"error interno al procesar la solicitud"}"#.to_vec() }.into());
             worker_active.lock().unwrap().take();
+            if compartir_route || matches!(path.as_str(), "/api/proteccion" | "/api/project" | "/api/version/recuperar") {
+                use zeroize::Zeroize;
+                body.zeroize();
+            }
             #[cfg(windows)]
             if path == "/api/ai/key" || path == "/api/network/credentials" || path == "/api/odbc/credentials" {
                 use zeroize::Zeroize;

@@ -49,7 +49,7 @@ fn xf(input: &Value, js: &str) -> Value {
     use std::io::Write;
     let path = root().join("crates/binam/web/formats_extra.js").to_string_lossy().replace('\\', "/");
     let script = format!(
-        "const fs=require('fs'); globalThis.window=globalThis; eval(fs.readFileSync({path:?},'utf8')); const INPUT = JSON.parse(fs.readFileSync(0,'utf8')); const res=(function(){{ {js} }})(); console.log(JSON.stringify(res));"
+        "const fs=require('fs'); globalThis.window=globalThis; globalThis.tr=(k)=>k; eval(fs.readFileSync({path:?},'utf8')); const INPUT = JSON.parse(fs.readFileSync(0,'utf8')); const res=(function(){{ {js} }})(); console.log(JSON.stringify(res));"
     );
     let mut ch = std::process::Command::new("node")
         .arg("-e")

@@ -16,7 +16,7 @@
 .mapbox .mapnote{position:absolute;left:8px;top:6px;font-size:10.5px;color:#a4262c;background:rgba(255,255,255,.85);padding:1px 5px}
 .mapbox .mapattr{position:absolute;right:6px;bottom:3px;font-size:9px;color:#605e5c;background:rgba(255,255,255,.6);padding:0 3px}
 .smgrid{display:grid;gap:6px}.smp{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid #edebe9;border-radius:2px}
-.smt{text-align:center;color:#605e5c;font-weight:600;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.smc{flex:1;min-height:0;min-width:0}
+.smt{text-align:center;color:#605e5c;font-weight:600;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.smc{flex:1;min-height:0;min-width:0}.smfluent .smp{border:0;border-radius:0}.smfluent .smp+.smp{border-left:1px solid #edebe9}.smfluent .smt{text-align:left;color:var(--ink);padding-left:8px}
 .zoomsl{position:absolute;left:12px;right:12px;bottom:2px;height:18px;--zc:#2f80ed}.zoomsl .zt{position:absolute;left:0;right:0;top:8px;height:3px;background:#d2d0ce;border-radius:2px}
 .zoomsl input{position:absolute;left:0;width:100%;top:0;margin:0;height:18px;background:none;pointer-events:none;-webkit-appearance:none;appearance:none;accent-color:var(--zc)}
 .zoomsl input::-webkit-slider-thumb{pointer-events:auto;cursor:ew-resize}.zoomsl input::-moz-range-thumb{pointer-events:auto;cursor:ew-resize}
@@ -187,10 +187,10 @@ function connectMapLayer(box, world, attr, view, width, height, style, visualTyp
     let providerName;
     const showFailure = (state) => {
       const messages = {
-        clave_rechazada: providerName + " rechazó la clave.",
-        cuota: "Se alcanzó el límite mensual de teselas.",
-        fallo: "No se pudo cargar el mapa de " + providerName + ".",
-        ocupado: "El mapa de " + providerName + " sigue ocupado.",
+        clave_rechazada: providerName + tr(" rechazó la clave."),
+        cuota: tr("Se alcanzó el límite mensual de teselas."),
+        fallo: tr("No se pudo cargar el mapa de {0}.", providerName),
+        ocupado: tr("El mapa de ") + providerName + " sigue ocupado.",
       };
       if (valid() && providerName) attr.textContent = offline + " · " + (messages[state] || messages.fallo);
     };
@@ -402,7 +402,7 @@ async function drawMapVisual(v, body, r, token) {
   if (hasLocation && fo(v, "mapctl", "lasso")) { // lazo: selecciona las ubicaciones cuyo centro queda dentro del trazo
     let on = false, path = null;
     const at = (e) => { const b = s.getBoundingClientRect(); return [(e.clientX - b.left - mv.x) / mv.k, (e.clientY - b.top - mv.y) / mv.k]; }, line = svg("polygon", { class: "lasso", fill: "#2f80ed22", stroke: "#2f80ed", "vector-effect": "non-scaling-stroke", "pointer-events": "none" });
-    const button = h("button", { title: "Selección de lazo", "aria-label": "Selección de lazo", "aria-pressed": "false", "data-mz": "lasso", onclick: () => { on = !on; button.setAttribute("aria-pressed", String(on)); s.style.cursor = on ? "crosshair" : ""; } }, "◌");
+    const button = h("button", { title: tr("Selección de lazo"), "aria-label": tr("Selección de lazo"), "aria-pressed": "false", "data-mz": "lasso", onclick: () => { on = !on; button.setAttribute("aria-pressed", String(on)); s.style.cursor = on ? "crosshair" : ""; } }, "◌");
     s.addEventListener("pointerdown", (e) => { if (!on) return; e.stopImmediatePropagation(); path = [at(e)]; dataG.append(line); }, true);
     s.addEventListener("pointermove", (e) => { if (!path) return; path.push(at(e)); line.setAttribute("points", path.join(" ")); }, true);
     s.addEventListener("pointerup", () => {
@@ -415,10 +415,10 @@ async function drawMapVisual(v, body, r, token) {
     }, true);
     box.append(h("div", { class: "mctl", style: "right:auto;left:8px" }, button));
   }
-  if (fo(v, "mapctl", "zoom")) box.append(h("div", { class: "mctl" }, h("button", { title: "Acercar", "aria-label": "Acercar", "data-mz": "in", onclick: () => zoomAt(W / 2, H / 2, 1.5) }, ico("plus", 12)), h("button", { title: "Alejar", "aria-label": "Alejar", "data-mz": "out", onclick: () => zoomAt(W / 2, H / 2, 1 / 1.5) }, ico("minus", 12)), h("button", { title: "Ver todo", "aria-label": "Ver todo", "data-mz": "home", onclick: () => { mv.k = 1; mv.x = mv.y = 0; apply(); } }, ico("fit", 12))));
+  if (fo(v, "mapctl", "zoom")) box.append(h("div", { class: "mctl" }, h("button", { title: tr("Acercar"), "aria-label": tr("Acercar"), "data-mz": "in", onclick: () => zoomAt(W / 2, H / 2, 1.5) }, ico("plus", 12)), h("button", { title: tr("Alejar"), "aria-label": tr("Alejar"), "data-mz": "out", onclick: () => zoomAt(W / 2, H / 2, 1 / 1.5) }, ico("minus", 12)), h("button", { title: tr("Ver todo"), "aria-label": tr("Ver todo"), "data-mz": "home", onclick: () => { mv.k = 1; mv.x = mv.y = 0; apply(); } }, ico("fit", 12))));
   if (fill && !series.length && fo(v, "legend", "show") && vals.length) box.append(h("div", { class: "maplegend", style: legendAt }, h("div", {}, r.columns[sizeI] || "Valor"), h("div", { class: "grad", style: `background:linear-gradient(90deg,${fo(v, "scale", "low")},${fo(v, "scale", "diverge") ? fo(v, "scale", "mid") + "," : ""}${fo(v, "scale", "high")})` }), h("div", { class: "gl" }, h("span", {}, fv(v, lo, r.columns[sizeI] || "")), h("span", {}, fv(v, hi, r.columns[sizeI] || "")))));
-  if (miss) box.append(h("div", { class: "mapnote", title: "El mapa sin conexión no puede geocodificar nombres que no están en su diccionario; usa Latitud y Longitud." }, `${miss} ubicación(es) sin resolver`));
-  const attr = h("div", { class: "mapattr" }, t === "azuremap" ? "Mapa de Azure (sin conexión): mapa base vectorial incluido · Natural Earth" : "Mapa base sin conexión · Natural Earth");
+  if (miss) box.append(h("div", { class: "mapnote", title: tr("El mapa sin conexión no puede geocodificar nombres que no están en su diccionario; usa Latitud y Longitud.") }, tr("{0} ubicación(es) sin resolver", miss)));
+  const attr = h("div", { class: "mapattr" }, t === "azuremap" ? tr("Mapa de Azure (sin conexión): mapa base vectorial incluido · Natural Earth") : tr("Mapa base sin conexión · Natural Earth"));
   box.append(attr);
   if (!fill) updateTiles = connectMapLayer(box, world, attr, () => {
     const [x] = PX(-180, 0);
@@ -431,11 +431,11 @@ DRAW.map = DRAW.filledmap = DRAW.shapemap = DRAW.azuremap = DRAW.arcgis = drawMa
 
 /* ---------- placeholders (visuals that need a runtime Binam Data does not have) ---------- */
 const PH_TEXT = {
-  rvis: ["Objeto visual de script de R", "Binam Data no incluye un entorno de R, así que este visual no puede ejecutar el script. Se conserva el diseño y los campos para que el informe se pueda abrir en la aplicación original."],
-  pyvis: ["Objeto visual de Python", "Binam Data no incluye un entorno de Python, así que este visual no puede ejecutar el script. Se conserva el diseño y los campos para que el informe se pueda abrir en la aplicación original."],
-  paginated: ["Informe paginado", "Los informes paginados (RDL) se publican y se renderizan en un servicio de informes en la nube. Binam Data funciona sin conexión y no puede mostrarlos."],
-  powerapps: ["Power Apps", "Este visual incrusta una aplicación de Power Apps desde la nube y necesita iniciar sesión en Microsoft 365. No está disponible sin conexión."],
-  automate: ["Power Automate", "Este visual lanza flujos de Power Automate desde el servicio en la nube y necesita iniciar sesión en Microsoft 365. No está disponible sin conexión."],
+  rvis: ["Objeto visual de script de R", tr("Binam Data no incluye un entorno de R, así que este visual no puede ejecutar el script. Se conserva el diseño y los campos para que el informe se pueda abrir en la aplicación original.")],
+  pyvis: ["Objeto visual de Python", tr("Binam Data no incluye un entorno de Python, así que este visual no puede ejecutar el script. Se conserva el diseño y los campos para que el informe se pueda abrir en la aplicación original.")],
+  paginated: ["Informe paginado", tr("Los informes paginados (RDL) se publican y se renderizan en un servicio de informes en la nube. Binam Data funciona sin conexión y no puede mostrarlos.")],
+  powerapps: ["Power Apps", tr("Este visual incrusta una aplicación de Power Apps desde la nube y necesita iniciar sesión en Microsoft 365. No está disponible sin conexión.")],
+  automate: ["Power Automate", tr("Este visual lanza flujos de Power Automate desde el servicio en la nube y necesita iniciar sesión en Microsoft 365. No está disponible sin conexión.")],
 };
 function drawPlaceholder(v, body) {
   const [title, msg] = PH_TEXT[v.type], flds = Object.values(v.fields).flat().map((x) => x.alias || x.name || x.column);
@@ -451,7 +451,7 @@ for (const t of PLACEHOLDER) DRAW[t] = drawPlaceholder;
 async function drawKeyInf(v, body, r, token) {
   v._names = [];
   const spec = specOf(v.fields.values.slice(0, 1)), cols = v.fields.groups.slice(0, 4), filters = filtersFor(v);
-  if (!cols.length) { body.append(h("p", { class: "muted" }, "Añade al menos un campo en «Explicar por».")); return; }
+  if (!cols.length) { body.append(h("p", { class: "muted" }, tr("Añade al menos un campo en «Explicar por»."))); return; }
   const q = (groups) => api("POST", "/api/query", { groups, measures: spec, filters, limit: 0 });
   const expand = (v.fields.expandBy || []).map((c) => [c.table, c.column]);
   const per = await Promise.all(cols.map((c) => q([[c.table, c.column], ...expand])));
@@ -471,10 +471,10 @@ async function drawKeyInf(v, body, r, token) {
   inf.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
   // Desktop pregunta qué influye en que la medida aumente o disminuya (notes/68 R141)
   const dir = v._kdir || "up";
-  body.append(h("div", { class: "kinf-tabs" }, h("b", { class: "on" }, "Elementos influyentes clave"), h("span", { title: "Aún no disponible" }, "Segmentos principales")),
-    h("div", { class: "kinf-q" }, `¿Qué influye en ${mname} para `, h("select", { "aria-label": "Dirección", onchange: (e) => { v._kdir = e.target.value; v._ki = 0; redrawVisual(v); } }, [["up", "Aumento"], ["down", "Disminución"]].map(([k, n]) => h("option", { value: k, selected: k === dir }, n))), "?"));
+  body.append(h("div", { class: "kinf-tabs" }, h("b", { class: "on" }, "Elementos influyentes clave"), h("span", { title: tr("Aún no disponible") }, "Segmentos principales")),
+    h("div", { class: "kinf-q" }, tr("¿Qué influye en {0} para ", mname), h("select", { "aria-label": tr("Dirección"), onchange: (e) => { v._kdir = e.target.value; v._ki = 0; redrawVisual(v); } }, [["up", "Aumento"], ["down", "Disminución"]].map(([k, n]) => h("option", { value: k, selected: k === dir }, n))), "?"));
   const top = inf.filter((o) => (dir === "up" ? o.delta > 0 : o.delta < 0)).slice(0, fo(v, "kinf", "rows")), sel = Math.min(v._ki || 0, Math.max(0, top.length - 1)), fs = fo(v, "kinf", "fontSize"), up = fo(v, "kinf", "up"), dn = fo(v, "kinf", "down");
-  const left = h("div", { class: "kl" }, h("h4", {}, `${mname} frente a la media de las categorías`), top.map((o, i) => {
+  const left = h("div", { class: "kl" }, h("h4", {}, tr("{0} frente a la media de las categorías", mname)), top.map((o, i) => {
     const c = o.delta > 0 ? up : dn;
     return h("div", { class: "ki" + (i === sel ? " on" : ""), "data-ki": i, onclick: () => { v._ki = i; redrawVisual(v); } },
       h("span", { class: "ar", style: `color:${c}` }, ico(o.delta > 0 ? "caretUp" : "caret", 10)), h("span", {}, `${o.col} es ${bl(o.cat)}`),
@@ -497,7 +497,7 @@ async function drawKeyInf(v, body, r, token) {
     right.append(h("h4", {}, `${mname} por ${o.col}`), sv);
   }
   body.append(h("div", { class: "kinf", style: `font-size:${fs}px` }, left, right));
-  if (!top.length) left.append(h("p", { class: "muted" }, "No hay suficientes datos para calcular influenciadores."));
+  if (!top.length) left.append(h("p", { class: "muted" }, tr("No hay suficientes datos para calcular influenciadores.")));
 }
 DRAW.keyinf = drawKeyInf;
 
@@ -512,7 +512,7 @@ async function drawDecomp(v, body, r, token) {
   wrap.append(h("div", { class: "dcol" }, h("h4", {}, "Analizar"), h("div", { class: "dn root", "data-lvl": 0 }, h("small", {}, mname), h("b", {}, fv(v, total, mname)), h("i", { style: `width:100%;background:${fo(v, "tree", "bar")}` }))));
   const used = [], path = [];
   // Desktop abre solo la raíz; el primer nivel sale con «+» (notes/68 R141)
-  if (!st.open && cols.length) wrap.querySelector(".dn.root").append(h("button", { type: "button", class: "dexp", "aria-label": "Expandir", onclick: () => { st.open = true; redrawVisual(v); } }, "+"));
+  if (!st.open && cols.length) wrap.querySelector(".dn.root").append(h("button", { type: "button", class: "dexp", "aria-label": tr("Expandir"), onclick: () => { st.open = true; redrawVisual(v); } }, "+"));
   for (let lv = 0; st.open && lv < cols.length; lv++) {
     const free = cols.map((_, i) => i).filter((i) => !used.includes(i));
     const dim = free.includes(st.dim[lv]) ? st.dim[lv] : free[0];
@@ -528,7 +528,7 @@ async function drawDecomp(v, body, r, token) {
     const visible = nodes.slice(0, maxN);
     const max = Math.max(1e-9, ...visible.map(([, val]) => Math.abs(val)));
     const selected = st.key.length > lv;
-    const head = h("select", { "aria-label": "Dividir por", "data-lvl-sel": lv, onchange: (e) => {
+    const head = h("select", { "aria-label": tr("Dividir por"), "data-lvl-sel": lv, onchange: (e) => {
       st.dim[lv] = +e.target.value;
       st.key.length = lv;
       st.dim.length = lv + 1;
@@ -542,7 +542,7 @@ async function drawDecomp(v, body, r, token) {
         redrawVisual(v);
       } }, h("small", {}, bl(key)), h("b", {}, fv(v, val, mname)),
       h("i", { style: `width:${Math.abs(val) / max * 100}%;background:${fo(v, "tree", active ? "sel" : "bar")}` }));
-    }), more ? h("small", { class: "muted" }, "Hay más categorías") : null));
+    }), more ? h("small", { class: "muted" }, tr("Hay más categorías")) : null));
     if (!selected || !visible.some(([key]) => key === st.key[lv])) break;
     used.push(dim);
     path.push({ table: col.table, column: col.column, values: [st.key[lv]] });
@@ -554,13 +554,13 @@ DRAW.decomp = drawDecomp;
 /* ---------- Smart narrative: text generated from the data ---------- */
 function narrative(v, r, grand = []) {
   const rows = r.rows, names = r.columns.slice(1), cat = r.columns[0], out = [], B = (x) => ({ b: x });
-  if (!rows.length) return [["Sin datos para resumir."]];
+  if (!rows.length) return [[tr("Sin datos para resumir.")]];
   names.forEach((m, mi) => {
     const a = rows.map((x) => [x[0], x[mi + 1]]).filter((x) => typeof x[1] === "number");
     if (!a.length) return;
     const sum = a.reduce((s, x) => s + x[1], 0), whole = typeof grand[mi] === "number" ? grand[mi] : null, part = whole && a.every((x) => x[1] * whole >= 0) && Math.abs(sum - whole) <= Math.abs(whole) * 1e-6, avg = sum / a.length, hi = a.reduce((p, x) => (x[1] > p[1] ? x : p)), lo = a.reduce((p, x) => (x[1] < p[1] ? x : p)), f_ = (x) => fv(v, x, m);
-    const end = (s) => (s.endsWith(".") ? "" : "."), seg = [...(whole == null ? [] : [mi ? "Además, el total de " : "El total de ", B(m), " es ", B(f_(whole)), " en ", B(a.length + " " + cat), ". "]), B(bl(hi[0])), " tiene el valor más alto (", B(f_(hi[1])), part ? `, ${dec1((hi[1] / whole) * 100)} % del total` : "", ") y ", B(bl(lo[0])), " el más bajo (", B(f_(lo[1])), "). El promedio es ", B(f_(avg)), end(f_(avg))];
-    if (fo(v, "text", "trend") && a.length >= 4) { const d = a[a.length - 1][1] - a[0][1], pc = a[0][1] ? (d / Math.abs(a[0][1])) * 100 : null; seg.push(" De ", B(bl(a[0][0])), " a ", B(bl(a[a.length - 1][0])), " ", d >= 0 ? "aumenta" : "disminuye", " ", B(f_(Math.abs(d))), pc != null ? ` (${dec1(Math.abs(pc))} %)` : "", pc != null ? "." : end(f_(Math.abs(d)))); }
+    const end = (s) => (s.endsWith(".") ? "" : "."), seg = [...(whole == null ? [] : [mi ? tr("Además, el total de ") : tr("El total de "), B(m), " es ", B(f_(whole)), " en ", B(a.length + " " + cat), ". "]), B(bl(hi[0])), tr(" tiene el valor más alto ("), B(f_(hi[1])), part ? `, ${dec1((hi[1] / whole) * 100)} % del total` : "", ") y ", B(bl(lo[0])), tr(" el más bajo ("), B(f_(lo[1])), tr("). El promedio es "), B(f_(avg)), end(f_(avg))];
+    if (fo(v, "text", "trend") && a.length >= 4) { const d = a[a.length - 1][1] - a[0][1], pc = a[0][1] ? (d / Math.abs(a[0][1])) * 100 : null; seg.push(tr(" De "), B(bl(a[0][0])), " a ", B(bl(a[a.length - 1][0])), " ", d >= 0 ? "aumenta" : "disminuye", " ", B(f_(Math.abs(d))), pc != null ? ` (${dec1(Math.abs(pc))} %)` : "", pc != null ? "." : end(f_(Math.abs(d)))); }
     out.push(seg.filter((x) => x !== ""));
   });
   return out;
@@ -589,7 +589,7 @@ function qaAnswer(v, r, q, grand = []) {
   let mi = names.findIndex((n) => t.includes(GEOI.nz(n)) || (window.MET && MET.syns(n).some((s) => t.includes(GEOI.nz(s))))); // a Q&A synonym names the field too
   if (mi < 0) mi = 0;
   const m = names[mi], a = r.rows.map((x) => [x[0], x[mi + 1]]).filter((x) => typeof x[1] === "number");
-  if (!a.length) return { text: "No hay datos numéricos para responder." };
+  if (!a.length) return { text: tr("No hay datos numéricos para responder.") };
   const srt = [...a].sort((x, y) => y[1] - x[1]), sum = a.reduce((s, x) => s + x[1], 0), f_ = (x) => fv(v, x, m), topN = /top\s*(\d+)|(\d+)\s*(mejores|primeros)/.exec(t);
   if (topN) { const n = +(topN[1] || topN[2]); return { text: `Los ${n} principales de ${cat} por ${m}:`, bars: srt.slice(0, n), m }; }
   if (/(mayor|maxim|mas alto|mejor|top)/.test(t)) return { text: dot(`${srt[0][0]} tiene el mayor ${m}: ${f_(srt[0][1])}`) };
@@ -616,7 +616,7 @@ async function drawQA(v, body, r, token) {
     ans.append(h("div", { class: "qa-a" }, a.text));
     if (a.bars) { const mx = Math.max(1e-9, ...a.bars.map((x) => Math.abs(x[1]))); ans.append(h("div", { class: "qb" }, a.bars.flatMap(([k, x]) => [h("span", {}, String(k)), h("i", { style: `width:${(Math.abs(x) / mx) * 100}%;background:${color(v, 0)}` }), h("b", {}, fv(v, x, a.m))]))); }
   };
-  const inp = h("input", { class: "qi", type: "text", placeholder: fo(v, "qabox", "placeholder"), "aria-label": "Pregunta", value: v._qq || "", onkeydown: (e) => { if (e.key === "Enter") show(inp.value); } });
+  const inp = h("input", { class: "qi", type: "text", placeholder: fo(v, "qabox", "placeholder"), "aria-label": tr("Pregunta"), value: v._qq || "", onkeydown: (e) => { if (e.key === "Enter") show(inp.value); } });
   body.append(h("div", { class: "qav", style: `font-size:${fo(v, "qabox", "fontSize")}px;color:${fo(v, "qabox", "color")}` }, inp, fo(v, "qabox", "suggest") ? h("div", { class: "qs" }, sug.map((s) => h("button", { onclick: () => { inp.value = s; show(s); } }, s))) : null, ans));
   if (v._qq) show(v._qq);
 }
@@ -639,13 +639,13 @@ function openMoreViz() {
   const list = h("div", { class: "mvg" });
   const sourceStatus = h("div", { class: "mvn", role: "status" });
   const paint = (q = "") => list.replaceChildren(...GRID.filter((t) => TD[t].label.toLowerCase().includes(q.toLowerCase())).map((t) => h("div", { class: "mvc", "data-mv": t }, ico(TD[t].icon, 22), h("span", {}, TD[t].label), h("button", { onclick: () => { addVisual(t); close(); } }, "Agregar"))));
-  const back = h("div", { class: "mvback", onclick: (e) => e.target === back && close() }, h("div", { class: "mvdlg", role: "dialog", "aria-modal": "true", "aria-label": "Objetos visuales" },
-    h("header", {}, h("h2", {}, "Objetos visuales"), h("input", { type: "search", placeholder: "Buscar", "aria-label": "Buscar objetos visuales", oninput: (e) => paint(e.target.value) }), h("button", { "aria-label": "Cerrar", onclick: close }, ico("xmark", 13))),
+  const back = h("div", { class: "mvback", onclick: (e) => e.target === back && close() }, h("div", { class: "mvdlg", role: "dialog", "aria-modal": "true", "aria-label": tr("Objetos visuales") },
+    h("header", {}, h("h2", {}, "Objetos visuales"), h("input", { type: "search", placeholder: tr("Buscar"), "aria-label": tr("Buscar objetos visuales"), oninput: (e) => paint(e.target.value) }), h("button", { "aria-label": tr("Cerrar"), onclick: close }, ico("xmark", 13))),
     h("div", { class: "mvb" },
-      h("button", { onclick: () => CustomVisual.pick() }, "Desde un archivo"),
+      h("button", { onclick: () => CustomVisual.pick() }, tr("Desde un archivo")),
       h("button", { onclick: () => CustomVisual.appSource(sourceStatus) }, "AppSource"),
       sourceStatus,
-      h("p", { class: "mvn" }, "Los archivos .pbiviz se guardan en el informe como recursos inactivos."),
+      h("p", { class: "mvn" }, tr("Los archivos .pbiviz se guardan en el informe como recursos inactivos.")),
       list)));
   paint();
   document.body.append(back);

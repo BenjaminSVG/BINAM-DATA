@@ -164,7 +164,8 @@ fn read_chunk(read: &mut impl BufRead) -> Option<String> {
     read.read_exact(&mut bytes).unwrap();
     assert_eq!(&bytes[size..], b"\r\n");
     bytes.truncate(size);
-    Some(String::from_utf8(bytes).unwrap())
+    // un trozo puede cortar un carácter por la mitad
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 struct Provider {
@@ -299,7 +300,8 @@ impl Provider {
 
     fn request(&self, authenticated: bool) -> Value {
         let body = self.received(authenticated);
-        assert!(body.get("tools").is_none());
+        // sin agregados no se ofrece nada que saque filas
+        assert!(!body["tools"].to_string().contains("run_dax"));
         body
     }
 
@@ -411,14 +413,26 @@ fn aggregate_tools_over_real_http() {
             .status,
         401
     );
-    assert_eq!(context()["tools"], json!([]));
+    const WRITES: [&str; 20] = [
+        "open_file", "create_measure", "create_column", "create_relationship", "create_page", "add_visual", "save", "list_queries",
+        "remove_duplicates", "remove_empty", "fill_empty", "change_type", "rename_column", "remove_columns",
+        "trim_text", "clean_text", "replace_values", "filter_rows", "split_column", "undo_query_step",
+    ];
+    // la vista previa de filas solo con agregados
+    const AGGREGATE_WRITES: [&str; 21] = [
+        "open_file", "create_measure", "create_column", "create_relationship", "create_page", "add_visual", "save", "list_queries", "preview_query",
+        "remove_duplicates", "remove_empty", "fill_empty", "change_type", "rename_column", "remove_columns",
+        "trim_text", "clean_text", "replace_values", "filter_rows", "split_column", "undo_query_step",
+    ];
+    assert_eq!(context()["tools"], json!([&["get_schema"][..], &WRITES].concat()));
+    // aunque el modelo pida run_dax sin permiso, no se ejecuta
     let schema_only = post("tools:loop", true).events();
-    provider.request(false);
-    assert_eq!(
-        schema_only,
-        vec![json!({"done":true,"sent":schema_only[0]["sent"]})]
-    );
-    assert_eq!(schema_only[0]["sent"]["tool_calls"], 0);
+    for _ in 0..4 {
+        let request = provider.request(false);
+        assert!(!request.to_string().contains("\"rows\""), "{request}");
+    }
+    assert_eq!(schema_only.iter().filter(|e| e["tool_result"]["ok"] == false).count(), 2);
+    assert_eq!(schema_only.last().unwrap()["sent"]["rows_sent"], 0);
     set(json!({"data_level":"aggregates"})).json(400);
     set(json!({"max_rows":0})).json(400);
     set(json!({"max_rows":201})).json(400);
@@ -430,14 +444,7 @@ fn aggregate_tools_over_real_http() {
     let preview = context();
     assert_eq!(
         preview["tools"],
-        json!([
-            "get_schema",
-            "validate_dax",
-            "run_dax",
-            "propose_visual",
-            "propose_page",
-            "propose_measure"
-        ])
+        json!([&["get_schema", "validate_dax", "run_dax"][..], &AGGREGATE_WRITES].concat())
     );
     let without = server
         .call(
@@ -464,7 +471,7 @@ fn aggregate_tools_over_real_http() {
         preview["bytes"],
         preview["schema_text"].as_str().unwrap().len()
     );
-    assert_eq!(first["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(first["tools"].as_array().unwrap().len(), 24);
     assert!(!first["messages"].to_string().contains("[Secret]"));
     let schema = provider.received(false);
     let data = tool_data(&schema);
@@ -522,11 +529,8 @@ fn aggregate_tools_over_real_http() {
     }
     let final_request = provider.received(false);
     let tools = final_request["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 3);
-    assert!(tools.iter().all(|tool| tool["function"]["name"]
-        .as_str()
-        .unwrap()
-        .starts_with("propose_")));
+    assert_eq!(tools.len(), 21);
+    assert!(tools.iter().all(|tool| AGGREGATE_WRITES.contains(&tool["function"]["name"].as_str().unwrap())));
 
     let mut browser = server.request("POST", "/api/ai/chat", true, chat("tools:cancel", false));
     assert!(headers(&mut browser).contains("200 OK"));
@@ -684,7 +688,7 @@ fn assistant_contract_over_real_http() {
     let received = provider.request(use_key);
     let system = received["messages"][0]["content"].as_str().unwrap();
     let (prefix, data) = system.split_once("\n<esquema_json>\n").unwrap();
-    assert_eq!(prefix, rules);
+    assert!(prefix.contains("Usa las herramientas") && !rules.contains("Usa las herramientas"));
     assert_eq!(system.matches("</esquema_json>").count(), 1);
     let schema: Value =
         serde_json::from_str(data.strip_suffix("\n</esquema_json>").unwrap()).unwrap();

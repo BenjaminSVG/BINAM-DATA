@@ -3,26 +3,39 @@
 use dax_eval::{json_value, looks_like_date, value_json, Ctx, Model, Query, Value};
 use serde_json::{json, Value as Json};
 
+pub mod compartir;
+pub mod compartir_carpeta;
+mod compartir_cifrado;
+pub mod proteccion;
+mod compartir_ui;
+pub mod errores;
 pub mod infer;
 pub mod mcp;
 mod calc_dependencies;
 mod odbc_api;
 mod pbip;
+pub use pbix::guardar_atomico;
 pub(crate) mod pbix;
 mod pq_api;
+mod pq_cleanup;
+mod edicion;
 mod serve;
 mod showas;
 mod dq;
 mod limites;
+mod sitio;
+mod github;
 pub use serve::{serve, serve_desktop, Handle};
 pub mod trust;
 mod network;
 #[cfg(windows)]
 mod maps;
 mod customvisual;
+mod sample_en;
 mod scripting;
 mod sensitive;
 mod ai;
+mod ai_actions;
 mod ai_proposals;
 mod ai_tools;
 #[cfg(windows)]
@@ -43,7 +56,7 @@ const DAX_JS: &str = include_str!("../web/dax.js");
 const DAXCAT_JS: &str = include_str!("../web/daxcat.js");
 const SUGGEST_JS: &str = include_str!("../web/suggest.js");
 const MODEL_JS: &str = include_str!("../web/model.js");
-const PQ_JS: &str = include_str!("../web/pq.js");
+const PQ_JS: &str = concat!("\"use strict\";\nconst PQ_CLEAN_TEMPLATES = ", include_str!("../web/pq-cleanup.json"), ";\n", include_str!("../web/pq.js"));
 const M5_JS: &str = include_str!("../web/m5.js");
 const INTERACT_JS: &str = include_str!("../web/interact.js");
 const CHROME_JS: &str = include_str!("../web/chrome.js");
@@ -63,6 +76,9 @@ const RIBBON3_JS: &str = include_str!("../web/ribbon3.js");
 const PAGEFMT_JS: &str = include_str!("../web/pagefmt.js");
 const PBFILE_JS: &str = include_str!("../web/pbfile.js");
 const TRUST_JS: &str = include_str!("../web/trust.js");
+const SITIO_JS: &str = include_str!("../web/sitio.js");
+const COMPARTIR_JS: &str = include_str!("../web/compartir.js");
+const PROTECCION_JS: &str = include_str!("../web/proteccion.js");
 const NETWORK_JS: &str = include_str!("../web/network.js");
 const ACTUALIZAR_JS: &str = include_str!("../web/actualizar.js");
 const OPTIONS_SCRIPT_JS: &str = include_str!("../web/options_script.js");
@@ -114,8 +130,15 @@ pub struct App {
     pub local: bool,
     /// cambia cada vez que se abre otro proyecto: los permisos de credencial de la sesión no pasan de uno a otro
     pub project_serial: u64,
+    /// idioma de la interfaz (lo dice el cliente al arrancar): nombres de lo nuevo e informe de ejemplo
+    lang_en: bool,
+    /// el informe de ejemplo del arranque sigue sin tocar: se puede volver a abrir en otro idioma
+    pub startup_sample: bool,
     /// Fuentes ODBC cuya credencial guardada el usuario ha confirmado en este proyecto.
     pub(crate) odbc_confirmed: std::collections::HashSet<String>,
+    /// Última carga: celdas con error (en blanco) por tabla, y consultas sin ninguna columna.
+    load_errors: Vec<(String, usize)>,
+    empty_queries: Vec<String>,
     /// `.pbix` abierto sin permiso para leer fuera de su carpeta: `(ruta, carpeta)`; mientras siga pendiente no se ejecuta M
     pending_reads: Option<(String, std::path::PathBuf)>,
     /// per-table load status of an imported PBIP project: `{status: ok|error|skipped, rows?, message?}`
@@ -126,9 +149,18 @@ pub struct App {
     /// pestañas de la vista de consultas DAX: `{tabs: [{name, text}], cur}` o `Null`
     pub dax_queries: Json,
     script_cache: pq_m::lib_script::ScriptCache,
+    states: pq_cleanup::States,
     dq: dq::Runtime,
+    /// eliminaciones de tabla o columna que aún se pueden deshacer
+    borrados: Vec<edicion::Borrado>,
+    /// (proyecto abierto, id de compartido) cuya carpeta aceptó el usuario en esta sesión
+    compartido_autorizado: Option<(u64, String)>,
+    compartido_protegido: Option<(std::path::PathBuf, compartir_carpeta::Proteccion)>,
+    /// El informe abierto se guarda cifrado; solo queda en memoria y se olvida al abrir otro.
+    proteccion: Option<std::sync::Arc<proteccion::Proteccion>>,
 }
 
+const SIN_SCRIPTS: &str = "Los scripts de R y Python no se ejecutan en un informe protegido: necesitan escribir los datos sin cifrar en disco.";
 const NEEDS_READS: &str = "Falta permiso para leer archivos externos.";
 
 /// Resultado de una tabla en [`App::refresh_report`].
@@ -165,9 +197,14 @@ fn stat(ctype: &'static str, s: &'static str) -> Resp {
     Resp { status: 200, ctype, body: s.as_bytes().to_vec() }
 }
 
-fn empty_report() -> Json {
+/// Nombres de un documento nuevo en el idioma de la interfaz: (informe sin título, primera página).
+fn new_names(en: bool) -> (&'static str, &'static str) {
+    if en { ("Untitled", "Page 1") } else { ("Sin título", "Página 1") }
+}
+
+fn empty_report(en: bool) -> Json {
     json!({ "pages": [{
-        "id": "p1", "name": "Página 1", "visuals": [],
+        "id": "p1", "name": new_names(en).1, "visuals": [],
         "size": {"type": "16:9", "w": 1920, "h": 1080, "va": "mid"},
         "pbi": {"width": 1920, "height": 1080},
     }] })
@@ -310,7 +347,7 @@ impl App {
         let meta = json!({"culture": "es-ES"});
         let mut model = Model::empty();
         model.info_meta = json!({"_culture": meta["culture"]});
-        App { odbc_confirmed: Default::default(), project_serial: 0, pending_reads: None, queries: vec![], qmeta: Default::default(), model, report: empty_report(), name: "Sin título".into(), meta, calcs: vec![], local: false, load: Default::default(), reports_extra: Json::Null, original_pbix: None, dax_queries: Json::Null, script_cache: Default::default(), dq: Default::default() }
+        App { load_errors: vec![], empty_queries: vec![], odbc_confirmed: Default::default(), project_serial: 0, lang_en: false, startup_sample: false, pending_reads: None, queries: vec![], qmeta: Default::default(), model, report: empty_report(false), name: new_names(false).0.into(), meta, calcs: vec![], local: false, load: Default::default(), reports_extra: Json::Null, original_pbix: None, dax_queries: Json::Null, script_cache: Default::default(), states: Default::default(), dq: Default::default(), borrados: vec![], compartido_autorizado: None, compartido_protegido: None, proteccion: None }
     }
 
     fn upload_pbix(&mut self, body: &[u8]) -> Resp {
@@ -372,12 +409,20 @@ impl App {
 
     /// Replace everything with a project document (`{tables, relationships, measures, calc_groups, report, name}`).
     pub fn open_project(&mut self, j: &Json) -> Result<(), String> {
+        if proteccion::es_protegido(j) {
+            return Err(proteccion::PROTEGIDO.into());
+        }
         self.model = Model::from_case(j).ok_or("el proyecto no tiene tablas, relaciones y medidas válidas")?;
         self.project_serial += 1;
+        self.proteccion = None;
         self.pending_reads = None;
         self.original_pbix = None;
         self.dax_queries = dax_queries::normalize(&j["dax_queries"]);
-        self.report = if j["report"]["pages"].is_array() { j["report"].clone() } else { empty_report() };
+        self.report = if j["report"]["pages"].is_array() { j["report"].clone() } else { empty_report(self.lang_en) };
+        // el estado de ejecución de los visuales (p. ej. «script de confianza») nunca llega con el archivo
+        let mut informe = Json::Object([("report".to_string(), std::mem::take(&mut self.report))].into_iter().collect());
+        compartir::quitar_estado_visual(&mut informe);
+        self.report = informe["report"].take();
         visit_filter_scopes(&mut self.report, |scope| restore_saved_filters(scope, &self.model));
         self.name = j["name"].as_str().unwrap_or("Proyecto").to_string();
         self.reports_extra = if j["reports_extra"].is_array() { j["reports_extra"].clone() } else { Json::Null };
@@ -387,6 +432,7 @@ impl App {
         self.calcs = j["calcs"].as_array().cloned().unwrap_or_default();
         self.load = j["load"].as_object().map_or(Default::default(), |o| o.iter().filter(|(_, v)| v["status"].is_string()).map(|(k, v)| (k.clone(), v.clone())).collect());
         self.dq.reset_project();
+        self.borrados.clear();
         for table in self.model.tables.iter().filter(|t| dq::is_table(&self.meta, &t.name)) {
             self.load.insert(table.name.clone(), json!({ "status": "directquery", "message": "Tabla DirectQuery: confirma el origen para consultar en vivo." }));
         }
@@ -522,6 +568,40 @@ impl App {
             self.model.remove_relationship(i);
         }
         self.sync_sort();
+    }
+
+    /// «Eliminar tabla»: se van también su consulta (si no, volvería al actualizar), sus medidas, cálculos y fechas automáticas.
+    fn delete_table(&mut self, name: &str) {
+        let same = |n: Option<&str>| n.is_some_and(|n| n.eq_ignore_ascii_case(name));
+        let pre = format!("{}[", name.to_lowercase());
+        let autos: Vec<String> = self.meta["tables"].as_object().into_iter().flatten()
+            .filter(|(_, v)| v["auto"].as_str().is_some_and(|s| s.to_lowercase().starts_with(&pre)))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for auto in autos {
+            self.remove_auto_date(&auto);
+        }
+        self.queries.retain(|q| !q.0.eq_ignore_ascii_case(name));
+        self.qmeta.remove(&name.to_lowercase());
+        for (measure, home, _) in self.model.measure_list() {
+            if home.eq_ignore_ascii_case(name) {
+                self.model.remove_measure(&measure);
+                if let Some(o) = self.meta.get_mut("measures").and_then(Json::as_object_mut) {
+                    o.remove(&measure);
+                }
+            }
+        }
+        self.calcs.retain(|c| !(c["kind"] == "table" && same(c["name"].as_str()) || same(c["table"].as_str())));
+        for key in ["tables", "storage"] {
+            if let Some(o) = self.meta.get_mut(key).and_then(Json::as_object_mut) {
+                o.retain(|k, _| !k.eq_ignore_ascii_case(name));
+            }
+        }
+        if let Some(o) = self.meta.get_mut("cols").and_then(Json::as_object_mut) {
+            // las marcas de sensible se conservan: siguen ocultando por nombre
+            o.retain(|k, v| v["sensitive"] == true || !k.to_lowercase().starts_with(&pre));
+        }
+        self.model.remove_table(name);
     }
 
     fn calc_table(&mut self, name: &str, expr: &str) -> Result<(), String> {
@@ -660,6 +740,10 @@ impl App {
                     if m.get("type").and_then(|t| t.as_str()) == Some("measure") && m.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.eq_ignore_ascii_case(from)) {
                         m.insert("name".into(), json!(to));
                     }
+                    // filtro «N superiores por medida»: {by: {name}}
+                    if let Some(by) = m.get_mut("by").filter(|b| b["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(from))) {
+                        by["name"] = json!(to);
+                    }
                     for v in m.values_mut() {
                         walk(v, from, to);
                     }
@@ -681,7 +765,10 @@ impl App {
     }
 
     pub fn load_sample(&mut self) {
-        let j: Json = serde_json::from_str(SAMPLE).expect("embedded sample is valid JSON");
+        let mut j: Json = serde_json::from_str(SAMPLE).expect("embedded sample is valid JSON");
+        if self.lang_en {
+            sample_en::translate(&mut j);
+        }
         self.open_project(&j).expect("embedded sample is a valid project");
     }
 
@@ -690,7 +777,7 @@ impl App {
     fn col_dtype(&self, table: &str, col: &str, vals: &[Value]) -> &'static str {
         let key = format!("{table}[{col}]");
         let legacy = |v: &Value| match v {
-            Value::Num(_) | Value::Int(_) => "number",
+            Value::Num(_) | Value::Currency(_) | Value::Int(_) => "number",
             Value::Date(_) => "date",
             Value::Bool(_) => "bool",
             _ => "text",
@@ -702,13 +789,13 @@ impl App {
             return t.id();
         }
         match first {
-            Some(Value::Num(_) | Value::Int(_))
+            Some(Value::Num(_) | Value::Currency(_) | Value::Int(_))
                 if vals.iter().any(|v| matches!(v, Value::Int(_)))
                     && vals.iter().all(|v| *v == Value::Blank || exact_i64(v).is_some()) =>
             {
                 "int64"
             }
-            Some(Value::Num(_) | Value::Int(_)) => "decimal",
+            Some(Value::Num(_) | Value::Currency(_) | Value::Int(_)) => "decimal",
             Some(Value::Date(_)) => {
                 if vals.iter().all(|v| !matches!(v, Value::Date(d) if d.rem_euclid(86400) != 0)) { "date" } else { "datetime" }
             }
@@ -774,7 +861,7 @@ impl App {
                     .iter()
                     .map(|(n, v)| {
                         let ty = match v.iter().find(|x| **x != Value::Blank) {
-                            Some(Value::Num(_) | Value::Int(_)) => "number",
+                            Some(Value::Num(_) | Value::Currency(_) | Value::Int(_)) => "number",
                             Some(Value::Date(_)) => "date",
                             Some(Value::Bool(_)) => "bool",
                             _ => "text",
@@ -799,7 +886,10 @@ impl App {
         let mut order: Vec<&dax_eval::CalcGroup> = self.model.calc_groups.iter().collect();
         order.sort_by(|a, b| b.prec.cmp(&a.prec)); // like the model tree of Desktop: highest precedence first
         let calcgroups: Vec<Json> = order.iter().map(|g| json!({ "table": g.table, "column": g.col, "precedence": g.prec, "items": g.items.iter().map(|(n, e)| json!({ "name": n, "expr": e, "fmt": g.fmts.get(n) })).collect::<Vec<_>>() })).collect();
-        let mut response = json!({ "name": self.name, "tables": tables, "relationships": rels, "measures": measures, "calcgroups": calcgroups, "queries": queries, "meta": self.meta, "load": self.load });
+        let mut response = json!({ "name": self.name, "tables": tables, "relationships": rels, "measures": measures, "calcgroups": calcgroups, "queries": queries, "meta": self.meta, "load": self.load, "serial": self.project_serial });
+        if self.proteccion.is_some() {
+            response["protegido"] = json!(true);
+        }
         let sensitive = sensitive::keys(self);
         if !sensitive.is_empty() {
             response["sensitive"] = json!(sensitive);
@@ -938,7 +1028,7 @@ impl App {
             Some("average" | "avg") => "AVERAGE",
             Some("min") => "MIN",
             Some("max") => "MAX",
-            Some("count") => if matches!(col.iter().find(|v| **v != Value::Blank), Some(Value::Num(_) | Value::Int(_))) { "COUNT" } else { "COUNTA" },
+            Some("count") => if matches!(col.iter().find(|v| **v != Value::Blank), Some(Value::Num(_) | Value::Currency(_) | Value::Int(_))) { "COUNT" } else { "COUNTA" },
             Some("distinctcount" | "countd") => "DISTINCTCOUNT",
             Some("median") => "MEDIAN",
             Some("stdev" | "stdev.s") => "STDEV.S",
@@ -947,7 +1037,7 @@ impl App {
             Some("last") => "LAST",
             Some("none") => return Err(format!("{t}[{c}] está marcada como «No resumir»")),
             _ => match col.iter().find(|v| **v != Value::Blank) {
-                Some(Value::Num(_) | Value::Int(_)) => "SUM",
+                Some(Value::Num(_) | Value::Currency(_) | Value::Int(_)) => "SUM",
                 Some(Value::Date(_)) => "MIN",
                 _ => "COUNTA",
             },
@@ -1142,7 +1232,7 @@ impl App {
                     return Err(format!("el filtro de {t} no devuelve una fila por registro"));
                 }
                 for (i, row) in r.rows.iter().enumerate() {
-                    if matches!(row.last(), Some(Value::Num(n)) if *n != 0.0) {
+                    if matches!(row.last(), Some(Value::Num(n) | Value::Currency(n)) if *n != 0.0) {
                         allowed[i] = true;
                     }
                 }
@@ -1366,6 +1456,7 @@ impl App {
             }
         }
         let mut out = json!({ "columns": r.columns, "rows": r.rows.iter().map(|row| row.iter().map(value_json).collect::<Vec<_>>()).collect::<Vec<_>>(), "truncated": r.truncated });
+        out["dates"] = json!((0..r.columns.len()).filter(|&col| r.rows.iter().any(|row| matches!(row[col], Value::Date(_)))).collect::<Vec<_>>());
         if let Some((_, stats)) = live {
             out["dq"] = stats;
         }
@@ -1403,10 +1494,14 @@ impl App {
     }
 
     fn apply_table(&mut self, name: &str, r: pq_api::TableResult) -> Result<(), String> {
+        self.load_errors.retain(|(t, _)| !t.eq_ignore_ascii_case(name));
         // an imported PBIP project keeps a per-table status that follows every reload
         let tracked = !self.load.is_empty();
         match r {
-            Ok(mut cols) => {
+            Ok((mut cols, errors)) => {
+                if errors > 0 {
+                    self.load_errors.push((name.to_string(), errors));
+                }
                 if let Some(metadata) = self.meta["cols"].as_object() {
                     for (column, values) in &mut cols {
                         let key = format!("{name}[{column}]");
@@ -1425,6 +1520,7 @@ impl App {
                     self.load.insert(name.to_string(), json!({ "status": "ok", "rows": cols.first().map_or(0, |c| c.1.len()) }));
                 }
                 self.model.set_table(name, cols);
+                self.forget_cleaning(name);
                 Ok(())
             }
             Err(e) => {
@@ -1434,6 +1530,12 @@ impl App {
                 Err(e)
             }
         }
+    }
+
+    /// La tabla se ha cargado de nuevo desde su origen: las copias de la limpieza ya no valen.
+    fn forget_cleaning(&mut self, table: &str) {
+        self.states.forget(table);
+        pq_cleanup::set_stale(self, table, false);
     }
 
     /// Infer unambiguous many-to-one links when Excel tables are first applied.
@@ -1498,6 +1600,8 @@ impl App {
     /// Returns a warning per table that keeps its data because it has no usable query.
     fn refresh_all(&mut self) -> Result<Vec<String>, String> {
         self.dq.clear_cache();
+        self.load_errors.clear();
+        self.empty_queries.clear();
         let mut kept: Vec<String> = self.load.iter()
             .filter(|(t, st)| st["status"] == "ok" && !self.queries.iter().any(|(q, _)| q.eq_ignore_ascii_case(t)))
             .filter(|(t, _)| !self.calcs.iter().any(|c| c["kind"] == "table" && c["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(t))))
@@ -1521,6 +1625,11 @@ impl App {
             };
             let result = pq_api::evaluate_table(ctx, m);
             if self.load.is_empty() {
+                // una consulta sin columnas no deja sin cargar a las demás
+                if matches!(&result, Err(e) if e == pq_api::NO_COLUMNS) {
+                    self.empty_queries.push(n.clone());
+                    continue;
+                }
                 if let Err(e) = &result {
                     return Err(format!("{n}: {e}"));
                 }
@@ -1586,6 +1695,13 @@ impl App {
         if !warnings.is_empty() {
             j["refreshWarnings"] = json!(warnings);
         }
+        // estructurados: el texto visible lo pone la interfaz, en su idioma
+        if !self.load_errors.is_empty() {
+            j["loadErrors"] = self.load_errors.iter().map(|(t, n)| json!({ "table": t, "errors": n })).collect();
+        }
+        if !self.empty_queries.is_empty() {
+            j["emptyQueries"] = json!(self.empty_queries);
+        }
         j
     }
 
@@ -1632,7 +1748,7 @@ impl App {
                 "int64" => collect(values, exact_i64).map(Cells::Integer),
                 "decimal" | "percentage" => collect(values, |v| match v {
                     Value::Int(n) => Some(*n as f64),
-                    Value::Num(n) => Some(*n),
+                    Value::Num(n) | Value::Currency(n) => Some(*n),
                     _ => None,
                 }).map(Cells::Decimal),
                 "bool" => collect(values, |v| match v {
@@ -1694,13 +1810,36 @@ impl App {
 
     pub fn handle(&mut self, method: &str, url: &str, body: &[u8]) -> Resp {
         let path = url.split_once('?').map_or(url, |(path, _)| path);
-        if method == "POST" && matches!(path, "/api/m/run" | "/api/m/steps" | "/api/queries" | "/api/queries/refresh" | "/api/refresh") && self.reads_pending(None).is_some() {
+        if method == "POST" && matches!(path, "/api/m/run" | "/api/m/steps" | "/api/queries" | "/api/queries/refresh" | "/api/refresh") && self.reads_pending(None).is_some()
+            && !(path == "/api/queries" && pq_cleanup::is_restore(self, body))
+        {
             return fail(409, NEEDS_READS);
         }
+        if path == compartir_ui::RUTA || path.starts_with("/api/compartir/") {
+            if !self.local {
+                return fail(403, "Compartir requiere el servidor local.");
+            }
+            return match tarea::carpeta_datos() {
+                Some(dir) => self.compartir_route(&dir, method, path, body),
+                None => fail(500, "No se encontró la carpeta de datos de Binam Data."),
+            };
+        }
         if path == scripting::VISUAL {
+            if self.proteccion.is_some() {
+                return fail(403, SIN_SCRIPTS);
+            }
             return scripting::visual(self.local, method, body);
         }
-        if self.local && method == "POST" && matches!(
+        if path == "/api/errores" || path.starts_with("/api/errores/") {
+            if !self.local {
+                return fail(403, "El informe de errores requiere el servidor local.");
+            }
+            if let Some(r) = errores::ruta(method, path, body) {
+                return r;
+            }
+        }
+        // los scripts escriben los datos sin cifrar en disco: en un informe protegido quedan desactivados
+        if self.local && self.proteccion.is_none() && method == "POST" && matches!(
             path, "/api/m/run" | "/api/m/steps" | "/api/queries" | "/api/queries/refresh" | "/api/refresh"
         ) {
             let settings = network::NetworkSettings::load_scripts();
@@ -1735,6 +1874,9 @@ impl App {
                 }
             };
         }
+        if method != "GET" && !matches!(path, "/api/idioma" | "/api/query" | "/api/dax") {
+            self.startup_sample = false;
+        }
         match (method, path) {
             ("GET", "/" | "/index.html") => Resp {
                 status: 200,
@@ -1745,10 +1887,29 @@ impl App {
                 "text/javascript; charset=utf-8",
                 include_str!("../web/ui-theme.js"),
             ),
+            ("GET", "/i18n.js") => stat("text/javascript; charset=utf-8", include_str!("../web/i18n.js")),
+            ("GET", "/lang/en-base.js") => stat("text/javascript; charset=utf-8", include_str!("../web/lang/en-base.js")),
+            ("GET", "/lang/en-pq.js") => stat("text/javascript; charset=utf-8", include_str!("../web/lang/en-pq.js")),
+            ("GET", "/lang/en-visuals.js") => stat("text/javascript; charset=utf-8", include_str!("../web/lang/en-visuals.js")),
+            ("GET", "/lang/en-model.js") => stat("text/javascript; charset=utf-8", include_str!("../web/lang/en-model.js")),
+            ("GET", "/lang/en-server.js") => stat("text/javascript; charset=utf-8", include_str!("../web/lang/en-server.js")),
+            ("GET", "/lang/en-desktop.js") => stat("text/javascript; charset=utf-8", include_str!("../web/lang/en-desktop.js")),
+            ("GET", "/dialogos.js") => stat("text/javascript; charset=utf-8", include_str!("../web/dialogos.js")),
+            ("GET", "/errores.js") => stat("text/javascript; charset=utf-8", include_str!("../web/errores.js")),
+            ("GET", "/startup.js") => stat("text/javascript; charset=utf-8", include_str!("../web/startup.js")),
+            ("GET", "/brand/icon-64.png") => Resp {
+                status: 200,
+                ctype: "image/png",
+                body: include_bytes!("../web/brand/icon-64.png").to_vec(),
+            },
             ("GET", "/version.js") => stat("text/javascript; charset=utf-8", include_str!("../web/version.js")),
             ("GET", "/app.js") => stat("text/javascript; charset=utf-8", APP_JS),
             ("GET", "/charts.js") => stat("text/javascript; charset=utf-8", CHARTS_JS),
             ("GET", "/viz.js") => stat("text/javascript; charset=utf-8", VIZ_JS),
+            ("GET", "/vivo.js") => stat("text/javascript; charset=utf-8", include_str!("../web/vivo.js")),
+            ("GET", "/vivo/cifrado.js") => stat("text/javascript; charset=utf-8", include_str!("../web/vivo/cifrado.js")),
+            ("GET", "/vivo/viewer.js") => stat("text/javascript; charset=utf-8", include_str!("../web/vivo/viewer.js")),
+            ("GET", "/vivo/viewer.css") => stat("text/css; charset=utf-8", include_str!("../web/vivo/viewer.css")),
             ("GET", "/geo.js") => stat("text/javascript; charset=utf-8", GEO_JS),
             ("GET", "/maps.js") => stat("text/javascript; charset=utf-8", MAPS_JS),
             ("GET", "/customvisual.js") => stat("text/javascript; charset=utf-8", include_str!("../web/customvisual.js")),
@@ -1792,6 +1953,9 @@ impl App {
             ("GET", "/ai.js") => stat("text/javascript; charset=utf-8", AI_JS),
             ("GET", "/dq.js") => stat("text/javascript; charset=utf-8", DQ_JS),
             ("GET", "/trust.js") => stat("text/javascript; charset=utf-8", TRUST_JS),
+            ("GET", "/sitio.js") => stat("text/javascript; charset=utf-8", SITIO_JS),
+            ("GET", "/compartir.js") => stat("text/javascript; charset=utf-8", COMPARTIR_JS),
+            ("GET", "/proteccion.js") => stat("text/javascript; charset=utf-8", PROTECCION_JS),
             ("GET", "/formats_extra.js") => stat("text/javascript; charset=utf-8", FORMATS_EXTRA_JS),
             ("GET", "/start.js") => stat("text/javascript; charset=utf-8", START_JS),
             ("GET", "/icons.js") => stat("text/javascript; charset=utf-8", ICONS_JS),
@@ -1825,6 +1989,20 @@ impl App {
                 "third_party" => stat("text/plain; charset=utf-8", include_str!("../../../THIRD_PARTY_NOTICES.md")),
                 _ => fail(404, "no existe"),
             },
+            ("POST", "/api/idioma") => {
+                let en = param("lang").as_deref() == Some("en");
+                if en != self.lang_en {
+                    let untouched = self.model.tables.is_empty() && self.report == empty_report(self.lang_en);
+                    self.lang_en = en;
+                    if self.startup_sample {
+                        self.load_sample();
+                    } else if untouched {
+                        self.report = empty_report(en);
+                        self.name = new_names(en).0.into();
+                    }
+                }
+                ok(json!({ "ok": true }))
+            }
             ("GET", "/api/model") => ok(self.model_json()),
             ("GET", "/api/table") => {
                 let name = tryj!(param("name").ok_or("falta name"));
@@ -1852,7 +2030,12 @@ impl App {
                 let types: Vec<(String, infer::ColType)> = typed.iter().map(|(n, t, _)| (n.clone(), *t)).collect();
                 self.model.set_table(&name, typed.into_iter().map(|(n, _, v)| (n, v)).collect());
                 self.set_dtypes(&name, &types);
+                self.forget_cleaning(&name);
                 tryj!(self.recalc());
+                // al reemplazar una tabla se quitan las relaciones cuyas columnas ya no existen (si no, ninguna consulta funciona)
+                let tables = &self.model.tables;
+                self.model.rels.retain(|r| [&r.from, &r.to].iter().all(|(t, c)| tables.iter().any(|x| x.name.eq_ignore_ascii_case(t) && x.col(c).is_some())));
+                self.model.invalidate();
                 ok(self.model_json())
             }
             ("POST", "/api/import/sample") => {
@@ -1861,9 +2044,46 @@ impl App {
             }
             ("DELETE", "/api/table") => {
                 let tn = tryj!(param("name").ok_or("falta name"));
-                self.model.remove_table(&tn);
+                // keep_query: se desactiva la carga (la consulta, las medidas y los cálculos siguen)
+                if param("keep_query").is_some() {
+                    self.model.remove_table(&tn);
+                } else {
+                    let mut names = vec![tn.clone()];
+                    let pre = format!("{}[", tn.to_lowercase());
+                    names.extend(self.meta["tables"].as_object().into_iter().flatten()
+                        .filter(|(_, v)| v["auto"].as_str().is_some_and(|s| s.to_lowercase().starts_with(&pre)))
+                        .map(|(k, _)| k.clone()));
+                    let snap = self.foto(&names);
+                    self.delete_table(&tn);
+                    self.load.remove(&tn);
+                    // lo que dependía de la tabla queda con error, como en Desktop
+                    self.recalc_all();
+                    self.apilar(snap);
+                    return ok(self.model_json());
+                }
                 self.load.remove(&tn);
                 tryj!(self.recalc());
+                ok(self.model_json())
+            }
+            ("POST", "/api/tables/rename") => {
+                let j = tryj!(json_body());
+                tryj!(self.rename_table(j["from"].as_str().unwrap_or(""), j["to"].as_str().unwrap_or("")));
+                ok(self.model_json())
+            }
+            ("POST", "/api/columns/rename") => {
+                let j = tryj!(json_body());
+                let s = |k: &str| j[k].as_str().unwrap_or("");
+                tryj!(self.rename_column(s("table"), s("from"), s("to"), j["m"].as_str()));
+                ok(self.model_json())
+            }
+            ("POST", "/api/columns/delete") => {
+                let j = tryj!(json_body());
+                let s = |k: &str| j[k].as_str().unwrap_or("");
+                tryj!(self.delete_column(s("table"), s("column"), j["m"].as_str()));
+                ok(self.model_json())
+            }
+            ("POST", "/api/undo_delete") => {
+                tryj!(self.restaurar_borrado());
                 ok(self.model_json())
             }
             ("POST", "/api/relationships") => {
@@ -2087,7 +2307,7 @@ impl App {
                 let tab = tryj!(self.model.tables.iter().find(|x| x.name == t).ok_or("tabla"));
                 let first = tab.col(c).and_then(|v| v.iter().find(|x| **x != Value::Blank));
                 let kind = match first {
-                    Some(Value::Num(_) | Value::Int(_)) => "number",
+                    Some(Value::Num(_) | Value::Currency(_) | Value::Int(_)) => "number",
                     Some(Value::Date(_)) => "date",
                     Some(Value::Bool(_)) => "bool",
                     _ => "text",
@@ -2562,6 +2782,15 @@ impl App {
                 if name.is_empty() {
                     return fail(400, "la consulta necesita un nombre");
                 }
+                let load = j["load"].as_bool().unwrap_or(false);
+                // deshacer o rehacer una limpieza: los datos acompañan a la consulta sin releer el origen
+                if !load && pq_cleanup::query_m(self, &name).is_some_and(|old| old != m) {
+                    pq_cleanup::restore(self, &name, &m);
+                    if j["virtual"] == true {
+                        self.states.set_virtual(self.project_serial, &name, &m);
+                        return ok(self.model_json());
+                    }
+                }
                 if j["storage"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("directQuery")) || dq::is_table(&self.meta, &name) {
                     tryj!(dq::register(self, &name, &m, &j["columns"]));
                 } else if j["load"].as_bool().unwrap_or(false) && !pq_api::is_param(&m) && !j["noload"].as_bool().unwrap_or(false) {
@@ -2596,6 +2825,10 @@ impl App {
             ("POST", "/api/query") => ok(tryj!(self.query(&tryj!(json_body())))),
             ("GET", "/api/report") => ok(self.report.clone()),
             ("PUT", "/api/report") => {
+                // quien va a publicar escribe solo sobre el informe que tiene delante, no sobre el de otra ventana
+                if param("serial").is_some_and(|s| s != self.project_serial.to_string()) {
+                    return fail(409, compartir_ui::CAMBIADO);
+                }
                 let j = tryj!(json_body());
                 if !j["pages"].is_array() {
                     return fail(400, "el informe necesita pages");
@@ -2618,9 +2851,49 @@ impl App {
                     }
                 }
             }
-            ("GET", "/api/project") => ok(self.project_json()),
+            // protegido: sale ya cifrado, así que todo lo que lo guarde escribe cifrado
+            ("GET", "/api/project") => match &self.proteccion {
+                Some(p) => match p.sellar(&self.project_json()) {
+                    Ok(texto) => Resp { status: 200, ctype: "application/json", body: texto.into_bytes() },
+                    Err(e) => fail(500, e),
+                },
+                None => ok(self.project_json()),
+            },
+            ("GET", "/api/proteccion") => ok(json!({ "protegido": self.proteccion.is_some() })),
+            ("POST", "/api/proteccion") => {
+                if !self.local {
+                    return fail(403, "Proteger con contraseña requiere el servidor local.");
+                }
+                let mut j = tryj!(json_body());
+                if j["quitar"] == true {
+                    self.proteccion = None;
+                } else {
+                    let password = tomar_contrasena(&mut j).unwrap_or_default();
+                    self.proteccion = Some(std::sync::Arc::new(tryj!(proteccion::Proteccion::nueva(&password))));
+                }
+                ok(json!({ "ok": true, "protegido": self.proteccion.is_some() }))
+            }
             ("POST", "/api/project") => {
-                let j = tryj!(json_body());
+                let mut j = tryj!(json_body());
+                let mut abierta = None;
+                if proteccion::es_protegido(&j) {
+                    // lo que añade la interfaz viaja junto al sobre, no dentro
+                    let password = tomar_contrasena(&mut j);
+                    let extras: Vec<(String, Json)> = ["path", "confirm_paths"].into_iter()
+                        .filter_map(|k| j.as_object_mut()?.remove(k).map(|v| (k.to_string(), v))).collect();
+                    let Some(password) = password else { return ok(json!({ "status": "pending_password" })) };
+                    let (mut claro, p) = match proteccion::abrir(&j, &password) {
+                        Ok(r) => r,
+                        Err(e) => return fail(403, e),
+                    };
+                    if let Some(o) = claro.as_object_mut() {
+                        o.remove("confirm_paths");
+                        o.remove("path");
+                        o.extend(extras);
+                    }
+                    j = claro;
+                    abierta = Some(std::sync::Arc::new(p));
+                }
                 // Un documento JSON no puede declarar su propia carpeta de confianza.
                 let confirmed: Option<Vec<String>> = j["confirm_paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
                 let qs = pbip::queries_of(&j);
@@ -2632,6 +2905,7 @@ impl App {
                     }
                 }
                 tryj!(self.open_project(&j));
+                self.proteccion = abierta;
                 ok(self.model_json())
             }
             _ => fail(404, format!("no existe {method} {path}")),
@@ -2645,10 +2919,18 @@ impl Default for App {
     }
 }
 
+/// La saca del cuerpo para que no quede en el JSON y la borra de memoria al soltarla.
+fn tomar_contrasena(j: &mut Json) -> Option<zeroize::Zeroizing<String>> {
+    match j.as_object_mut()?.remove("contrasena")? {
+        Json::String(s) => Some(zeroize::Zeroizing::new(s)),
+        _ => None,
+    }
+}
+
 fn m_cell(v: &pq_m::Value) -> Value {
     use pq_m::Value as M;
     match v {
-        M::Null => Value::Blank,
+        M::Null | M::Err(_) => Value::Blank,
         M::Num(n) => Value::Num(*n),
         M::Bool(b) => Value::Bool(*b),
         M::Text(s) => Value::Str(s.clone()),
@@ -2869,7 +3151,7 @@ pub(crate) fn csv_text_columns(text: &str) -> Result<Vec<(String, Vec<String>)>,
 fn exact_i64(value: &Value) -> Option<i64> {
     match *value {
         Value::Int(n) => Some(n),
-        Value::Num(n) if n.fract() == 0.0 && n >= i64::MIN as f64 && n < -(i64::MIN as f64) => {
+        Value::Num(n) | Value::Currency(n) if n.fract() == 0.0 && n >= i64::MIN as f64 && n < -(i64::MIN as f64) => {
             Some(n as i64)
         }
         _ => None,
@@ -3105,7 +3387,7 @@ fn project_opened_from_argument_requires_trust_on_refresh() {
     let mut app = App::new();
     let doc = json!({
         "tables": {}, "relationships": [], "measures": {},
-        "report": empty_report(),
+        "report": empty_report(false),
         "queries": [{"name": "Datos", "m": "File.Contents(archivo)"}]
     });
     app.open_project_file(&doc, std::path::Path::new("recibido.binam")).unwrap();
@@ -3120,3 +3402,19 @@ fn project_opened_from_argument_requires_trust_on_refresh() {
 pub mod version_nueva;
 mod version_red;
 pub mod recuperacion;
+
+#[cfg(test)]
+mod guia_tests {
+    use super::*;
+
+    #[test]
+    fn fechas_sin_argumentos_y_tabla_reemplazada() {
+        let mut app = App::new();
+        app.load_sample();
+        for f in ["DATESYTD", "DATEADD", "FIRSTDATE", "SAMEPERIODLASTYEAR", "PREVIOUSMONTH", "DATESBETWEEN"] {
+            assert!(app.model.run_dax(&format!("EVALUATE ROW(\"x\", {f}())")).is_err(), "{f}");
+        }
+        assert_eq!(app.handle("POST", "/api/import/csv?name=Ventas", b"a,b\n1,2\n").status, 200);
+        assert!(app.model.run_dax("EVALUATE ROW(\"x\", SUM(Ventas[a]))").is_ok());
+    }
+}

@@ -1,5 +1,7 @@
 # Seguridad / Security
 
+[English](#reporting-a-vulnerability)
+
 ## Informar de una vulnerabilidad
 
 Canal privado del proyecto [GitHub Security Advisories](https://github.com/BenjaminSVG/BINAM-DATA/security/advisories/new).

@@ -6,7 +6,7 @@
 .PARAMETER Only
   Suites a ejecutar (lista separada por comas). Valores: cargo, js_dups, ui_brand, fmt_corpus, ui_smoke, ui_pq, ui_m5,
   ui_pqdlg, ui_interact, ui_interact2, ui_interact3, ui_interact4, ui_chrome, ui_chrome2, ui_oscuro, ui_visuals2, ui_visuals3, ui_visuals4, ui_visuals5, ui_visuals_all, ui_fidelity, ui_model, ui_qm,
-  ui_home1..ui_home4, ui_start, ui_layout, ui_pbip, ui_pbipsave, ui_pbit, ui_roles, ui_showas, ui_ribbon2, ui_ribbon3, ui_vcalc, ui_elements, ui_buttons, ui_buttons2, ui_f4b, ui_e2, ui_fmtdyn, ui_fbar, ui_suggest, ui_export, ui_getdata, ui_tablas, ui_examinar, ui_getdata_script, ui_script_confirm, ui_formats, ui_db, ui_fmtpane, ui_condfmt, ui_condfmt2, ui_report2, ui_report3, ui_report4, ui_pagefmt, ui_page2, ui_pbirfeat, ui_security, ui_trust, ui_network, ui_maps_online, ui_cred, ui_ai, ui_scriptvis, ui_scriptvis_real, ui_options_script, ui_opciones, ui_dq, ui_heatmatrix, ui_cardvisual, ui_hallazgos, ui_wells, ui_prueba_excel, ui_sample_a, ui_perdida (se salta sin BINAM_SAMPLE_A_PBIX), ui_version, ui_graficos, ui_graficos2, ui_qa_totales. Sin -Only se ejecuta todo. Cada suite arranca un servidor nuevo (estado limpio), de una en una.
+  ui_home1..ui_home4, ui_start, ui_layout, ui_pbip, ui_pbipsave, ui_pbit, ui_roles, ui_showas, ui_ribbon2, ui_ribbon3, ui_vcalc, ui_elements, ui_buttons, ui_buttons2, ui_f4b, ui_e2, ui_fmtdyn, ui_fbar, ui_suggest, ui_export, ui_getdata, ui_tablas, ui_examinar, ui_getdata_script, ui_script_confirm, ui_formats, ui_db, ui_fmtpane, ui_condfmt, ui_condfmt2, ui_report2, ui_report3, ui_report4, ui_pagefmt, ui_page2, ui_pbirfeat, ui_security, ui_trust, ui_network, ui_maps_online, ui_cred, ui_ai, ui_ai_acciones, ui_scriptvis, ui_scriptvis_real, ui_options_script, ui_opciones, ui_dq, ui_heatmatrix, ui_cardvisual, ui_hallazgos, ui_wells, ui_prueba_excel, ui_sample_a, ui_perdida (se salta sin BINAM_SAMPLE_A_PBIX), ui_version, ui_graficos, ui_graficos2, ui_qa_totales, ui_errores, ui_caza27, ui_idioma, ui_compartir, ui_proteccion, ui_columnas, ui_locales, ui_botones2, ui_dialogos, ui_vivo, ui_sitio. Sin -Only se ejecuta todo. Cada suite arranca un servidor nuevo (estado limpio), de una en una.
 .PARAMETER Slow
   Factor de carga (>= 1; por defecto $env:BINAM_TEST_SLOW o 1). Escala el arranque del servidor y, via crates/binam/tests/_harness.mjs, los timeouts de Playwright (acciones, goto, esperas) y los waitForTimeout fijos. Solo afecta a los tiempos: nunca reintenta comprobaciones.
   Codigos de salida: 0 todo bien, 1 fallo de comprobacion, 3 solo fallos de infraestructura (arranque del servidor, navegador, goto agotado); el arranque del servidor se reintenta hasta 3 veces, nada mas.
@@ -27,7 +27,7 @@ if ($Slow -lt 1) { $Slow = 1 }
 $env:BINAM_TEST_SLOW = "$Slow"
 $Root = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }  # sin -File (politica de ejecucion): ejecutar desde la raiz del repo
 Set-Location $Root
-$AllSuites = @('js_dups','fmt_corpus','ui_brand','ui_smoke','ui_pq','ui_pqdlg','ui_m5','ui_interact','ui_interact2','ui_interact3','ui_interact4','ui_chrome','ui_chrome2','ui_oscuro','ui_visuals2','ui_visuals3','ui_visuals4','ui_visuals5','ui_visuals_all','ui_fidelity','ui_ronda','ui_ronda2','ui_ronda3','ui_model','ui_qm','ui_home1','ui_home2','ui_home3','ui_home4','ui_start','ui_layout','ui_format','ui_pbip','ui_pbipsave','ui_pbit','ui_sortagg','ui_roles','ui_showas','ui_hier','ui_params','ui_meta','ui_calcgroup','ui_ribbon2','ui_ribbon3','ui_vcalc','ui_elements','ui_buttons','ui_buttons2','ui_f4b','ui_e2','ui_fmtdyn','ui_fbar','ui_suggest','ui_export','ui_getdata','ui_tablas','ui_examinar','ui_getdata_script','ui_script_confirm','ui_formats','ui_db','ui_fmtpane','ui_condfmt','ui_condfmt2','ui_report2','ui_report3','ui_report4','ui_pagefmt','ui_page2','ui_pbirfeat','ui_security','ui_matrix','ui_heatmatrix','ui_pbix','ui_pbids','ui_theme','ui_trust','ui_network','ui_maps_online','ui_customvisual','ui_cred','ui_ai','ui_scriptvis','ui_scriptvis_real','ui_options_script','ui_opciones','ui_dq','ui_cardvisual','ui_sample_a','ui_hallazgos','ui_wells','ui_prueba_excel','ui_mcp','ui_actualizar','ui_token','ui_perdida','ui_version','ui_graficos','ui_graficos2','ui_qa_totales')
+$AllSuites = @('js_dups','fmt_corpus','ui_brand','ui_ingles','ui_smoke','ui_pq','ui_pqdlg','ui_m5','ui_interact','ui_interact2','ui_interact3','ui_interact4','ui_chrome','ui_chrome2','ui_oscuro','ui_visuals2','ui_visuals3','ui_visuals4','ui_visuals5','ui_visuals_all','ui_fidelity','ui_ronda','ui_ronda2','ui_ronda3','ui_ronda105','ui_model','ui_qm','ui_home1','ui_home2','ui_home3','ui_home4','ui_start','ui_layout','ui_format','ui_pbip','ui_pbipsave','ui_pbit','ui_sortagg','ui_roles','ui_showas','ui_hier','ui_params','ui_meta','ui_calcgroup','ui_ribbon2','ui_ribbon3','ui_vcalc','ui_elements','ui_buttons','ui_buttons2','ui_f4b','ui_e2','ui_fmtdyn','ui_fbar','ui_suggest','ui_export','ui_getdata','ui_tablas','ui_examinar','ui_getdata_script','ui_script_confirm','ui_formats','ui_db','ui_fmtpane','ui_condfmt','ui_condfmt2','ui_report2','ui_report3','ui_report4','ui_pagefmt','ui_page2','ui_pbirfeat','ui_security','ui_matrix','ui_heatmatrix','ui_pbix','ui_pbids','ui_theme','ui_trust','ui_network','ui_maps_online','ui_customvisual','ui_cred','ui_ai','ui_ai_acciones','ui_scriptvis','ui_scriptvis_real','ui_options_script','ui_opciones','ui_dq','ui_cardvisual','ui_sample_a','ui_hallazgos','ui_wells','ui_prueba_excel','ui_mcp','ui_actualizar','ui_token','ui_errores','ui_perdida','ui_version','ui_graficos','ui_graficos2','ui_qa_totales','ui_caza27','ui_idioma','ui_compartir','ui_proteccion','ui_columnas','ui_locales','ui_botones2','ui_dialogos','ui_vivo','ui_sitio')
 $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $known = $AllSuites + 'cargo' + 'roundtrip'
 foreach ($o in $Only) { if ($known -notcontains $o) { Write-Host "Suite desconocida: $o. Validas: $($known -join ', ')" -ForegroundColor Red; exit 2 } }
@@ -37,6 +37,15 @@ $NeedServer = @($Suites | Where-Object { $_ -notin @('js_dups','fmt_corpus') }).
 $Failed = $false
 $InfraFailed = $false
 $Summary = @()
+
+# Las pruebas nunca tocan los ajustes reales del usuario (%APPDATA%\Binam Data): todo el proceso usa una carpeta temporal.
+# Python sigue buscando sus paquetes de usuario donde siempre.
+if (-not $env:PYTHONUSERBASE) { $env:PYTHONUSERBASE = Join-Path $env:APPDATA 'Python' }
+$env:APPDATA = Join-Path ([IO.Path]::GetTempPath()) ("binam-verify-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+# La sesión de GitHub vive en el Administrador de credenciales, fuera de APPDATA: con otro identificador de
+# aplicación las pruebas no ven (ni usan) la del usuario.
+$env:BINAM_GITHUB_CLIENT_ID = 'pruebas'
 
 # Ejecuta un comando nativo mezclando stderr en stdout sin NativeCommandError de PS 5.1.
 function Invoke-Native([string]$CmdLine) { cmd /c "$CmdLine 2>&1" }
@@ -178,6 +187,16 @@ try {
                 $env:BINAM_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ("binam-actualizar-" + [guid]::NewGuid())
                 $env:BINAM_TAREAS_CARPETA = '\Binam Data\pruebas\'
                 try { $server = Start-Openbi } finally { Remove-Item Env:BINAM_DATA_DIR, Env:BINAM_TAREAS_CARPETA }
+            } elseif ($s -eq 'ui_compartir') {
+                # la carpeta elegida se anota aparte, nunca en los datos del usuario
+                $env:BINAM_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ("binam-compartir-datos-" + [guid]::NewGuid())
+                try { $server = Start-Openbi } finally { Remove-Item Env:BINAM_DATA_DIR }
+            } elseif ($s -eq 'ui_errores') {
+                # registro en una carpeta aparte y sin abrir nunca el navegador
+                $env:BINAM_TEST_DATOS = Join-Path ([IO.Path]::GetTempPath()) ("binam-errores-" + [guid]::NewGuid())
+                $env:BINAM_DATA_DIR = $env:BINAM_TEST_DATOS
+                $env:BINAM_NO_BROWSER = '1'
+                try { $server = Start-Openbi } finally { Remove-Item Env:BINAM_DATA_DIR, Env:BINAM_NO_BROWSER }
             } else {
                 $server = Start-Openbi
             }

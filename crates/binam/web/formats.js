@@ -8,18 +8,18 @@ const FMT = (() => {
   const ACCEPT = { "Libro de Excel": ".xlsx,.xlsm,.xls", "Texto o CSV": ".csv,.txt,.tsv,.prn", JSON: ".json", XML: ".xml", Parquet: ".parquet", PDF: ".pdf", "Página web": ".html,.htm,.xhtml" };
   /* tipo detectado -> origen que lo carga */
   const SRC_OF = { xlsx: "Libro de Excel", xls: "Libro de Excel", text: "Texto o CSV", json: "JSON", xml: "XML", parquet: "Parquet", pdf: "PDF", html: "Página web", sqlite: "SQLite" };
-  const LABEL = { xlsx: "libro de Excel (.xlsx)", xls: "libro de Excel 97-2003 (.xls)", text: "texto delimitado", json: "JSON", xml: "XML", parquet: "Parquet", pdf: "PDF", html: "página HTML", sqlite: "base de datos SQLite",
-    ods: "hoja de cálculo OpenDocument (.ods)", xlsb: "libro binario de Excel (.xlsb)", pbix: "informe (.pbix/.pbit)", office: "documento de Office", zip: "archivo comprimido", gz: "archivo comprimido (gzip)", unknown: "formato desconocido" };
+  const LABEL = { xlsx: tr("libro de Excel (.xlsx)"), xls: tr("libro de Excel 97-2003 (.xls)"), text: "texto delimitado", json: "JSON", xml: "XML", parquet: "Parquet", pdf: "PDF", html: tr("página HTML"), sqlite: tr("base de datos SQLite"),
+    ods: tr("hoja de cálculo OpenDocument (.ods)"), xlsb: tr("libro binario de Excel (.xlsb)"), pbix: "informe (.pbix/.pbit)", office: tr("documento de Office"), zip: "archivo comprimido", gz: "archivo comprimido (gzip)", unknown: "formato desconocido" };
   /* mensajes para lo que Binam Data no lee (los mismos casos que Power BI Desktop rechaza o que no tienen lector) */
   const NO = {
-    ods: "El formato OpenDocument (.ods) no es compatible con «Libro de Excel». Guárdalo como .xlsx o .csv y vuelve a intentarlo.",
-    xlsb: "Los libros binarios de Excel (.xlsb) no son compatibles. Guárdalo como .xlsx y vuelve a intentarlo.",
-    pbix: "Los archivos .pbix y .pbit son informes. Usa Archivo > Abrir informe. Para cargar solo los datos, expórtalos a CSV o Excel.",
-    office: "Este archivo es un documento de Office que no es una hoja de cálculo. Guarda los datos como .xlsx o .csv.",
-    zip: "Es un archivo comprimido: extrae su contenido y carga cada archivo (o usa «Carpeta»).",
-    gz: "Es un archivo comprimido (gzip): descomprímelo y carga el archivo resultante.",
-    pdf: "Binam Data no admite la extracción de tablas de archivos PDF. Exporta la tabla a CSV o Excel y carga ese archivo.",
-    unknown: "No se reconoce el formato del archivo. Formatos admitidos: Excel (.xlsx, .xlsm, .xls), texto/CSV, JSON, XML, Parquet, HTML y carpetas.",
+    ods: tr("El formato OpenDocument (.ods) no es compatible con «Libro de Excel». Guárdalo como .xlsx o .csv y vuelve a intentarlo."),
+    xlsb: tr("Los libros binarios de Excel (.xlsb) no son compatibles. Guárdalo como .xlsx y vuelve a intentarlo."),
+    pbix: tr("Los archivos .pbix y .pbit son informes. Usa Archivo > Abrir informe. Para cargar solo los datos, expórtalos a CSV o Excel."),
+    office: tr("Este archivo es un documento de Office que no es una hoja de cálculo. Guarda los datos como .xlsx o .csv."),
+    zip: tr("Es un archivo comprimido: extrae su contenido y carga cada archivo (o usa «Carpeta»)."),
+    gz: tr("Es un archivo comprimido (gzip): descomprímelo y carga el archivo resultante."),
+    pdf: tr("Binam Data no admite la extracción de tablas de archivos PDF. Exporta la tabla a CSV o Excel y carga ese archivo."),
+    unknown: tr("No se reconoce el formato del archivo. Formatos admitidos: Excel (.xlsx, .xlsm, .xls), texto/CSV, JSON, XML, Parquet, HTML y carpetas."),
   };
   const extOf = (n) => { const m = /\.([A-Za-z0-9]+)$/.exec(String(n || "")); return m ? "." + m[1].toLowerCase() : ""; };
   const EXT_KIND = { ".xlsx": "xlsx", ".xlsm": "xlsx", ".xltx": "xlsx", ".xls": "xls", ".csv": "text", ".txt": "text", ".tsv": "text", ".prn": "text", ".tab": "text", ".json": "json", ".xml": "xml", ".parquet": "parquet", ".pdf": "pdf",
@@ -62,7 +62,7 @@ const FMT = (() => {
     const want = SRC_OF[kind];
     if (!want) return { msg: NO.unknown };
     if (want === srcName) return { src: srcName };
-    return { src: want, note: "Se detectó " + LABEL[kind] + ": se cargará con «" + want + "»." };
+    return { src: want, note: tr("Se detectó ") + LABEL[kind] + tr(": se cargará con «") + want + "»." };
   }
 
   /* ---------- M de cada formato ---------- */
@@ -72,7 +72,7 @@ const FMT = (() => {
     json: (bin, enc) => `let
     Origen = Json.Document(${bin}${enc && enc !== "65001" ? ", " + enc : ""}),
     #"Convertido en tabla" = if Value.Is(Origen, type list)
-        then (try Table.FromRecords(Origen) otherwise Table.FromList(Origen, Splitter.SplitByNothing()))
+        then (try Table.FromRecords(Origen, List.Distinct(List.Combine(List.Transform(Origen, Record.FieldNames))), MissingField.UseNull) otherwise Table.FromList(Origen, Splitter.SplitByNothing()))
         else Record.ToTable(Origen)
 in
     #"Convertido en tabla"`,
@@ -99,8 +99,15 @@ in
     return [];
   }
   /* bloque sugerido dentro de una hoja: quita las filas de encima, se queda con sus columnas y corta en la primera fila vacía (así crece con filas nuevas) */
-  const blockM = (sheet, b) => `Table.FirstN(Table.SelectColumns(Table.Skip(${sheet}, ${b.skip}), {${b.columns.map(q).join(", ")}}), each List.NonNullCount(Record.ToList(_)) > 0)`;
+  const blockM = (sheet, b) => `Table.FirstN(Table.SelectColumns(Table.Skip(${sheet}, ${b.skip}), {${b.columns.map(q).join(", ")}}), each List.AnyTrue(List.Transform(Record.FieldValues(_), (celda) => try (if celda is text then Text.Trim(celda) <> "" else celda <> null) otherwise true)))`;
   const loadM = (src, it) => `let\n    Origen = ${src},\n    Navegación = ${it.block ? blockM(`Origen${it.nav}`, it.block) : `Origen${it.nav}`}${it.promote ? `,\n    #"Encabezados promovidos" = Table.PromoteHeaders(Navegación, [PromoteAllScalars=true])\nin\n    #"Encabezados promovidos"` : "\nin\n    Navegación"}`;
+  const titleBlockM = (src, nav) => `let
+    Origen = ${src},
+    Hoja_sheet = Origen${nav},
+    #"Filtrar contenido nulo y espacios en blanco" = (celdas) => List.Select(celdas, (celda) => if celda is text then Text.Trim(celda) <> "" else celda <> null),
+    #"Filas superiores quitadas" = Table.Skip(Hoja_sheet, each try List.IsEmpty(List.Skip(#"Filtrar contenido nulo y espacios en blanco"(Record.FieldValues(_)), 1)) otherwise false)
+in
+    #"Filas superiores quitadas"`;
   const isNavTable = (cols, kindHint) => (cols.includes("Name") && (cols.includes("Data") || cols.includes("Table"))) || (kindHint === "html" && cols.includes("Caption"));
   const isBin = (srcName) => ["Libro de Excel", "Parquet", "PDF"].includes(srcName);
 
@@ -114,12 +121,12 @@ in
   const b64 = async (file) => { const u = new Uint8Array(await file.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
   /* escritorio: cuadro nativo, que da la ruta -> File.Contents (Actualizar relee el archivo). null = cancelado */
-  const pickNative = async (srcName) => (await window.__BINAM_NATIVE__.call("open", { kind: "datafile", types: [{ label: srcName, exts: (ACCEPT[srcName] || "").split(",").filter(Boolean) }] }))?.path || null;
+  const pickNative = async (srcName) => (await window.__BINAM_NATIVE__.call("open", { kind: "datafile", types: [{ label: tr(srcName), exts: (ACCEPT[srcName] || "").split(",").filter(Boolean) }] }))?.path || null;
   /* el navegador no da la ruta: el contenido se copia dentro de la consulta */
-  const COPY_NOTE = "El navegador no da la ruta del archivo: su contenido se copiará dentro del informe y Actualizar no volverá a leer el archivo. Para que se actualice, escribe la ruta completa o usa la app de escritorio.";
+  const COPY_NOTE = tr("El navegador no da la ruta del archivo: su contenido se copiará dentro del informe y Actualizar no volverá a leer el archivo. Para que se actualice, escribe la ruta completa o usa la app de escritorio.");
   const COPY_RE = /(Excel\.Workbook|Csv\.Document|Parquet\.Document|Xml\.Tables|Web\.Page)\(\s*(Binary\.FromText|Text\.ToBinary)\(|Json\.Document\(\s*(Text\.ToBinary\(|")/;
   /* aviso al actualizar: consultas que llevan una copia del archivo (null si ninguna) */
-  const copyNote = (queries) => { const n = (queries || []).filter((x) => COPY_RE.test(x.m || "")).map((x) => x.name); return n.length ? "Actualizar no vuelve a leer el archivo original de: " + n.join(", ") + " (usan una copia guardada en el informe). Vuelve a importarlo para ver los cambios." : null; };
+  const copyNote = (queries) => { const n = (queries || []).filter((x) => COPY_RE.test(x.m || "")).map((x) => x.name); return n.length ? tr("Actualizar no vuelve a leer el archivo original de: ") + n.join(", ") + tr(" (usan una copia guardada en el informe). Vuelve a importarlo para ver los cambios.") : null; };
 
   /* menú Nueva consulta / conectores antiguos: `onFile` recibe la ruta (escritorio) o el File (navegador) */
   function pickAny(srcName, onFile) {
@@ -143,8 +150,8 @@ in
     if (r.src === "PDF") throw new Error(NO.pdf);
     if (r.note) toast(r.note);
     if (r.src === "JSON") {
-      if (file && file.size > 4e6) throw new Error("Archivo demasiado grande para incrustarlo (máx. 4 MB)");
-      const v = await form("JSON", [{ id: "encoding", label: "Origen de archivo", type: "select", options: ENCS, value: "65001" }]);
+      if (file && file.size > 4e6) throw new Error(tr("Archivo demasiado grande para incrustarlo (máx. 4 MB)"));
+      const v = await form("JSON", [{ id: "encoding", label: tr("Origen de archivo"), type: "select", options: ENCS, value: "65001" }]);
       if (!v) return;
       const bin = file ? "Binary.FromText(" + q(await b64(file)) + ", BinaryEncoding.Base64)" : "File.Contents(" + q(path) + ")";
       const load = async () => { await newQuery(pathBase(name), M.json(bin, v.encoding)); await afterLoadDetect(); };
@@ -152,32 +159,44 @@ in
       return load();
     }
     if (r.src === "Texto o CSV") {
-      if (file && file.size > 4e6) throw new Error("Archivo demasiado grande para incrustarlo (máx. 4 MB)");
+      if (file && file.size > 4e6) throw new Error(tr("Archivo demasiado grande para incrustarlo (máx. 4 MB)"));
       if (!file) return importTextPath(r.src, path);
-      return importCsv(await file.text(), name);
+      return importCsv(await readText(file), name);
     }
-    if (file && file.size > 6e6) throw new Error("Archivo demasiado grande para incrustarlo (máx. 6 MB). Escribe su ruta en «Obtener datos».");
+    if (file && file.size > 6e6) throw new Error(tr("Archivo demasiado grande para incrustarlo (máx. 6 MB). Escribe su ruta en «Obtener datos»."));
     const bin = file ? `Binary.FromText(${q(await b64(file))}, BinaryEncoding.Base64)` : `File.Contents(${q(path)})`;
     const label = r.src + ": " + name;
     const base = String(name).replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim() || "Datos";
     if (r.src === "Parquet") { rememberSrc(label, () => importSource(srcName, { file, path })); await newQuery(base, M.parquet(bin)); await afterLoadDetect(); return; }
-    if (r.src === "Libro de Excel") { rememberSrc(label, () => importSource(srcName, { file, path })); await navigate("Navegador: " + base, `Excel.Workbook(${bin}, null, true)`); return; }
+    if (r.src === "Libro de Excel") { rememberSrc(label, () => importSource(srcName, { file, path })); await navigate("Navegador: " + base, excelWorkbookM(bin)); return; }
     if (r.src === "XML" || r.src === "Página web") {
       const k = r.src === "XML" ? "xml" : "html", src = M[k](bin);
       rememberSrc(label, () => importSource(srcName, { file, path }));
       await navigate("Navegador: " + base, src, k);
       return;
     }
-    throw new Error("Este formato se carga desde su propio origen: " + r.src);
+    throw new Error(tr("Este formato se carga desde su propio origen: ") + r.src);
   }
 
   async function importTextPath(src, path) {
     const bin = `File.Contents(${q(path)})`, base = pathBase(path);
     rememberSrc(src + ": " + path, () => importTextPath(src, path));
-    await newQuery(base, `let\n    Origen = Csv.Document(${bin}, [Delimiter=${q(await delimOfPath(path))}, QuoteStyle=QuoteStyle.Csv]),\n    #"Encabezados promovidos" = Table.PromoteHeaders(Origen, [PromoteAllScalars=true])\nin\n    #"Encabezados promovidos"`);
+    const found = await sniffPath(path);
+    await newQuery(base, `let\n    Origen = Csv.Document(${bin}, [Delimiter=${q(found.del)}${found.ansi ? ", Encoding=1252" : ""}, QuoteStyle=QuoteStyle.Csv]),\n    #"Encabezados promovidos" = Table.PromoteHeaders(Origen, [PromoteAllScalars=true])\nin\n    #"Encabezados promovidos"`);
     await afterLoadDetect();
   }
-  const delimOfPath = async (path) => guessDelim(String((await api("POST", "/api/m/run", { m: `#table({"t"}, {{Text.Start(Text.FromBinary(File.Contents(${q(path)})), 4000)}})`, limit: 1 })).rows[0][0]));
+  /* delimitador y codificación de un CSV del disco: sin BOM y con bytes que no son UTF-8 se lee como 1252, como Desktop */
+  const sniffPath = async (path) => {
+    const r = (await api("POST", "/api/m/run", { m: `let t = Text.FromBinary(File.Contents(${q(path)})) in #table({"t", "ansi"}, {{Text.Start(t, 4000), Text.Contains(t, Character.FromNumber(65533))}})`, limit: 1 })).rows[0];
+    return { del: guessDelim(String(r[0])), ansi: r[1] === true };
+  };
+  /* texto de un archivo elegido en el navegador, con la misma regla */
+  const readText = async (file) => {
+    const u = new Uint8Array(await file.arrayBuffer());
+    if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder("utf-16le").decode(u);
+    if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder("utf-16be").decode(u);
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(u); } catch { return new TextDecoder("windows-1252").decode(u); }
+  };
 
-  return { pickNative, delimOfPath, copyNote, COPY_NOTE, ENCS, ACCEPT, SRC_OF, LABEL, NO, EXT_KIND, extOf, sniff, route, M, navItems, loadM, blockM, isNavTable, isBin, head, b64, pickAny, importSource, q };
+  return { pickNative, sniffPath, readText, copyNote, COPY_NOTE, ENCS, ACCEPT, SRC_OF, LABEL, NO, EXT_KIND, extOf, sniff, route, M, navItems, loadM, titleBlockM, blockM, isNavTable, isBin, head, b64, pickAny, importSource, q };
 })();

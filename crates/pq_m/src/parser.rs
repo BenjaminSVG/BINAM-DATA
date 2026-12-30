@@ -66,9 +66,15 @@ pub struct FnDef {
 const KEYWORDS: &[&str] = &["and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta", "not", "null", "or", "otherwise", "section", "shared", "then", "true", "try", "type"];
 
 pub fn lex(src: &str) -> Result<Vec<Tok>, String> {
+    lex_positions(src, None)
+}
+
+fn lex_positions(src: &str, mut positions: Option<&mut Vec<usize>>) -> Result<Vec<Tok>, String> {
     let c: Vec<char> = src.chars().collect();
     let (mut i, mut out) = (0, vec![]);
     while i < c.len() {
+        let start = i;
+        let tokens = out.len();
         let ch = c[i];
         if ch.is_whitespace() {
             i += 1;
@@ -210,7 +216,11 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, String> {
             out.push(Tok::Sym(s));
             i += s.len();
         }
+        if out.len() != tokens {
+            if let Some(positions) = positions.as_deref_mut() { positions.push(start); }
+        }
     }
+    if let Some(positions) = positions { positions.push(c.len()); }
     out.push(Tok::Eof);
     Ok(out)
 }
@@ -235,6 +245,37 @@ pub fn parse(src: &str) -> R<Expr> {
         return Err(format!("unexpected token {:?}", p.peek()));
     }
     Ok(e)
+}
+
+/// Source positions for a top-level let. Expressions keep their original spelling and comments.
+pub struct LetLayout {
+    pub names: Vec<String>,
+    pub last_comma: Option<usize>,
+    pub in_start: usize,
+    pub result_start: usize,
+    pub result_id: Option<String>,
+}
+
+pub fn let_layout(src: &str) -> R<Option<LetLayout>> {
+    let mut offsets = Vec::new();
+    let mut p = P { t: lex_positions(src, Some(&mut offsets))?, i: 0, depth: 1 };
+    if !p.kw("let") {
+        return Ok(None);
+    }
+    let (bindings, last_comma, in_token) = p.let_bindings()?;
+    let result_start = p.i;
+    let result = p.expr()?;
+    if p.peek() != &Tok::Eof {
+        return Err(format!("unexpected token {:?}", p.peek()));
+    }
+    let byte = |token: usize| src.char_indices().nth(offsets[token]).map_or(src.len(), |(i, _)| i);
+    Ok(Some(LetLayout {
+        names: bindings.into_iter().map(|(name, _)| name).collect(),
+        last_comma: last_comma.map(byte),
+        in_start: byte(in_token),
+        result_start: byte(result_start),
+        result_id: if let Expr::Id(name) = result { Some(name) } else { None },
+    }))
 }
 
 impl P {
@@ -289,22 +330,29 @@ impl P {
         r
     }
 
+    fn let_bindings(&mut self) -> R<(Vec<(String, Expr)>, Option<usize>, usize)> {
+        let mut bindings = Vec::new();
+        let mut last_comma = None;
+        loop {
+            let name = self.name()?;
+            self.need("=")?;
+            bindings.push((name, self.expr()?));
+            let token = self.i;
+            if !self.sym(",") {
+                self.needkw("in")?;
+                return Ok((bindings, last_comma, token));
+            }
+            last_comma = Some(token);
+        }
+    }
+
     fn expr_inner(&mut self) -> R<Expr> {
         if self.kw("each") {
             let body = self.expr()?;
             return Ok(Expr::Fn(Rc::new(FnDef { params: vec![("_".into(), false)], ptys: vec![None], ret: None, body })));
         }
         if self.kw("let") {
-            let mut b = vec![];
-            loop {
-                let n = self.name()?;
-                self.need("=")?;
-                b.push((n, self.expr()?));
-                if !self.sym(",") {
-                    break;
-                }
-            }
-            self.needkw("in")?;
+            let (b, _, _) = self.let_bindings()?;
             return Ok(Expr::Let(b, Box::new(self.expr()?)));
         }
         if self.kw("if") {

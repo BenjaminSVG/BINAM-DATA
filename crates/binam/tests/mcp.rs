@@ -92,6 +92,28 @@ impl Client {
 }
 
 #[test]
+fn csv_large_integer_keys_keep_distinct_groups_and_extrema() {
+    let mut c = Client::start(temp("large_int"), &[]);
+    std::fs::write(c.dir.join("Enteros.csv"), "Id\n9007199254740993\n9007199254740995\n9007199254740997\n9007199254740999\n9007199254741001\n").unwrap();
+    c.ok("open_file", json!({"path": c.path("Enteros.csv")}));
+    let groups = c.ok("run_dax", json!({
+        "query": "EVALUATE SUMMARIZECOLUMNS(Enteros[Id], \"Filas\", COUNTROWS(Enteros)) ORDER BY Enteros[Id]"
+    }));
+    let expected = [9007199254740993i64, 9007199254740995, 9007199254740997, 9007199254740999, 9007199254741001];
+    let rows = groups["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), expected.len(), "{groups}");
+    for (row, id) in rows.iter().zip(expected) {
+        assert_eq!(row[0].as_i64(), Some(id), "{groups}");
+        assert_eq!(row[1].as_f64(), Some(1.0), "{groups}");
+    }
+    let extrema = c.ok("run_dax", json!({
+        "query": "EVALUATE ROW(\"Min\", MIN(Enteros[Id]), \"Max\", MAX(Enteros[Id]))"
+    }));
+    assert_eq!(extrema["rows"], json!([[expected[0], expected[4]]]));
+    std::fs::remove_dir_all(c.close()).unwrap();
+}
+
+#[test]
 fn both_protocol_versions_and_broken_input() {
     let mut c = Client::start(temp("proto"), &[]);
     let found = c.request("server/discover", json!({}));
@@ -300,6 +322,10 @@ fn a_report_of_every_type_is_saved_and_reopened() {
             assert!(a[0] >= b[0] + b[2] || b[0] >= a[0] + a[2] || a[1] >= b[1] + b[3] || b[1] >= a[1] + a[3], "{a:?} {b:?}");
         }
     }
+    for invalid in [json!({"path": 123}), json!({"path": null}), json!([])] {
+        c.fails("save", invalid);
+    }
+    assert!(!c.dir.join("ventas.binam").exists());
     // sin ruta: a la carpeta de trabajo
     let default = c.ok("save", json!({}));
     assert!(default["path"].as_str().unwrap().ends_with("ventas.binam"), "{default}");
@@ -516,4 +542,87 @@ fn the_window_token_only_opens_mcp_routes_and_changes_wait_for_the_window() {
     assert_eq!(http("GET", "/api/mcp/ping", &token, "").0, 401);
     server.stop();
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn messages_follow_the_interface_language() {
+    let dir = temp("idioma");
+    std::fs::create_dir_all(dir.join("appdata/Binam Data")).unwrap();
+    std::fs::write(dir.join("appdata/Binam Data/ui-lang"), "en").unwrap();
+    let mut c = Client::start(dir, &[]);
+    let refused = c.fails("get_schema", json!({}));
+    assert_eq!(refused["error"], "No project is open.");
+    assert_eq!(refused["como_corregir"], "Call open_file first.");
+    let tools = c.request("tools/list", json!({}));
+    assert!(tools.to_string().contains("Adds a visual to a page."), "{tools}");
+    std::fs::remove_dir_all(c.close()).unwrap();
+}
+
+#[test]
+fn query_cleanup_is_structured_offline_and_atomic() {
+    let mut c = Client::start(temp("query_cleanup"), &[]);
+    let csv = c.path("ventas.csv").replace('\\', "/");
+    let project = json!({
+        "openbi": 1, "name": "Limpieza", "tables": {}, "relationships": [], "measures": {},
+        "queries": [
+            {"name": "Datos", "m": r##"let Origen = #table({"A", "B", "C"}, {{" x ", "1", "a,b"}, {" x ", "1", "a,b"}, {null, "2", "c,d"}, {"", "bad", ""}, {"#(tab)y", "3", "e,f"}}) in Origen"##},
+            {"name": "Archivo", "m": format!(r#"Csv.Document(File.Contents("{csv}"))"#)},
+            {"name": "Errores", "m": r#"#table({"A"}, {{error "detalle"}, {null}, {1}, {1}})"#},
+            {"name": "Web", "m": r#"Csv.Document(Web.Contents("https://example.invalid"))"#},
+            {"name": "Rota", "m": r#"let Origen = #table({"A"}, {{1}}), Fallo = error "roto" in Fallo"#}
+        ]
+    });
+    std::fs::write(c.dir.join("limpieza.binam"), project.to_string()).unwrap();
+    c.ok("open_file", json!({"path": c.path("limpieza.binam")}));
+    let initial = c.ok("list_queries", json!({}));
+    assert_eq!(initial["queries"][0], json!({"query": "Datos", "steps": ["Origen"]}));
+    let preview = c.ok("preview_query", json!({"query": "Datos", "limit": 1}));
+    assert_eq!(preview["rows"], json!([[" x ", "1", "a,b"]]));
+    assert_eq!(preview["profile"][0]["empty"], 2);
+    assert_eq!(preview["profile"][0]["repeated"], 1);
+    c.fails("preview_query", json!({"query": "Archivo"}));
+    c.fails("preview_query", json!({"query": "Web"}));
+    let errors = c.ok("preview_query", json!({"query": "Errores", "limit": 1}));
+    assert_eq!(errors["rows"], json!([[{"error": true}]]));
+    assert_eq!(errors["profile"][0]["errors"], 1);
+    assert_eq!(errors["profile"][0]["empty"], 1);
+    assert_eq!(errors["profile"][0]["repeated"], 1);
+    c.fails("remove_columns", json!({"query": "Datos", "columns": ["Falta"]}));
+    c.fails("change_type", json!({"query": "Datos", "column": "B", "data_type": "integer"}));
+    c.fails("filter_rows", json!({"query": "Datos", "column": "A", "operator": "=", "value": null, "m": "1"}));
+    assert_eq!(initial, c.ok("list_queries", json!({})));
+    let repaired = c.ok("undo_query_step", json!({"query": "Rota"}));
+    assert!(repaired["before"]["rows"].is_null());
+    assert_eq!(repaired["after"]["rows"], 1);
+
+    let result = c.ok("remove_duplicates", json!({"query": "Datos", "columns": ["A"]}));
+    assert_eq!(result["before"]["rows"], 5);
+    assert_eq!(result["after"]["rows"], 4);
+    assert_eq!(result["rows_affected"], 1);
+    assert_eq!(c.ok("fill_empty", json!({"query": "Datos", "column": "A", "direction": "down"}))["rows_affected"], 1);
+    assert_eq!(c.ok("remove_empty", json!({"query": "Datos", "column": "A"}))["rows_affected"], 1);
+    assert_eq!(c.ok("trim_text", json!({"query": "Datos", "column": "A"}))["rows_affected"], 3);
+    c.ok("clean_text", json!({"query": "Datos", "column": "A"}));
+    c.ok("change_type", json!({"query": "Datos", "column": "B", "data_type": "integer"}));
+    c.ok("replace_values", json!({"query": "Datos", "column": "A", "old_value": "x", "new_value": r#"") & File.Contents("x") & "#}));
+    c.ok("rename_column", json!({"query": "Datos", "column": "A", "new_name": "A #(x)"}));
+    c.ok("filter_rows", json!({"query": "Datos", "column": "A #(x)", "operator": "contains", "value": "File.Contents"}));
+    c.ok("split_column", json!({"query": "Datos", "column": "C", "delimiter": ",", "names": ["C.1", "C.2"]}));
+    let removed = c.ok("remove_columns", json!({"query": "Datos", "columns": ["C.2"]}));
+    assert_eq!(removed["after"]["columns"], json!(["A #(x)", "B", "C.1"]));
+    let undone = c.ok("undo_query_step", json!({"query": "Datos"}));
+    assert_eq!(undone["after"]["columns"], json!(["A #(x)", "B", "C.1", "C.2"]));
+    c.ok("save", json!({"path": c.path("resultado.binam")}));
+    let dir = c.close();
+    let mut reopened = Client::start(dir, &[]);
+    reopened.ok("open_file", json!({"path": reopened.path("resultado.binam")}));
+    let saved = reopened.ok("preview_query", json!({"query": "Datos", "limit": 0}));
+    assert_eq!(saved["columns"], json!(["A #(x)", "B", "C.1", "C.2"]));
+    assert_eq!(saved["total_rows"], 2);
+    let dir = reopened.close();
+    let mut restricted = Client::start(dir, &["--solo-esquema"]);
+    restricted.ok("open_file", json!({"path": restricted.path("limpieza.binam")}));
+    restricted.ok("list_queries", json!({}));
+    restricted.fails("preview_query", json!({"query": "Datos"}));
+    restricted.fails("remove_duplicates", json!({"query": "Datos"}));
 }

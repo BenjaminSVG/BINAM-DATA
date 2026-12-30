@@ -39,7 +39,7 @@ enum Axis {
 fn num(v: &Value) -> Cell {
     match v {
         Value::Int(n) => Some(*n as f64),
-        Value::Num(n) => Some(*n),
+        Value::Num(n) | Value::Currency(n) => Some(*n),
         Value::Bool(b) => Some(*b as u8 as f64),
         _ => None,
     }

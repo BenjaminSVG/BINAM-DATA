@@ -68,15 +68,16 @@ try {
   check(await back.getAttribute("aria-disabled"), "false", "Atrás con historial");
   await back.dispatchEvent("keydown", { key: "Enter", ctrlKey: true });
   check(await p.evaluate(() => page().id), initialPage, "Ctrl+Enter vuelve a la página anterior");
-  const events = await p.evaluate(() => {
+  const events = await p.evaluate(async () => {
     const events = [];
-    const open = window.open, confirm = window.confirm;
+    const open = window.open, confirm = DLG.confirm;
     window.open = (...args) => events.push(args);
     for (const [url, accept] of [["javascript:0", true], ["data:text/plain,hi", true], ["https://example.test/", false], ["https://example.test/", true]]) {
-      window.confirm = () => { events.push("confirm"); return accept; };
+      DLG.confirm = async () => { events.push("confirm"); return accept; };
       R3.runAction({ action: { type: "url", target: url } });
+      await new Promise((done) => setTimeout(done));
     }
-    window.open = open; window.confirm = confirm;
+    window.open = open; DLG.confirm = confirm;
     return events;
   });
   check(events, ["confirm", "confirm", ["https://example.test/", "_blank", "noopener"]], "URL con confirmación y solo HTTP(S)");

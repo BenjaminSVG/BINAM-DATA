@@ -12,10 +12,30 @@ const xlsx = path.join(work, "bloques.xlsx"), db = path.join(work, "fk.db");
 fs.rmSync(db, { force: true });
 execFileSync("python", ["-I", "-c", `
 import openpyxl, sqlite3, sys
-wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Informe'
-rows = [['Ventas 2026'], ['Producto', 'Cantidad'], ['A', 1], ['B', 2], [], ['Ciudad', 'Total'], ['Lima', 5]]
-for r in rows: ws.append(r)
-c = wb.create_sheet('Limpia'); c.append(['x', 'y']); c.append([1, 2])
+from openpyxl.worksheet.table import Table
+wb = openpyxl.Workbook()
+vertical = wb.active
+vertical.title = 'Vertical'
+for row in [['Producto', 'Cantidad'], ['A', 1], ['B', 2], ['C', 3], [' '],
+            ['Ciudad', 'Total'], ['Lima', 5], ['Quito', 6], [],
+            ['Mes', 'Total'], ['Enero', 7]]:
+    vertical.append(row)
+lado = wb.create_sheet('Lado')
+for row in [['A', 'B', None, 'C', 'D'], [1, 2, None, 3, 4], [5, 6, None, 7, 8]]:
+    lado.append(row)
+titulo = wb.create_sheet('Titulo')
+for row in [['Reporte anual'], [], ['Año', 'Total'], [2025, 12], [2026, 15]]:
+    titulo.append(row)
+limpia = wb.create_sheet('Limpia')
+for row in [['A', 'B'], [1, 2], [3, 4]]:
+    limpia.append(row)
+definida = wb.create_sheet('Definida')
+for row in [['Ventas'], [], ['Producto', 'Total'], ['A', 1], ['B', 2]]:
+    definida.append(row)
+definida.add_table(Table(displayName='VentasDefinidas', ref='A3:B5'))
+for i, row in enumerate([['Otro', 'Total'], ['C', 3], ['D', 4]], start=3):
+    for j, value in enumerate(row, start=4):
+        definida.cell(i, j, value)
 wb.save(sys.argv[1])
 d = sqlite3.connect(sys.argv[2])
 d.executescript('create table cliente(id integer primary key); create table pedido(id integer primary key, c int references Cliente(id)); create table linea(id int, p int references pedido(id)); create table suelta(x int); insert into cliente values(1);')
@@ -44,19 +64,37 @@ const run = (m) => p.evaluate((m) => api("POST", "/api/m/run", { m, limit: 50 })
 await p.goto(url);
 await p.waitForSelector("#menutabs .mt");
 
-/* ---- Excel: dos bloques con un título encima; la hoja limpia no se sugiere ---- */
+/* ---- Excel: libro de referencia de Desktop 2.161 ---- */
 await open("Libro de Excel", xlsx);
-await p.waitForSelector('.gdf-leaf[data-item="Tabla 2"]');
 const nodes = await p.locator(".gdf-node .gdf-tn").allInnerTexts();
-check(nodes.join("|") === "Libro de Excel|Tablas sugeridas" && (await p.locator('.gdf-leaf[data-item="Tabla 3"]').count()) === 0, "dos tablas sugeridas, ninguna de la hoja limpia: " + nodes.join("|"));
-await box("Tabla 1").check(); await settle(800);
+const suggestions = ["Reporte anual (Titulo)", "Tabla 1 (Vertical)", "Tabla 2 (Vertical)", "Tabla 3 (Lado)", "Tabla 4 (Lado)"];
+const actual = (await p.locator(".gdf-leaf[title^='Hoja:'] span").allInnerTexts()).filter(Boolean); // el icono también es un span
+check(nodes.join("|") === "Libro de Excel|Tablas sugeridas" && actual.join("|") === suggestions.join("|"), "cinco sugerencias en orden: " + actual.join("|"));
+check(await box("VentasDefinidas").count() === 1, "la tabla definida aparece en el libro");
+check((await p.locator('.gdf-leaf[title="Hoja: Definida"]').count()) === 0, "la hoja con una tabla definida y un rango aparte no genera sugerencias");
+await box("Tabla 1 (Vertical)").check();
+await p.waitForSelector(".gdf-grid tbody tr");
 const th = await p.locator(".gdf-grid th").allInnerTexts();
-check(th.length === 2 && th[0].includes("Producto") && (await p.locator(".gdf-grid tbody tr").count()) === 2, "vista previa: encabezados sin el título y 2 filas: " + th.join(","));
-await box("Tabla 2").check(); await settle(500);
-await p.click("#gdf-load"); await loaded("Tabla 1"); await loaded("Tabla 2");
-const m1 = await queryM("Tabla 1"), r1 = await run(m1), r2 = await run(await queryM("Tabla 2"));
-check(m1.includes("Table.Skip(") && m1.includes("Table.SelectColumns(") && JSON.stringify(r1.rows) === '[["A",1],["B",2]]', "la consulta reproduce el primer bloque: " + JSON.stringify(r1.rows));
-check(JSON.stringify(r2.rows) === '[["Lima",5]]' && r2.columns.join() === "Ciudad,Total", "y el segundo: " + JSON.stringify(r2));
+check(th.length === 2 && th.every((name, i) => name.endsWith("Column" + (i + 1))) && (await p.locator(".gdf-grid tbody tr").count()) === 4, "vista previa con encabezados genéricos y cuatro filas");
+await box("Tabla 2 (Vertical)").check();
+await box("Reporte anual (Titulo)").check();
+await p.waitForSelector(".gdf-grid tbody tr");
+check((await p.locator(".gdf-grid tbody tr").first().innerText()).includes("Año"), "la vista previa omite el título y conserva la fila de encabezados");
+await p.click("#gdf-load");
+for (const n of ["Tabla 1 (Vertical)", "Tabla 2 (Vertical)", "Reporte anual (Titulo)"]) await loaded(n);
+const m1 = await queryM("Tabla 1 (Vertical)"), r1 = await run(m1), r2 = await run(await queryM("Tabla 2 (Vertical)"));
+check(m1.includes("Table.Skip(") && m1.includes("Table.SelectColumns(") && JSON.stringify(r1.rows) === '[["Producto","Cantidad"],["A",1],["B",2],["C",3]]', "la consulta reproduce el primer bloque: " + JSON.stringify(r1.rows));
+check(JSON.stringify(r2.rows) === '[["Ciudad","Total"],["Lima",5],["Quito",6]]' && r2.columns.join() === "Column1,Column2", "el segundo bloque conserva la fila de encabezados: " + JSON.stringify(r2));
+const mt = await queryM("Reporte anual (Titulo)"), rt = await run(mt);
+check(mt.includes("[DelayTypes=false, ReadNumericDates=true]") && mt.includes("Table.Skip(Hoja_sheet, each try") && rt.columns.join() === "Column1,Column2" && JSON.stringify(rt.rows) === '[["Año","Total"],[2025,12],[2026,15]]', "la consulta salta dinámicamente el título: " + JSON.stringify(rt));
+
+/* ---- importar una hoja con el nombre de una tabla que ya existe no la reemplaza ---- */
+await p.evaluate(async () => { await api("POST", "/api/import/csv?name=Limpia", "propia\n1\n2\n3"); await loadAll(); });
+await open("Libro de Excel", xlsx);
+await box("Limpia").check(); await p.waitForSelector(".gdf-grid tbody tr");
+await p.click("#gdf-load"); await loaded("Limpia1");
+const kept = await p.evaluate(() => S.model.tables.find((t) => t.name === "Limpia").columns.map((c) => c.name));
+check(kept.join() === "propia", "la tabla existente se conserva y la nueva es «Limpia1»: " + kept.join());
 
 /* ---- SQLite: claves foráneas, un salto por pulsación ---- */
 await open("SQLite", db);

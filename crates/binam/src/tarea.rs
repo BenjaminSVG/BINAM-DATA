@@ -178,6 +178,9 @@ pub fn autorizar(datos: &Path, ruta: &Path, pedido: &Json) -> Result<String, Str
     }
     let bytes = actualizar::leer(&ruta).map_err(|f| f.mensaje)?;
     let documento: Json = serde_json::from_slice(&bytes).map_err(|_| "El archivo no es un proyecto .binam válido.")?;
+    if crate::proteccion::es_protegido(&documento) {
+        return Err(crate::proteccion::PROTEGIDO.into());
+    }
     let mut necesarias: Vec<String> = fuentes(&documento)?.into_iter().map(|f| f.valor).collect();
     let mut aprobadas: Vec<String> = pedido["aprobados"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
     necesarias.sort();

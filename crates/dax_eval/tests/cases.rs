@@ -10,7 +10,7 @@ fn same(got: &Result<Value, Unsupported>, exp: &Json) -> bool {
         (Ok(Value::Blank), Json::Null) => true,
         (Ok(Value::Int(g)), Json::Number(e)) if e.is_i64() => e.as_i64() == Some(*g),
         (Ok(Value::Int(g)), Json::Number(e)) => e.as_f64() == Some(*g as f64),
-        (Ok(Value::Num(g)), Json::Number(e)) => {
+        (Ok(Value::Num(g) | Value::Currency(g)), Json::Number(e)) => {
             let e = e.as_f64().unwrap();
             (g - e).abs() <= 1e-9 * e.abs().max(1.0)
         }

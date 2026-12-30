@@ -17,7 +17,7 @@ pub use sql::{sql_origin, with_cancel};
 pub(crate) use sql::{cancelled, current_cancel, SqlNetwork};
 
 mod stream;
-pub use stream::{fixed_json_post, OutboundCancel};
+pub use stream::{fixed_json_post, github_request, Auth, OutboundCancel};
 mod tiles;
 pub use tiles::{TileBatch, TileReply, AZURE_MAPS_ORIGIN};
 

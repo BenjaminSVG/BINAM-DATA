@@ -128,14 +128,24 @@ const fonts = await p.evaluate((id) => [...document.querySelectorAll(`.visual[da
 check(fonts.length > 0 && fonts.every((x) => /rgb\(170, 0, 0\)|rgb\(0, 0, 170\)/.test(x)), "contiene / no contiene cubren todas las filas (color de fuente)");
 if (tinfo) {
   const dcol = tinfo[1];
-  const dates = await p.evaluate((a) => [...document.querySelectorAll(`.visual[data-id="${a.id}"] tbody tr`)].map((tr) => tr.children[1].textContent), { id: idt });
-  const sample = dates.find((d) => /\d{4}-\d{2}-\d{2}/.test(d)), iso = sample ? sample.match(/\d{4}-\d{2}-\d{2}/)[0] : null;
-  check(!!iso, "la tabla muestra fechas reconocibles (" + sample + ")");
-  if (iso) {
+  const { dates, locale } = await p.evaluate((id) => ({
+    dates: [...document.querySelectorAll(`.visual[data-id="${id}"] tbody tr`)].map((tr) => tr.children[1].textContent),
+    locale: NUM_LOC,
+  }), idt);
+  const regional = new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+  const order = regional.formatToParts(new Date("2024-12-31")).filter((part) => part.type !== "literal").map((part) => part.type);
+  const sample = dates.find((date) => date.match(/\d+/g)?.length === 3);
+  const parts = sample?.match(/\d+/g);
+  const iso = parts && ["year", "month", "day"].map((type) => parts[order.indexOf(type)]).join("-");
+  const day = new Date(iso + "T00:00:00Z");
+  const recognized = Number.isFinite(day.getTime()) && regional.format(day) === sample;
+  check(recognized, "la tabla muestra fechas en formato regional (" + sample + ")");
+  if (recognized) {
     await setCf(idt, [{ col: dcol, kind: "rules", target: "bg", empty: "none", rules: [{ type: "date", op: ">=", value: iso, op2: "<=", value2: iso, color: "#00ff00" }] }]); await settle(900);
     const res = await p.evaluate((a) => [...document.querySelectorAll(`.visual[data-id="${a.id}"] tbody tr`)].map((tr) => [tr.children[1].textContent, tr.children[1].style.background]), { id: idt });
-    const want = res.filter((x) => x[0].includes(iso)).length, got = res.filter((x) => /0,\s*255,\s*0|#00ff00/i.test(x[1])).length;
-    check(want > 0 && got === want, "regla de fecha (entre dos fechas iguales): solo pinta " + iso + " (" + got + "/" + want + ")");
+    const want = dates.filter((date) => date === sample).length;
+    const painted = res.filter((x) => /0,\s*255,\s*0|#00ff00/i.test(x[1]));
+    check(want > 0 && painted.length === want && painted.every(([date]) => date === sample), "regla de fecha (entre dos fechas iguales): solo pinta " + sample + " (" + painted.length + "/" + want + ")");
   }
 } else console.log("INFO sin columna de fecha en el modelo de ejemplo: regla de fecha solo cubierta por la prueba pura");
 // puras: motor de reglas

@@ -109,6 +109,7 @@ const ids = await p.evaluate(() => {
   const col = { table: "Grupo de cálculo", column: "Columna de grupo de cálculo" };
   const sl = addVisual("slicer"); addField({ kind: "column", ...col, type: "text" }, sl); sl.format = { ...sl.format, slicer: { ...(sl.format.slicer || {}), style: "list" } };
   const cd = addVisual("card"); addField({ kind: "measure", name: "Unidades" }, cd);
+  cd.format.numbers = { ...cd.format.numbers, units: "none" };
   const mx = addVisual("matrix");
   addField({ kind: "column", table: "Productos", column: "Categoria", type: "text" }, mx);
   mx.fields.series = [{ ...col }];
@@ -125,7 +126,7 @@ const c0 = await cardTxt();
 await p.evaluate((id) => { const v = visual(id); v.selected = ["Nombrado"]; saveReport(); refreshOthers(v); }, ids.sl);
 await settle(1500);
 const c1 = await cardTxt();
-check(c0 !== c1 && c1.replace(/\D/g, "").startsWith(String(10 * base).slice(0, 3)), `la tarjeta cambia al elegir «Nombrado» (${c0} → ${c1})`);
+check(c0.replace(/\D/g, "") === String(base) && c1.replace(/\D/g, "") === String(10 * base), `la tarjeta cambia al elegir «Nombrado» (${c0} → ${c1})`);
 await p.evaluate((id) => { const v = visual(id); v.selected = []; saveReport(); refreshOthers(v); }, ids.sl);
 await settle(800);
 const mtx = await p.locator(`.visual[data-id="${ids.mx}"] table`).innerText();

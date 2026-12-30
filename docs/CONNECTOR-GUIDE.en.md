@@ -1,6 +1,6 @@
 # Binam Data connector guide
 
-Connect `binam-data-mcp.exe` to Claude Code or Claude Desktop to build reports, query figures, and work with local Excel, text, and report files using natural language.
+Connect `binam-data-mcp.exe` to Claude Code, Claude Desktop, or Codex to build reports, query figures, and work with local Excel, text, and report files using natural language.
 
 The Spanish guide records automated connector tests. A full session with a real AI model is still pending. See [What remains untested](#9-what-remains-untested).
 
@@ -15,7 +15,7 @@ Install Binam Data using `BinamData-Setup.exe`. The portable package extracts to
 
 Leave the connector beside `BinamData.exe` and `binam-data-convert.exe`. It uses the application to open reports and the converter to work with PBIX and PBIT formats.
 
-## 2. Set up Claude Code or Claude Desktop
+## 2. Set up Claude Code, Claude Desktop, or Codex
 
 Run the following in PowerShell. Substitute your installation path if needed. The command prints configuration for that executable and makes no changes.
 
@@ -48,9 +48,18 @@ claude mcp add --scope user binam-data -- "$env:LOCALAPPDATA\Programs\Binam Data
 }
 ~~~
 
+### Codex
+
+Register the connector in PowerShell using your installation path. Check that `binam-data` appears in the list, then start a new Codex session. [Codex MCP documentation](https://developers.openai.com/codex/mcp/)
+
+~~~powershell
+codex mcp add binam-data -- "$env:LOCALAPPDATA\Programs\Binam Data\binam-data-mcp.exe"
+codex mcp list
+~~~
+
 ### Connector options
 
-Append options to the Claude Code command or add them as separate strings in the Claude Desktop `args` array.
+Append options to the Claude Code or Codex command, or add them as separate strings in the Claude Desktop `args` array.
 
 | Option | Effect |
 |---|---|
@@ -58,13 +67,20 @@ Append options to the Claude Code command or add them as separate strings in the
 | `--solo-esquema` | Returns structure only. Disables `run_dax` and omits row counts, sample values, and blank counts. |
 | `--ocultar "Table[Column]"` | Marks a column as sensitive for file-based use, for example with CSV or Excel. Repeat for more columns. Use in-app marks for the open-window connection. |
 
-### Optional Claude skill
+### Optional skill for Claude Code and Codex
 
 ~~~powershell
 & "$env:LOCALAPPDATA\Programs\Binam Data\binam-data-mcp.exe" --instalar-skill
 ~~~
 
-This copies the usage guide to `$CLAUDE_CONFIG_DIR\skills\binam-data\SKILL.md` or, if the variable is unset, `~\.claude\skills\binam-data\SKILL.md`. It preserves an existing modified skill. The connector works without the skill.
+This installs the bundled Spanish skill for Claude Code and preserves an existing modified skill. To install manually, choose [English](../skills/binam-data/SKILL.en.md) or [Spanish](../skills/binam-data/SKILL.md) and save the file as `SKILL.md` at one of the paths below. Review any differences before replacing an existing copy.
+
+| Client | Skill path |
+|---|---|
+| Claude Code | `$CLAUDE_CONFIG_DIR\skills\binam-data\SKILL.md` or `~\.claude\skills\binam-data\SKILL.md` |
+| Codex | `~\.agents\skills\binam-data\SKILL.md` for your account or `.agents\skills\binam-data\SKILL.md` in the repository |
+
+Try asking “Open this CSV and verify total sales by region.” In Codex, use `$binam-data` to invoke the skill explicitly. Claude Desktop can use the connector through its MCP configuration.
 
 ## 3. Allowed folders and OneDrive
 

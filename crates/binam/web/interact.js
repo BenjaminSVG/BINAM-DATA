@@ -17,9 +17,9 @@
 .rh[data-h=ne]{top:-4px;right:-4px;cursor:nesw-resize}.rh[data-h=nw]{top:-4px;left:-4px;cursor:nwse-resize}.rh[data-h=se]{bottom:-4px;right:-4px;cursor:nwse-resize}.rh[data-h=sw]{bottom:-4px;left:-4px;cursor:nesw-resize}
 .visual{overflow:visible!important}.visual.msel{border-color:var(--ink,#252423)!important;box-shadow:0 0 0 1px var(--ink,#252423)!important}
 .vicons{position:absolute;top:2px;right:4px;display:none;gap:2px;z-index:5;background:rgba(255,255,255,.92);border:1px solid var(--line,#e1dfdd);padding:1px 2px}
-.visual:hover .vicons,.visual.sel .vicons{display:flex}.vicons button{border:0;background:none;cursor:pointer;font-size:12px;padding:0 3px;line-height:16px}.vicons button:hover{background:#edebe9}
+.visual:is(.sel,:hover,:focus-visible,:has(.vicons :focus-visible)) .vicons{display:flex}.vicons button{border:0;background:none;cursor:pointer;font-size:12px;padding:0 3px;line-height:16px}.vicons button:hover{background:#edebe9}
 .ix-guide{position:absolute;background:#e8590c;z-index:50;pointer-events:none}.ix-marq{position:absolute;border:1px solid #0078d4;background:rgba(0,120,212,.12);z-index:50;pointer-events:none}
-.visual.locked .vh{cursor:default}.ix-focusing .visual:not(.ix-focus){visibility:hidden}.visual.ix-focus{z-index:40}
+.visual.locked :is(.vh,.pbi-title-extras){cursor:default}.ix-focusing .visual:not(.ix-focus){visibility:hidden}.visual.ix-focus{z-index:40}
 .ix-spotting .visual:not(.ix-spot){opacity:.25}.ix-back{position:absolute;left:8px;top:8px;z-index:60;border:1px solid var(--line2,#c8c6c4);background:var(--panel);padding:3px 10px;cursor:pointer;font-size:12px}
 .ix-rz{position:absolute;top:0;right:0;width:6px;height:100%;cursor:col-resize;z-index:2}
 .pg.ix-drag{opacity:.5}.pg.hid{opacity:.55;font-style:italic}.pg-edit{font:inherit;width:90px}
@@ -53,7 +53,7 @@
       const v = visual(el.dataset.id); if (!v) return;
       el.classList.toggle("locked", !!v.locked);
       el.append(...["n", "s", "e", "w", "ne", "nw", "se", "sw"].map((d) => h("i", { class: "rh", "data-h": d })));
-      const ib = [h("button", { "data-i": "focus", "data-tip": "Modo de enfoque", "aria-label": "Modo de enfoque" }, "⤢"), h("button", { "data-i": "more", "data-tip": "Más opciones", "aria-label": "Más opciones" }, "…")], vt = el.querySelector(".vtools");
+      const ib = [h("button", { "data-i": "focus", "data-tip": "Modo de enfoque", "aria-label": tr("Modo de enfoque") }, "⤢"), h("button", { "data-i": "more", "data-tip": "Más opciones", "aria-label": tr("Más opciones") }, "…")], vt = el.querySelector(".vtools");
       if (vt) { vt.classList.add("vicons"); vt.prepend(...ib); } else el.append(h("div", { class: "vicons" }, ...ib)); // share the drill bar when the visual has one
       if (S.multi.size > 1 && S.multi.has(v.id)) el.classList.add("msel", "sel");
       if (IX.focusId === v.id) enterFocusStyle(el, v);
@@ -88,6 +88,7 @@
   function startDrag(e, mode, dir) {
     const vs = mode === "move" ? vis().filter((v) => !v.locked) : [visual(e.target.closest(".visual").dataset.id)];
     if (!vs.length || vs[0].locked) return;
+    TIP.hide();
     const o = vs.map((v) => [v, v.x, v.y, v.w, v.h]), sx = e.clientX, sy = e.clientY, z = zf(), W = cw(), skip = new Set(vs.map((v) => v.id)), B = bbox(vs);
     const lockedRatio = mode === "resize" && aspectLocked(vs[0]) && B.w > 0 && B.h > 0;
     let moved = false;
@@ -141,7 +142,13 @@
     };
     const up = () => {
       removeEventListener("mousemove", mv); removeEventListener("mouseup", up); box.remove();
-      if (moved) IX.select([...base, ...hit]); else if (!add) { if (S.cross) { S.cross = null; S.multi = new Set(); renderCanvas(); } S.multi = new Set(); }
+      if (moved) IX.select([...base, ...hit]);
+      else if (!add) {
+        const hadCross = !!S.cross;
+        S.cross = null;
+        IX.select([]);
+        if (hadCross) renderCanvas();
+      }
     };
     addEventListener("mousemove", mv); addEventListener("mouseup", up);
   }
@@ -149,7 +156,7 @@
   const canvasWrap = () => $("#canvaswrap");
   canvasWrap().addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
-    const rh = e.target.closest(".rh"), vh = e.target.closest(".vh"), ve = e.target.closest(".visual");
+    const rh = e.target.closest(".rh"), vh = e.target.closest(".vh,.pbi-title-extras"), ve = e.target.closest(".visual");
     if (rh) { e.preventDefault(); e.stopPropagation(); const id = ve.dataset.id; if (S.sel !== id || S.multi.size > 1) IX.select([id], id); startDrag(e, "resize", rh.dataset.h); return; }
     if (ve && (e.ctrlKey || e.metaKey || e.shiftKey) && (vh || e.target === ve || e.shiftKey && !e.target.closest(".mk"))) { e.preventDefault(); e.stopPropagation(); IX.toggle(ve.dataset.id); return; }
     if (vh) {
@@ -244,7 +251,7 @@
   IX.brushToggle = () => {
     if (IX.brush) return brushLeave();
     const v = S.multi.size > 1 ? null : S.sel && visual(S.sel); if (!v) return;
-    IX.brush = { src: v.id }; document.body.classList.add("ix-brush"); IX.syncClip(); toast("Copiar formato: haz clic en otro objeto visual (Esc cancela)");
+    IX.brush = { src: v.id }; document.body.classList.add("ix-brush"); IX.syncClip(); toast(tr("Copiar formato: haz clic en otro objeto visual (Esc cancela)"));
   };
   // Propiedades aplicables: mismo tipo = todo el formato; tipos distintos = solo las secciones/propiedades que el esquema del destino también tiene. Nunca el texto del título (contenido), campos, datos, posición ni tamaño.
   IX.applyFormat = (src, dst) => {
@@ -262,7 +269,7 @@
     if (!el || e.target.closest(".ix-menu")) return;
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
     const dst = visual(el.dataset.id), src = visual(IX.brush.src); brushLeave();
-    if (dst && src && dst.id !== src.id) { IX.applyFormat(src, dst); saveReport(); renderCanvas(); IX.select([dst.id]); toast("Formato aplicado"); } else if (dst) IX.select([dst.id]);
+    if (dst && src && dst.id !== src.id) { IX.applyFormat(src, dst); saveReport(); renderCanvas(); IX.select([dst.id]); toast(tr("Formato aplicado")); } else if (dst) IX.select([dst.id]);
     const eat = (c) => { c.stopPropagation(); c.preventDefault(); }; document.addEventListener("click", eat, true); setTimeout(() => document.removeEventListener("click", eat, true), 300);
   }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && IX.brush) { e.stopPropagation(); brushLeave(); } }, true);
@@ -289,7 +296,7 @@
     let pos = B[P]; for (const v of vs) { v[P] = Math.round(pos); pos += v[Z] + gap; }
     save();
   };
-  function enterFocusStyle(el, v) { el.classList.add("ix-focus"); Object.assign(el.style, { left: "0px", top: "0px", width: PAGE_W - 6 + "px", height: Math.max(PAGE_MIN_H, pageHeight()) - 6 + "px" }); if (!el.querySelector(".ix-back")) el.append(h("button", { class: "ix-back", onclick: (e) => { e.stopPropagation(); A.unfocus(); } }, "← Volver al informe")); }
+  function enterFocusStyle(el, v) { el.classList.add("ix-focus"); Object.assign(el.style, { left: "0px", top: "0px", width: PAGE_W - 6 + "px", height: Math.max(PAGE_MIN_H, pageHeight()) - 6 + "px" }); if (!el.querySelector(".ix-back")) el.append(h("button", { class: "ix-back", onclick: (e) => { e.stopPropagation(); A.unfocus(); } }, tr("← Volver al informe"))); }
   A.focus = (id) => { IX.focusId = id; IX.spot = null; renderCanvas(); };
   A.unfocus = () => { const v = visual(IX.focusId); if (v) delete v._asTable; IX.focusId = null; renderCanvas(); };
   A.spot = (id) => { IX.spot = IX.spot === id ? null : id; renderCanvas(); };
@@ -298,7 +305,7 @@
     try {
       const r = await api("POST", "/api/query", { ...queryFor(v), limit: 100000 }), esc = (x) => { const s = x == null ? "" : String(x); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const csv = "﻿" + [r.columns, ...r.rows].map((row) => row.map(esc).join(",")).join("\r\n");
-      if (await saveFile((fo(v, "title", "text") || v.type).replace(/[^\w\- áéíóúñ]/g, "") + ".csv", "text/csv", csv) && !window.__BINAM_NATIVE__) toast("Datos exportados");
+      if (await saveFile((fo(v, "title", "text") || v.type).replace(/[^\w\- áéíóúñ]/g, "") + ".csv", "text/csv", csv) && !window.__BINAM_NATIVE__) toast(tr("Datos exportados"));
     } catch (e) { toast(e.message, true); }
   };
 
@@ -316,8 +323,8 @@
   };
   const ptFilterTxt = (pv) => pv.filters.map((f) => (f.values && f.values.length ? `${f.column || f.table + "." + (f.column || "")} es ${f.values.map(String).join(", ")}` : f.column || "")).filter(Boolean).join(" · ") || "—";
   A.ptable = async (v, pt) => {
-    const g = window.M5 && M5.curG(v); if (!g) return toast("Este objeto visual no tiene un campo de datos", true);
-    const cols = ptCols(v); if (!cols.length) return toast("Este objeto visual no tiene columnas de tabla", true);
+    const g = window.M5 && M5.curG(v); if (!g) return toast(tr("Este objeto visual no tiene un campo de datos"), true);
+    const cols = ptCols(v); if (!cols.length) return toast(tr("Este objeto visual no tiene columnas de tabla"), true);
     const pv = colType(g.table, g.column) === "number" ? +pt : pt;
     const filters = [...filtersFor(v), { table: g.table, column: g.column, values: [pv] }];
     try {
@@ -326,20 +333,50 @@
       renderCanvas(); renderViz();
     } catch (e) { toast(e.message, true); }
   };
+  /* «Ver registros» (documentado: elegir un punto de datos y ver las filas de detrás): todas las columnas de la tabla de los valores, con los filtros del punto, de las segmentaciones y de la selección cruzada.
+     El motor devuelve filas distintas: dos filas idénticas en todo se ven como una (se avisa en el cuadro). */
+  const RECORDS = 1000;
+  const factTable = (v) => {
+    const f = (v.fields.values || []).concat(v.fields.y2 || [], v.fields.x || [], v.fields.y || []);
+    const col = f.find((x) => x.table), mea = f.find((x) => x.type === "measure");
+    return col?.table || S.model.measures.find((m) => m.name === mea?.name)?.home || M5.curG(v)?.table;
+  };
+  A.records = async (v, pt) => {
+    const g = M5.curG(v), t = tableOf(factTable(v)); if (!g || !t) return toast(tr("Este objeto visual no tiene un campo de datos"), true);
+    const cols = t.columns.map((c) => [t.name, c.name]), pv = colType(g.table, g.column) === "number" ? +pt : pt;
+    try {
+      const r = await api("POST", "/api/query", { groups: cols, measures: [], filters: [...filtersFor(v), { table: g.table, column: g.column, values: [pv] }], limit: RECORDS });
+      const tbl = h("table", { class: "grid rec-t", style: "font-size:12px;border-collapse:collapse" },
+        h("thead", {}, h("tr", {}, r.columns.map((x) => h("th", { style: "text-align:left;padding:2px 10px" }, x)))),
+        h("tbody", {}, r.rows.map((row) => h("tr", {}, row.map((x) => h("td", { class: typeof x === "number" ? "num" : "", style: "padding:2px 10px" }, x == null ? "" : String(x)))))));
+      const m = ACT.dlg(tr("Ver registros"), [h("p", { class: "rec-n" }, `${g.column}: ${pt} · ${t.name} · ` + (r.truncated ? tr("primeras {0} filas", r.rows.length) : tr("{0} filas", r.rows.length))), h("p", { class: "muted" }, tr("Las filas idénticas en todas las columnas se muestran una sola vez.")), h("div", { style: "max-height:50vh;max-width:80vw;overflow:auto" }, tbl)], [], "wide");
+      m.querySelector(".md-f").append(h("span", { class: "sp" }), h("button", { class: "primary", onclick: () => m.remove() }, tr("Cerrar")));
+    } catch (e) { toast(e.message, true); }
+  };
+  ACT.seerecords = () => {
+    const v = S.sel && visual(S.sel); if (!v) return toast(tr("Selecciona un objeto visual"), true);
+    if (S.cross?.vid === v.id) return A.records(v, S.cross.values[0]);
+    IX.recordsFor = v.id; toast(tr("Haz clic en un punto de datos para ver sus registros"));
+  };
+  const tc = window.toggleCross;
+  window.toggleCross = function (v, val) {
+    if (IX.recordsFor === v.id) { IX.recordsFor = null; return A.records(v, val); }
+    return tc.apply(this, arguments);
+  };
   A.ptExport = async () => {
     const pv = IX.ptview; if (!pv) return;
     try {
       const base = ((window.fo && fo(pv.v, "title", "text")) || "data").replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]/g, "").trim() || "data"; // nombre con título: no medido
       const csv = window.OBX ? OBX.csvText(pv.cols, pv.rows) : "﻿" + [pv.cols, ...pv.rows].map((r) => r.map((x) => { const s = x == null ? "" : String(x); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(",") + "\r\n").join("");
-      if (await saveFile(base + ".csv", "text/csv", csv) && !window.__BINAM_NATIVE__) toast("Datos exportados");
+      if (await saveFile(base + ".csv", "text/csv", csv) && !window.__BINAM_NATIVE__) toast(tr("Datos exportados"));
     } catch (e) { toast(e.message, true); }
   };
   const DESK_LINES0 = 30000; // mismo tope que la exportación de Desktop (notes/41 A)
   function ptRender() {
     const c = $("#canvas"), pv = IX.ptview, v = pv.v;
     c.replaceChildren();
-    const back = h("button", { class: "primary", onclick: () => { IX.ptview = null; renderCanvas(); renderViz(); } }, "← Volver al informe");
-    const more = h("button", { "data-i": "more", "data-tip": "Más opciones", "aria-label": "Más opciones", onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); IX.menu(r.left, r.bottom + 2, [{ t: "Exportar datos", fn: () => A.ptExport() }]); } }, "…");
+    const back = h("button", { class: "primary", onclick: () => { IX.ptview = null; renderCanvas(); renderViz(); } }, tr("← Volver al informe"));
+    const more = h("button", { "data-i": "more", "data-tip": "Más opciones", "aria-label": tr("Más opciones"), onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); IX.menu(r.left, r.bottom + 2, [{ t: tr("Exportar datos"), fn: () => A.ptExport() }]); } }, "…");
     const tbl = h("table", { class: "grid", style: "font-size:12px;border-collapse:collapse" },
       h("thead", {}, h("tr", {}, pv.cols.map((x) => h("th", { style: "text-align:left;padding:2px 10px;border-bottom:1px solid #bbb" }, x)))),
       h("tbody", {}, pv.rows.map((row) => h("tr", {}, row.map((x) => h("td", { class: typeof x === "number" ? "num" : "", style: "padding:2px 10px" }, x == null ? "" : String(x)))))));
@@ -367,7 +404,7 @@
     const g = v.fields.groups || [], names = [g[0]?.column || "Categoría", ...(v.fields.values || []).map((f) => (f.type === "measure" ? f.name : `${aggLabel(f.agg)} de ${f.column}`))];
     const o = v._o || v.sort, set = (x) => () => { v._o = { col: 1, desc: true, ...o, ...x }; saveReport(); redrawVisual(v); }, col = (i) => (i ? g.length + i - 1 : 0);
     return [...names.map((t, i) => ({ t, k: o?.col === col(i) ? "✓" : "", fn: set({ col: col(i) }) })), "-",
-      { t: "Orden descendente", k: o?.desc === true ? "✓" : "", fn: set({ desc: true }) }, { t: "Orden ascendente", k: o?.desc === false ? "✓" : "", fn: set({ desc: false }) }];
+      { t: tr("Orden descendente"), k: o?.desc === true ? "✓" : "", fn: set({ desc: true }) }, { t: tr("Orden ascendente"), k: o?.desc === false ? "✓" : "", fn: set({ desc: false }) }];
   };
   function visualItems(v, pt) {
     const multi = S.multi.size > 1, hier = window.M5 && typeof M5.drill === "function", chart = CHART_TYPES.has(v.type) && !["card", "gauge", "kpi"].includes(v.type);
@@ -375,62 +412,62 @@
     if (pt) { // medido en Desktop 2.158/2.159 (ctx_bar.png, ctx_line_pt.png): lista y orden exactos del menú de un punto de datos
       const g = M5.curG(v), dt = IX.dtOk(g), line = /line|area/.test(v.type), hh = M5.hasHier(v), calc = IX.calcSub();
       const drillIn = () => { const d = v.drill || (v.drill = { level: 0, path: [], mode: false, exp: false }); d.mode = true; M5.click(v, pt); };
-      return [{ t: "Copia", sub: line ? [{ t: "Copiar objeto visual", fn: A.copy }] : [{ t: "Copiar valor", fn: () => copyText(pt) }, { t: "Copiar selección", fn: () => copyText(pt) }, { t: "Copiar objeto visual", fn: A.copy }] },
-        ...(line ? [] : [{ t: "Explorar en profundidad", dis: !hh, fn: drillIn }]), { t: "Mostrar como tabla", fn: () => M5.drill(v, "table") },
-        ...(chart && !line ? [{ t: "Mostrar punto de datos como tabla", fn: () => A.ptable(v, pt) }] : []), // medido en barras (notes/41 A); en líneas no consta
-        ...(line ? [] : [{ t: "Mostrar el siguiente nivel", dis: !hh, fn: () => M5.drill(v, "next") }, { t: "Expandir al siguiente nivel", dis: !hh, fn: () => M5.drill(v, "expand") }]),
-        { t: "Incluir", fn: () => A.filter(v, g, pt) }, { t: "Excluir", fn: () => A.filter(v, g, pt, true) },
-        ...(line ? [{ t: "Analizar", dis: true, sub: [{ t: "Explicación del aumento", dis: true }] }] : []),
-        { t: "Agrupar", dis: true }, { t: "Resumir", dis: true },
-        { t: "Nuevo cálculo visual", sub: calc }, { t: "Configurar una respuesta comprobada (versión preliminar)", dis: true },
-        "-", { t: "Obtener detalles", dis: !dt.length, tip: "No hay páginas de obtención de detalles para este campo", fn: () => A.drill(dt[0][1], g, pt) }];
+      return [{ t: tr("Copia"), sub: line ? [{ t: tr("Copiar objeto visual"), fn: A.copy }] : [{ t: tr("Copiar valor"), fn: () => copyText(pt) }, { t: tr("Copiar selección"), fn: () => copyText(pt) }, { t: tr("Copiar objeto visual"), fn: A.copy }] },
+        ...(line ? [] : [{ t: tr("Explorar en profundidad"), dis: !hh, fn: drillIn }]), { t: tr("Mostrar como tabla"), fn: () => M5.drill(v, "table") },
+        ...(chart && !line ? [{ t: tr("Mostrar punto de datos como tabla"), fn: () => A.ptable(v, pt) }] : []), // medido en barras (notes/41 A); en líneas no consta
+        ...(line ? [] : [{ t: tr("Mostrar el siguiente nivel"), dis: !hh, fn: () => M5.drill(v, "next") }, { t: tr("Expandir al siguiente nivel"), dis: !hh, fn: () => M5.drill(v, "expand") }]),
+        { t: tr("Incluir"), fn: () => A.filter(v, g, pt) }, { t: tr("Excluir"), fn: () => A.filter(v, g, pt, true) },
+        ...(line ? [{ t: tr("Analizar"), dis: true, sub: [{ t: tr("Explicación del aumento"), dis: true }] }] : []),
+        { t: tr("Agrupar"), dis: true }, { t: tr("Resumir"), dis: true },
+        { t: tr("Nuevo cálculo visual"), sub: calc }, { t: tr("Configurar una respuesta comprobada (versión preliminar)"), dis: true },
+        "-", { t: tr("Obtener detalles"), dis: !dt.length, tip: tr("No hay páginas de obtención de detalles para este campo"), fn: () => A.drill(dt[0][1], g, pt) }];
     }
     if (SORTABLE.has(v.type) && !multi && !v.gid) // gráfico: lista y orden de Desktop 2.161 (notes/68 R101); el resto de órdenes siguen en la cinta y el teclado
-      return [{ t: "Copia", sub: [{ t: "Copiar objeto visual", k: "Ctrl+C", fn: A.copy }] }, { t: "Agrupar", dis: true }, { t: v._asTable ? "Mostrar como gráfico" : "Mostrar como tabla", fn: () => M5.drill(v, "table") },
-        { t: "Analizar", dis: true }, { t: "Resumir", dis: true }, { t: "Nuevo cálculo visual", sub: IX.calcSub() }, { t: "Configurar una respuesta comprobada (versión preliminar)", dis: true }];
-    out.push({ t: "Copiar", k: "Ctrl+C", fn: A.copy }, { t: "Duplicar", fn: A.dup }, "-");
-    if (chart || v._asTable) out.push({ t: v._asTable ? "Mostrar como gráfico" : "Mostrar como tabla", fn: () => M5.drill(v, "table") });
-    out.push({ t: "Modo de enfoque", dis: multi, fn: () => A.focus(v.id) }, { t: IX.spot === v.id ? "Quitar resaltado" : "Resaltar (Spotlight)", dis: multi, fn: () => A.spot(v.id) }); // «Exportar datos» no va en el clic derecho (medido en Desktop 2.160): solo en el menú «…»
-    out.push("-", { t: "Traer al frente", fn: A.front }, { t: "Enviar al fondo", fn: A.back }, { t: vis().every((u) => u.locked) ? "Desbloquear" : "Bloquear", fn: A.lock });
-    if (multi) out.push("-", { t: "Agrupar", k: "Ctrl+G", fn: A.group }, { t: "Desagrupar", fn: A.ungroup }, "-", ...[["l", "Alinear a la izquierda"], ["c", "Alinear al centro"], ["r", "Alinear a la derecha"], ["t", "Alinear arriba"], ["m", "Alinear al medio"], ["b", "Alinear abajo"]].map(([k, t]) => ({ t, fn: () => A.align(k) })), { t: "Distribuir horizontalmente", dis: S.multi.size < 3, fn: () => A.dist("h") }, { t: "Distribuir verticalmente", dis: S.multi.size < 3, fn: () => A.dist("v") });
-    else if (v.gid) out.push("-", { t: "Desagrupar", fn: A.ungroup });
-    out.push("-", { t: "Eliminar", k: "Supr", fn: A.del });
+      return [{ t: tr("Copia"), sub: [{ t: tr("Copiar objeto visual"), k: "Ctrl+C", fn: A.copy }] }, { t: tr("Agrupar"), dis: true }, { t: v._asTable ? tr("Mostrar como gráfico") : tr("Mostrar como tabla"), fn: () => M5.drill(v, "table") },
+        { t: tr("Analizar"), dis: true }, { t: tr("Resumir"), dis: true }, { t: tr("Nuevo cálculo visual"), sub: IX.calcSub() }, { t: tr("Configurar una respuesta comprobada (versión preliminar)"), dis: true }];
+    out.push({ t: tr("Copiar"), k: "Ctrl+C", fn: A.copy }, { t: tr("Duplicar"), fn: A.dup }, "-");
+    if (chart || v._asTable) out.push({ t: v._asTable ? tr("Mostrar como gráfico") : tr("Mostrar como tabla"), fn: () => M5.drill(v, "table") });
+    out.push({ t: tr("Modo de enfoque"), dis: multi, fn: () => A.focus(v.id) }, { t: IX.spot === v.id ? tr("Quitar resaltado") : tr("Resaltar (Spotlight)"), dis: multi, fn: () => A.spot(v.id) }); // «Exportar datos» no va en el clic derecho (medido en Desktop 2.160): solo en el menú «…»
+    out.push("-", { t: tr("Traer al frente"), fn: A.front }, { t: tr("Enviar al fondo"), fn: A.back }, { t: vis().every((u) => u.locked) ? tr("Desbloquear") : tr("Bloquear"), fn: A.lock });
+    if (multi) out.push("-", { t: tr("Agrupar"), k: "Ctrl+G", fn: A.group }, { t: tr("Desagrupar"), fn: A.ungroup }, "-", ...[["l", "Alinear a la izquierda"], ["c", "Alinear al centro"], ["r", "Alinear a la derecha"], ["t", "Alinear arriba"], ["m", "Alinear al medio"], ["b", "Alinear abajo"]].map(([k, t]) => ({ t, fn: () => A.align(k) })), { t: tr("Distribuir horizontalmente"), dis: S.multi.size < 3, fn: () => A.dist("h") }, { t: tr("Distribuir verticalmente"), dis: S.multi.size < 3, fn: () => A.dist("v") });
+    else if (v.gid) out.push("-", { t: tr("Desagrupar"), fn: A.ungroup });
+    out.push("-", { t: tr("Eliminar"), k: "Supr", fn: A.del });
     return out;
   }
   IX.calcSub = () => ["Personalizado", "Suma en ejecución", "Promedio móvil", "Porcentaje de elementos primarios", "Porcentaje de total general", "Promedio de elementos secundarios", "Frente a la anterior", "Frente a siguiente", "Frente a los primeros", "Frente a los últimos", "Búsqueda de un valor con contexto", "Buscar un valor con totales"].map((t) => ({ t, fn: () => VC.tpl(t) }));
   /* menú «…» de la cabecera (medido en Desktop 2.159, menu_more.png) */
   IX.moreItems = (v) => {
     const chart = SORTABLE.has(v.type);
-    return [{ t: "Mostrar como tabla", i: "table", fn: () => M5.drill(v, "table") }, { t: "Exportar datos", i: "export", fn: () => A.export(v) }, { t: "Nuevo cálculo visual", i: "calc", sub: IX.calcSub() }, { t: "Destacados", i: "spot", fn: () => A.spot(v.id) },
-      { t: "Ordenar por", i: "sort", dis: !chart, sub: sortSub(v) },
-      { t: "Configurar una respuesta comprobada (versión preliminar)", i: "answer", dis: true }, { t: "Quitar", i: "x", fn: A.del }]; // orden de Desktop 2.161 (notes/68 R84)
+    return [{ t: tr("Mostrar como tabla"), i: "table", fn: () => M5.drill(v, "table") }, { t: tr("Exportar datos"), i: "export", fn: () => A.export(v) }, { t: tr("Nuevo cálculo visual"), i: "calc", sub: IX.calcSub() }, { t: tr("Destacados"), i: "spot", fn: () => A.spot(v.id) },
+      { t: tr("Ordenar por"), i: "sort", dis: !chart, sub: sortSub(v) },
+      { t: tr("Configurar una respuesta comprobada (versión preliminar)"), i: "answer", dis: true }, { t: tr("Quitar"), i: "x", fn: A.del }]; // orden de Desktop 2.161 (notes/68 R84)
   };
   /* menú de celda de tabla/matriz: lista y orden medidos en Desktop 2.158 (private/ref/s1/ctx_cell.png) */
   const copyText = (s) => { try { navigator.clipboard?.writeText(String(s)).catch(() => {}); } catch (x) { /* sin portapapeles */ } };
   IX.cellItems = (v, td) => {
-    const tr = td.closest("tr"), tb = td.closest("table"), ci = td.cellIndex, gs = v.fields.groups || [], mx = v.type === "matrix";
+    const fila = td.closest("tr"), tb = td.closest("table"), ci = td.cellIndex, gs = v.fields.groups || [], mx = v.type === "matrix";
     const txt = (c) => (c ? c.textContent.replace(/^\s*[+−-]\s*(?=\S)/, "").trim() : "");
-    const value = txt(td), rowTxt = [...tr.cells].map(txt).join("\t");
+    const value = txt(td), rowTxt = [...fila.cells].map(txt).join("\t");
     // fila de grupo (matriz): la más cercana por encima que lleva el botón +/−
     const compact = !!tb.dataset.compact, pmKey = (b) => (compact ? b.closest("tr").dataset.key : b.getAttribute("aria-label").replace(/^\S+\s/, ""));
-    let gr = tr; while (gr && !(gr.cells[0] && gr.cells[0].querySelector(".ix-pm"))) gr = gr.previousElementSibling;
+    let gr = fila; while (gr && !(gr.cells[0] && gr.cells[0].querySelector(".ix-pm"))) gr = gr.previousElementSibling;
     const pm = gr && gr.cells[0].querySelector(".ix-pm"), key = pm ? pmKey(pm) : null, off = !!(key && (compact ? !(v.expanded || []).includes(key) : (v.collapsed || []).includes(key)));
     const setCol = (on) => { const s = new Set((compact ? v.expanded : v.collapsed) || []); on !== compact ? s.add(key) : s.delete(key); v[compact ? "expanded" : "collapsed"] = [...s]; saveReport(); redrawVisual(v); };
     const g = ci < gs.length && value && !td.classList.contains("num") ? gs[ci] : null, cat = g && colType(g.table, g.column) === "number" ? +value : value;
     const g2 = !mx ? g : (ci < gs.length && value ? gs[ci] : null);
     return [
-      { t: "Copia", sub: [{ t: "Copiar valor", fn: () => copyText(value) }, { t: "Copiar selección", fn: () => copyText(rowTxt) }, { t: "Copiar objeto visual", fn: A.copy }] },
-      ...(!mx ? [] : [{ t: "Expandir", dis: !(key && off), fn: () => setCol(false) },
-      { t: "Contraer", dis: !(mx && key && !off), sub: [{ t: "Esta fila", fn: () => setCol(true) }, { t: "Todas las filas", fn: () => { if (compact) v.expanded = []; else v.collapsed = [...tb.querySelectorAll(".ix-pm")].map(pmKey); saveReport(); redrawVisual(v); } }] }]),
-      { t: "Mostrar como tabla", fn: () => M5.drill(v, "table") },
-      { t: "Resumir", dis: true },
-      { t: "Incluir", dis: !g2, fn: () => A.filter(v, g2, g2 && colType(g2.table, g2.column) === "number" ? +value : value) },
-      { t: "Excluir", dis: !g2, fn: () => A.filter(v, g2, g2 && colType(g2.table, g2.column) === "number" ? +value : value, true) },
-      { t: "Agrupar", dis: true }, { t: "Resumir", dis: true },
-      ...(mx ? [{ t: "Liberar encabezados de fila", dis: true }] : []),
-      { t: "Nuevo cálculo visual", sub: IX.calcSub() },
-      { t: "Configurar una respuesta comprobada (versión preliminar)", dis: true },
-      { t: "Personalización del cálculo total", dis: true }];
+      { t: tr("Copia"), sub: [{ t: tr("Copiar valor"), fn: () => copyText(value) }, { t: tr("Copiar selección"), fn: () => copyText(rowTxt) }, { t: tr("Copiar objeto visual"), fn: A.copy }] },
+      ...(!mx ? [] : [{ t: tr("Expandir"), dis: !(key && off), fn: () => setCol(false) },
+      { t: tr("Contraer"), dis: !(mx && key && !off), sub: [{ t: tr("Esta fila"), fn: () => setCol(true) }, { t: tr("Todas las filas"), fn: () => { if (compact) v.expanded = []; else v.collapsed = [...tb.querySelectorAll(".ix-pm")].map(pmKey); saveReport(); redrawVisual(v); } }] }]),
+      { t: tr("Mostrar como tabla"), fn: () => M5.drill(v, "table") },
+      { t: tr("Resumir"), dis: true },
+      { t: tr("Incluir"), dis: !g2, fn: () => A.filter(v, g2, g2 && colType(g2.table, g2.column) === "number" ? +value : value) },
+      { t: tr("Excluir"), dis: !g2, fn: () => A.filter(v, g2, g2 && colType(g2.table, g2.column) === "number" ? +value : value, true) },
+      { t: tr("Agrupar"), dis: true }, { t: tr("Resumir"), dis: true },
+      ...(mx ? [{ t: tr("Liberar encabezados de fila"), dis: true }] : []),
+      { t: tr("Nuevo cálculo visual"), sub: IX.calcSub() },
+      { t: tr("Configurar una respuesta comprobada (versión preliminar)"), dis: true },
+      { t: tr("Personalización del cálculo total"), dis: true }];
   };
   function openVisualMenu(e, ve, pt) {
     const id = ve.dataset.id; if (!S.multi.has(id) || S.multi.size < 2) IX.select([id], id);
@@ -455,16 +492,17 @@
 
   /* ---------- keyboard ---------- */
   document.addEventListener("keydown", (e) => {
-    if (S.view !== "report" || typing() || document.querySelector(".mdl-modal,#palette")) return;
+    if (S.view !== "report" || typing() || document.querySelector(".mdl-modal,#palette,dialog[open]")) return;
     const k = e.key, mod = e.ctrlKey || e.metaKey, kl = k.toLowerCase();
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (mod && kl === "a") { stop(); A.all(); }
+    if (mod && kl === "s") { stop(); ACT.save(); }
+    else if (S.reading) return;
+    else if (mod && kl === "a") { stop(); A.all(); }
     else if (mod && kl === "c" && ids().length) { stop(); A.copy(); }
     else if (mod && kl === "x" && ids().length) { stop(); A.copy(); A.del(); }
     else if (mod && kl === "v") { stop(); if (IX.clip) A.paste(); }
     else if (mod && kl === "d") { stop(); } // Desktop 2.159: Ctrl+D no hace nada
     else if (mod && kl === "g" && S.multi.size > 1) { stop(); e.shiftKey ? A.ungroup() : A.group(); }
-    else if (mod && kl === "s") { stop(); ACT.save(); }
     else if ((k === "Delete" || k === "Backspace") && ids().length) { stop(); A.del(); }
     else if (k.startsWith("Arrow") && mod) { stop(); } // Ctrl+flecha no hace nada en Desktop
     else if (k.startsWith("Arrow") && ids().length) { stop(); const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; const u = IX.grid ? [1, 1] : [(e.shiftKey ? 10 : 1) / cw(), (e.shiftKey ? 10 : 1) / ROW_H]; A.nudge(d[0] * u[0], d[1] * u[1]); }
@@ -477,7 +515,7 @@
   /* ---------- page tabs ---------- */
   IX.renamePage = (i) => {
     const btn = document.querySelectorAll("#pagebar .pg")[i], p = S.report.pages[i]; if (!btn || !p) return;
-    const inp = h("input", { class: "pg-edit", value: p.name, "aria-label": "Nombre de la página" });
+    const inp = h("input", { class: "pg-edit", value: p.name, "aria-label": tr("Nombre de la página") });
     const done = (ok) => { if (inp._d) return; inp._d = 1; if (ok && inp.value.trim()) { p.name = inp.value.trim(); saveReport(); } renderPages(); };
     inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") done(true); else if (e.key === "Escape") done(false); });
     inp.addEventListener("blur", () => done(true));
@@ -487,12 +525,12 @@
     const ps = S.report.pages, p = ps[i];
     const home = S.report.home === p.id || (!S.report.home && i === 0);
     IX.menu(e.clientX, e.clientY, [ // medido en Desktop 2.158 (ctx_tab.png, ctx_tab2.png)
-      { t: (home ? "✓ " : "") + "Establecer como página de aterrizaje", fn: () => { S.report.home = p.id; saveReport(); } },
-      { t: "Duplicar", fn: () => { const c = clone(p); c.id = uid(); c.name = "Duplicado de " + p.name; c.visuals.forEach((v) => { v.id = uid(); }); ps.splice(i + 1, 0, c); S.page = i + 1; S.sel = S.cross = null; saveReport(); renderAll(); } },
-      { t: "Cambiar nombre", fn: () => { S.page = i; renderAll(); IX.renamePage(i); } },
-      ...(home ? [] : [{ t: "Eliminar", dis: ps.length < 2, fn: () => { if (!confirm("¿Eliminar esta página?")) return; ps.splice(i, 1); S.page = Math.min(S.page, ps.length - 1); S.sel = S.cross = null; saveReport(); renderAll(); } },
-        { t: (p.hidden ? "✓ " : "") + "Ocultar", dis: !p.hidden && ps.filter((x) => !x.hidden).length < 2, fn: () => { p.hidden = !p.hidden; saveReport(); renderPages(); } },
-        { t: "Mover a", dis: ps.length < 2, sub: [{ t: "Al principio", dis: i === 0, fn: () => { ps.unshift(...ps.splice(i, 1)); S.page = 0; saveReport(); renderAll(); } }, { t: "Al final", dis: i === ps.length - 1, fn: () => { ps.push(...ps.splice(i, 1)); S.page = ps.length - 1; saveReport(); renderAll(); } }] }]),
+      { t: (home ? "✓ " : "") + tr("Establecer como página de aterrizaje"), fn: () => { S.report.home = p.id; saveReport(); } },
+      { t: tr("Duplicar"), fn: () => { const c = clone(p); c.id = uid(); c.name = tr("Duplicado de {0}", p.name); c.visuals.forEach((v) => { v.id = uid(); }); ps.splice(i + 1, 0, c); S.page = i + 1; S.sel = S.cross = null; saveReport(); renderAll(); } },
+      { t: tr("Cambiar nombre"), fn: () => { S.page = i; renderAll(); IX.renamePage(i); } },
+      ...(home ? [] : [{ t: tr("Eliminar"), dis: ps.length < 2, fn: async () => { if (!await DLG.confirm(tr("¿Eliminar esta página?"), { ok: "Eliminar", danger: true }) || !ps.includes(p)) return; ps.splice(ps.indexOf(p), 1); S.page = Math.min(S.page, ps.length - 1); S.sel = S.cross = null; saveReport(); renderAll(); } },
+        { t: (p.hidden ? "✓ " : "") + tr("Ocultar"), dis: !p.hidden && ps.filter((x) => !x.hidden).length < 2, fn: () => { p.hidden = !p.hidden; saveReport(); renderPages(); } },
+        { t: tr("Mover a"), dis: ps.length < 2, sub: [{ t: tr("Al principio"), dis: i === 0, fn: () => { ps.unshift(...ps.splice(i, 1)); S.page = 0; saveReport(); renderAll(); } }, { t: tr("Al final"), dis: i === ps.length - 1, fn: () => { ps.push(...ps.splice(i, 1)); S.page = ps.length - 1; saveReport(); renderAll(); } }] }]),
     ]);
   };
   const rp0 = window.renderPages;
@@ -611,7 +649,7 @@
   window.renderPages = function () {
     rp1.apply(this, arguments);
     if (IX.back && S.page !== IX.back.page) IX.back = null;
-    if (IX.back) $("#pagebar").prepend(h("button", { class: "pg ix-return", title: "Volver a la página de origen", onclick: () => { const f = IX.back.from; IX.back = null; S.page = f; S.cross = null; S.sel = null; renderAll(); } }, "← Atrás"));
+    if (IX.back) $("#pagebar").prepend(h("button", { class: "pg ix-return", title: tr("Volver a la página de origen"), onclick: () => { const f = IX.back.from; IX.back = null; S.page = f; S.cross = null; S.sel = null; renderAll(); } }, tr("← Atrás")));
   };
 
   /* ---------- matrix: collapse / expand first-level row groups ---------- */
@@ -656,16 +694,16 @@
     if (fe) {
       e.preventDefault(); const f = JSON.parse(fe.dataset.f), col = f.kind === "column", k = fkey(f), on = hidden().includes(k);
       const flt = (sc) => () => M5.addFilter(sc, f.table, f.column), hd = () => { const l = hidden(), i = l.indexOf(k); i >= 0 ? l.splice(i, 1) : l.push(k); saveReport(); renderFields(); };
-      IX.menu(e.clientX, e.clientY, [{ t: "Agregar al cuadro de campo", fn: () => addField(f) }, { t: "Seleccionar", fn: () => {} }, { t: "Crear jerarquía", dis: !col || !window.HU || HU.isAuto(f.table), fn: () => HU.create(f.table, f.column) }, ...(window.HU ? HU.addMenu(f) : []), "-",
-        { t: "Nueva medida", dis: true }, { t: "Nueva columna", dis: true }, { t: "Nueva medida rápida", fn: () => QM.open(f.kind === "measure" ? (S.model.measures.find((m) => m.name === f.name) || {}).home : f.table) }, "-",
-        { t: "Cambiar nombre", dis: true }, { t: "Eliminar del modelo", dis: true }, { t: on ? "Mostrar" : "Ocultar", fn: hd }, { t: col && isSens(f) ? "Quitar marca de sensible" : "Marcar como sensible", dis: !col, fn: () => MDL.setSensitive(`${f.table}[${f.column}]`, !isSens(f)) }, "-",
-        { t: (IX.showHidden ? "✓ " : "") + "Ver ocultos", fn: () => { IX.showHidden = !IX.showHidden; renderFields(); } }, { t: "Mostrar todos", dis: !hidden().length, fn: () => { S.report.hiddenFields = []; renderFields(); } }, "-",
-        { t: "Contraer todo", fn: () => { open.clear(); renderFields(); } }, { t: "Expandir todo", fn: () => { S.model.tables.forEach((t) => open.add(t.name)); renderFields(); } }, "-",
-        { t: "Nuevo grupo", dis: true },
-        { t: "Agregar a filtros", dis: !col, sub: [{ t: "Añadir a filtros de este visual", dis: !S.sel, fn: flt("visual") }, { t: "Añadir a filtros de la página", fn: flt("page") }, { t: "Añadir a filtros de todas las páginas", fn: flt("report") }] },
-        { t: "Agregar para obtener detalles", dis: !col, fn: () => flt("page")() }]); // medido: ctx_col.png
+      IX.menu(e.clientX, e.clientY, [{ t: tr("Agregar al cuadro de campo"), fn: () => addField(f) }, { t: tr("Seleccionar"), fn: () => {} }, { t: tr("Crear jerarquía"), dis: !col || !window.HU || HU.isAuto(f.table), fn: () => HU.create(f.table, f.column) }, ...(window.HU ? HU.addMenu(f) : []), "-",
+        { t: tr("Nueva medida"), fn: () => ACT.newmeasure() }, { t: tr("Nueva columna"), fn: () => ACT.newcol() }, { t: tr("Nueva medida rápida"), fn: () => QM.open(f.kind === "measure" ? (S.model.measures.find((m) => m.name === f.name) || {}).home : f.table) }, "-",
+        { t: tr("Cambiar nombre"), dis: col && colFixed(f.table), fn: () => askRename(f) }, { t: tr("Eliminar del modelo"), dis: col && colFixed(f.table), fn: () => removeFromModel(col ? f.column : f.name, col ? () => deleteColumn(f.table, f.column) : async () => { S.model = await api("DELETE", "/api/measures?name=" + encodeURIComponent(f.name)); renderAll(); }) }, { t: on ? tr("Mostrar") : tr("Ocultar"), fn: hd }, { t: col && isSens(f) ? tr("Quitar marca de sensible") : tr("Marcar como sensible"), dis: !col, fn: () => MDL.setSensitive(`${f.table}[${f.column}]`, !isSens(f)) }, "-",
+        { t: (IX.showHidden ? "✓ " : "") + tr("Ver ocultos"), fn: () => { IX.showHidden = !IX.showHidden; renderFields(); } }, { t: tr("Mostrar todos"), dis: !hidden().length, fn: () => { S.report.hiddenFields = []; renderFields(); } }, "-",
+        { t: tr("Contraer todo"), fn: () => { open.clear(); renderFields(); } }, { t: tr("Expandir todo"), fn: () => { S.model.tables.forEach((t) => open.add(t.name)); renderFields(); } }, "-",
+        { t: tr("Nuevo grupo"), dis: true },
+        { t: tr("Agregar a filtros"), dis: !col, sub: [{ t: tr("Añadir a filtros de este visual"), dis: !S.sel, fn: flt("visual") }, { t: tr("Añadir a filtros de la página"), fn: flt("page") }, { t: tr("Añadir a filtros de todas las páginas"), fn: flt("report") }] },
+        { t: tr("Agregar para obtener detalles"), dis: !col, fn: () => flt("page")() }]); // medido: ctx_col.png
     } else if (th) {
-      e.preventDefault(); IX.menu(e.clientX, e.clientY, [{ t: "Seleccionar", fn: () => {} }, "-", { t: "Nueva medida", dis: true }, { t: "Nueva columna", dis: true }, { t: "Nueva medida rápida", fn: () => QM.open(th.textContent.trim()) }, "-", { t: "Actualizar", dis: true }, { t: "Administrar relaciones", dis: true }, "-", { t: "Cambiar nombre", dis: true }, { t: "Eliminar del modelo", dis: true }, { t: "Ocultar", dis: true }, "-", { t: (IX.showHidden ? "✓ " : "") + "Ver ocultos", fn: () => { IX.showHidden = !IX.showHidden; renderFields(); } }, { t: "Mostrar todos", dis: !hidden().length, fn: () => { S.report.hiddenFields = []; renderFields(); } }, "-", { t: "Contraer todo", fn: () => { open.clear(); renderFields(); } }, { t: "Expandir todo", fn: () => { S.model.tables.forEach((t) => open.add(t.name)); renderFields(); } }]);
+      e.preventDefault(); IX.menu(e.clientX, e.clientY, [{ t: tr("Seleccionar"), fn: () => {} }, "-", { t: tr("Nueva medida"), fn: () => ACT.newmeasure() }, { t: tr("Nueva columna"), fn: () => ACT.newcol() }, { t: tr("Nueva medida rápida"), fn: () => QM.open(th.textContent.trim()) }, "-", { t: tr("Actualizar"), fn: () => ACT.refresh() }, { t: tr("Administrar relaciones"), fn: () => ACT.relations() }, "-", { t: tr("Cambiar nombre"), dis: !S.model.tables.some((t) => t.name === th.textContent.trim()), fn: () => askRenameTable(th.textContent.trim()) }, { t: tr("Eliminar del modelo"), dis: !S.model.tables.some((t) => t.name === th.textContent.trim()), fn: () => removeFromModel(th.textContent.trim(), () => deleteTable(th.textContent.trim())) }, { t: tr("Ocultar"), dis: true }, "-", { t: (IX.showHidden ? "✓ " : "") + tr("Ver ocultos"), fn: () => { IX.showHidden = !IX.showHidden; renderFields(); } }, { t: tr("Mostrar todos"), dis: !hidden().length, fn: () => { S.report.hiddenFields = []; renderFields(); } }, "-", { t: tr("Contraer todo"), fn: () => { open.clear(); renderFields(); } }, { t: tr("Expandir todo"), fn: () => { S.model.tables.forEach((t) => open.add(t.name)); renderFields(); } }]);
     }
   });
   const AGGS = AGG_WELL;
@@ -673,16 +711,16 @@
     const f = v.fields[from][i]; if (!f) return;
     if (from === to) { const l = v.fields[from]; l.splice(i, 1); l.splice(Math.min(at, l.length), 0, f); }
     else if (v.type === "table") return; // un solo pozo: lo que agrupa va siempre antes que lo que se agrega
-    else { const w = wellsOf(v.type).find((x) => x[0] === to); if (!w) return toast("Esa área no existe en este visual", true); if (w[3] === "val" ? !isValField(f) : f.kind === "measure") return toast("Esta área no admite ese campo", true); v.fields[from].splice(i, 1); place_field(v, to, f, w[2]); }
+    else { const w = wellsOf(v.type).find((x) => x[0] === to); if (!w) return toast(tr("Esa área no existe en este visual"), true); if (w[3] === "val" ? !isValField(f) : f.kind === "measure") return toast(tr("Esta área no admite ese campo"), true); v.fields[from].splice(i, 1); place_field(v, to, f, w[2]); }
     saveReport(); redrawVisual(v); renderViz();
   };
   const chipCtx = (chip) => { const well = chip.closest(".well"), v = visual(S.sel); if (!well || !v) return null; const l = v.fields[well.dataset.well] || [], i = [...well.querySelectorAll(".chip")].indexOf(chip); return { v, key: well.dataset.well, l, i, f: l[i] }; };
   document.addEventListener("contextmenu", (e) => {
     const chip = e.target.closest("#vizpane .chip"); if (!chip) return; const c = chipCtx(chip); if (!c || !c.f) return; e.preventDefault();
     const { v, key, l, i, f } = c, redo = () => { saveReport(); redrawVisual(v); renderViz(); };
-    IX.menu(e.clientX, e.clientY, [{ t: "Quitar campo", fn: () => { l.splice(i, 1); redo(); } }, { t: "Mover arriba", dis: i === 0, fn: () => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; redo(); } }, { t: "Mover abajo", dis: i === l.length - 1, fn: () => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; redo(); } },
-      ...(f.type === "agg" ? ["-", ...aggWellFor(f).map((a) => ({ t: "Resumir por " + aggLabel(a).toLowerCase() + (f.agg === a ? " ✓" : ""), fn: () => { f.agg = a; redo(); } }))] : []),
-      ...(key === "groups" || key === "series" ? ["-", { t: "Ordenar eje ascendente", fn: () => { v._o = { col: 0, desc: false }; saveReport(); redo(); } }, { t: "Ordenar eje descendente", fn: () => { v._o = { col: 0, desc: true }; saveReport(); redo(); } }] : [])]);
+    IX.menu(e.clientX, e.clientY, [{ t: tr("Quitar campo"), fn: () => { l.splice(i, 1); redo(); } }, { t: tr("Mover arriba"), dis: i === 0, fn: () => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; redo(); } }, { t: tr("Mover abajo"), dis: i === l.length - 1, fn: () => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; redo(); } },
+      ...(f.type === "agg" ? ["-", ...aggWellFor(f).map((a) => ({ t: tr("Resumir por ") + aggLabel(a).toLowerCase() + (f.agg === a ? " ✓" : ""), fn: () => { f.agg = a; redo(); } }))] : []),
+      ...(key === "groups" || key === "series" ? ["-", { t: tr("Ordenar eje ascendente"), fn: () => { v._o = { col: 0, desc: false }; saveReport(); redo(); } }, { t: tr("Ordenar eje descendente"), fn: () => { v._o = { col: 0, desc: true }; saveReport(); redo(); } }] : [])]);
   });
   document.addEventListener("mousedown", (e) => { // drag chips to reorder inside a well or move to another well
     const chip = e.target.closest("#vizpane .chip"); if (!chip || e.button !== 0 || e.target.closest("select,button")) return;
@@ -800,7 +838,7 @@
     const main = mdl.parentElement, w = $(".mdl-world", mdl); if (!main || !w || S.view !== "model") return;
     let mm = main.querySelector(".ix-mm");
     if (!mm) {
-      mm = h("div", { class: "ix-mm", role: "img", "aria-label": "Minimapa" }); main.append(mm);
+      mm = h("div", { class: "ix-mm", role: "img", "aria-label": tr("Minimapa") }); main.append(mm);
       mm.addEventListener("mousedown", (e) => {
         e.preventDefault(); e.stopPropagation();
         const go = (m) => { const r = mm.getBoundingClientRect(), g = mm._g; if (!g) return; const wx = g.x + (m.clientX - r.left) / g.s, wy = g.y + (m.clientY - r.top) / g.s, z = mz(); if (S.mz == null) S.mz = z; S.mpan = [mdl.clientWidth / 2 - wx * z, mdl.clientHeight / 2 - wy * z]; applyZoom(); };
@@ -814,7 +852,7 @@
     mm._g = { x: x0, y: y0, s };
     mm.replaceChildren(...cs.map((c) => h("i", { style: `left:${(c.x - x0) * s}px;top:${(c.y - y0) * s}px;width:${c.w * s}px;height:${c.h * s}px`, title: c.n })), h("b", { style: `left:${(vx - x0) * s}px;top:${(vy - y0) * s}px;width:${vw * s}px;height:${vh * s}px` }));
   };
-  function decorateModel() { $$("#mdl-diagram .mcard").forEach((c) => { if (!c.querySelector(".mc-rz")) c.append(h("i", { class: "mc-rz", "aria-label": "Redimensionar tarjeta" })); }); mpaint(); IX.mm(); }
+  function decorateModel() { $$("#mdl-diagram .mcard").forEach((c) => { if (!c.querySelector(".mc-rz")) c.append(h("i", { class: "mc-rz", "aria-label": tr("Redimensionar tarjeta") })); }); mpaint(); IX.mm(); }
   new MutationObserver(() => { clearTimeout(IX._md); IX._md = setTimeout(decorateModel, 40); }).observe(mdl, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
   document.addEventListener("binam:view", () => setTimeout(decorateModel, 120));
   document.addEventListener("keydown", (e) => { if (S.view === "model" && e.key === "Escape" && IX.mset.size) { IX.mset = new Set(); mpaint(); } }, true);
@@ -836,14 +874,14 @@
   IX.fit = (m) => { m.style.maxHeight = innerHeight - 8 + "px"; m.style.overflowY = "auto"; m.style.top = Math.max(2, Math.min(parseFloat(m.style.top) || 0, innerHeight - m.offsetHeight - 4)) + "px"; m.style.left = Math.max(2, Math.min(parseFloat(m.style.left) || 0, innerWidth - m.offsetWidth - 4)) + "px"; };
   IX.dtAddField = (p, table, column) => {
     const d = p.drillthrough; if (!d || !table || !column) return false; const l = IX.dtFields(p);
-    if (l.some((f) => f.table === table && f.column === column)) { toast("Ese campo ya está en la obtención de detalles", true); return false; }
-    d.fields = [...l, { table, column }]; saveReport(); toast(`Campo de obtención de detalles agregado: ${table}.${column}`); return true;
+    if (l.some((f) => f.table === table && f.column === column)) { toast(tr("Ese campo ya está en la obtención de detalles"), true); return false; }
+    d.fields = [...l, { table, column }]; saveReport(); toast(tr("Campo de obtención de detalles agregado: {0}.{1}", table, column)); return true;
   };
   IX.dtRemoveField = (p, table, column) => {
     const d = p.drillthrough, l = IX.dtFields(p).filter((f) => !(f.table === table && f.column === column)); if (!d || !l.length) return false;
     d.fields = l; d.table = l[0].table; d.column = l[0].column; saveReport(); return true;
   };
-  IX.ask = (title, rows, ok = "Aceptar") => new Promise((res) => {
+  IX.ask = (title, rows, ok = tr("Aceptar")) => new Promise((res) => {
     const inputs = rows.map((r) => r.type === "select"
       ? h("select", { "data-k": r.k, "aria-label": r.label, onchange: () => r.onchange && r.onchange(inputs, rows) }, (r.options || []).map(([v, l]) => h("option", { value: v, selected: v === r.value }, l)))
       : h("input", { "data-k": r.k, "aria-label": r.label, value: r.value ?? "" }));
@@ -851,16 +889,16 @@
     const b = h("div", { class: "ix-dlg-b", onmousedown: (e) => e.target === b && done(false) },
       h("div", { class: "ix-dlg", role: "dialog", "aria-modal": "true", onkeydown: (e) => { e.stopPropagation(); if (e.key === "Escape") done(false); else if (e.key === "Enter" && e.target.tagName !== "SELECT") done(true); } },
         h("h3", {}, title), ...rows.flatMap((r, i) => [h("label", {}, r.label), inputs[i]]),
-        h("div", { class: "ix-f" }, h("button", { class: "primary", "data-ok": "", onclick: () => done(true) }, ok), h("button", { "data-cancel": "", onclick: () => done(false) }, "Cancelar"))));
+        h("div", { class: "ix-f" }, h("button", { class: "primary", "data-ok": "", onclick: () => done(true) }, ok), h("button", { "data-cancel": "", onclick: () => done(false) }, tr("Cancelar")))));
     document.body.append(b); (inputs[0] || b).focus(); inputs[0] && inputs[0].select && inputs[0].select();
   });
 
   /* ---------- show value as + alias: applied to the query result ---------- */
   /* [key, menu text, column name prefix, applies to] — «Mostrar valor como»; texts and prefixes (%TG/%TC/%TR) measured in Desktop 2.159 (notes/21); the rest are Binam Data's own */
-  IX.SHOW = [["pct", "Porcentaje de total general", "%TG "], ["pctcol", "Porcentaje del total de columna", "%TC "], ["pctrow", "Porcentaje del total de fila", "%TR "], ["pctparent", "% del total principal", "% del total principal de "],
-    ["running", "Total acumulado", "Total acumulado de "], ["diffprev", "Diferencia respecto al anterior", "Diferencia con el anterior de "], ["diffnext", "Diferencia respecto al siguiente", "Diferencia con el siguiente de "],
-    ["difffirst", "Diferencia respecto al primero", "Diferencia con el primero de "], ["difflast", "Diferencia respecto al último", "Diferencia con el último de "],
-    ["pctdiffprev", "% de diferencia respecto al anterior", "% de diferencia con el anterior de "], ["pctdiffnext", "% de diferencia respecto al siguiente", "% de diferencia con el siguiente de "], ["rank", "Rango", "Rango de "]];
+  IX.SHOW = [["pct", "Porcentaje de total general", "%TG "], ["pctcol", tr("Porcentaje del total de columna"), "%TC "], ["pctrow", tr("Porcentaje del total de fila"), "%TR "], ["pctparent", tr("% del total principal"), tr("% del total principal de ")],
+    ["running", "Total acumulado", tr("Total acumulado de ")], ["diffprev", tr("Diferencia respecto al anterior"), tr("Diferencia con el anterior de ")], ["diffnext", tr("Diferencia respecto al siguiente"), tr("Diferencia con el siguiente de ")],
+    ["difffirst", tr("Diferencia respecto al primero"), tr("Diferencia con el primero de ")], ["difflast", tr("Diferencia respecto al último"), tr("Diferencia con el último de ")],
+    ["pctdiffprev", tr("% de diferencia respecto al anterior"), tr("% de diferencia con el anterior de ")], ["pctdiffnext", tr("% de diferencia respecto al siguiente"), tr("% de diferencia con el siguiente de ")], ["rank", "Rango", tr("Rango de ")]];
   /* medido en Desktop 2.159 (notes/21): tabla, gráficos y circular ofrecen «Ningún cálculo» y «Porcentaje de total general»; la matriz añade columna y fila. Los demás modos siguen valiendo en el motor (visuales guardados) pero no se ofrecen. */
   IX.showFor = (v) => IX.SHOW.filter(([k]) => k === "pct" || (v.type === "matrix" && (k === "pctcol" || k === "pctrow")));
   IX.shownName = (f, base) => { const s = IX.SHOW.find((x) => x[0] === f.show); return f.alias || (s ? s[2] + base : base); };
@@ -890,17 +928,17 @@
       const m = document.querySelector(".ix-menu"); if (!m) return; const redo = () => { saveReport(); redrawVisual(v); renderViz(); };
       const add = (t, fn) => m.append(h("button", { role: "menuitem", onclick: () => { IX.closeMenu(); fn(); } }, t));
       m.append(h("hr"));
-      add("Cambiar nombre para este visual", async () => { const r = await IX.ask("Cambiar nombre para este visual", [{ k: "n", label: "Nombre", value: f.alias || f.name || f.column }]); if (r) { r.n.trim() ? (f.alias = r.n.trim()) : delete f.alias; redo(); } });
-      if (f.alias) add("Restablecer nombre", () => { delete f.alias; redo(); });
+      add(tr("Cambiar nombre para este visual"), async () => { const r = await IX.ask(tr("Cambiar nombre para este visual"), [{ k: "n", label: tr("Nombre"), value: f.alias || f.name || f.column }]); if (r) { r.n.trim() ? (f.alias = r.n.trim()) : delete f.alias; redo(); } });
+      if (f.alias) add(tr("Restablecer nombre"), () => { delete f.alias; redo(); });
       if (well.dataset.well === "values" && ["table", "matrix", "card"].includes(v.type) && window.M5 && M5.cfDialog) {
         m.append(h("hr"));
-        [["bg", "Color de fondo"], ["font", "Color de fuente"], ["bars", "Barras de datos"], ["icons", "Iconos"], ["url", "URL web"]].filter(([k]) => v.type !== "card" || k === "bg" || k === "font" || k === "icons").forEach(([k, t]) => add("Formato condicional: " + t, () => (k === "url" ? toast("URL web: aún no disponible en Binam Data") : M5.cfDialog(v, f, k))));
-        if ((v.cf || []).length) add("Quitar el formato condicional", () => { v.cf = []; redo(); });
+        [["bg", "Color de fondo"], ["font", "Color de fuente"], ["bars", "Barras de datos"], ["icons", "Iconos"], ["url", "URL web"]].filter(([k]) => v.type !== "card" || k === "bg" || k === "font" || k === "icons").forEach(([k, t]) => add(tr("Formato condicional: ") + t, () => (k === "url" ? toast(tr("URL web: aún no disponible en Binam Data")) : M5.cfDialog(v, f, k))));
+        if ((v.cf || []).length) add(tr("Quitar el formato condicional"), () => { v.cf = []; redo(); });
       }
       if (well.dataset.well === "values") {
         m.append(h("hr"));
-        add((f.show ? "" : "✓ ") + "Mostrar valor como: Ningún cálculo", () => { delete f.show; redo(); });
-        IX.showFor(v).forEach(([k, t]) => add((f.show === k ? "✓ " : "") + "Mostrar valor como: " + t, () => { f.show = k; redo(); }));
+        add((f.show ? "" : "✓ ") + tr("Mostrar valor como: Ningún cálculo"), () => { delete f.show; redo(); });
+        IX.showFor(v).forEach(([k, t]) => add((f.show === k ? "✓ " : "") + tr("Mostrar valor como: ") + tr(t), () => { f.show = k; redo(); }));
       }
       IX.fit(m);
     }, 0);
@@ -911,17 +949,17 @@
     pm0(e, i); const p = S.report.pages[i], m = document.querySelector(".ix-menu"); if (!m) return;
     // Desktop no tiene esta entrada en el menú (notes/68 R102): se activa soltando un campo en el pozo del panel de visualizaciones
     if (p.drillthrough) {
-      m.append(h("button", { role: "menuitem", onclick: () => { IX.closeMenu(); delete p.drillthrough; saveReport(); toast("Obtención de detalles desactivada"); } }, "Quitar obtención de detalles"));
+      m.append(h("button", { role: "menuitem", onclick: () => { IX.closeMenu(); delete p.drillthrough; saveReport(); toast(tr("Obtención de detalles desactivada")); } }, "Quitar obtención de detalles"));
       m.append(h("button", { role: "menuitem", "data-dt": "add", onclick: async () => {
         IX.closeMenu();
         const tables = S.model.tables, cols = (t) => (tableOf(t)?.columns || []).map((c) => [c.name, c.name]);
-        const r = await IX.ask("Agregar campo de obtención de detalles", [
-          { k: "table", label: "Tabla", type: "select", value: tables[0].name, options: tables.map((t) => [t.name, t.name]), onchange: (ins) => { const c = ins.find((x) => x.dataset.k === "column"), t = ins.find((x) => x.dataset.k === "table").value; c.replaceChildren(...cols(t).map(([v, l]) => h("option", { value: v }, l))); } },
-          { k: "column", label: "Columna", type: "select", value: cols(tables[0].name)[0]?.[0], options: cols(tables[0].name) }]);
+        const r = await IX.ask(tr("Agregar campo de obtención de detalles"), [
+          { k: "table", label: tr("Tabla"), type: "select", value: tables[0].name, options: tables.map((t) => [t.name, t.name]), onchange: (ins) => { const c = ins.find((x) => x.dataset.k === "column"), t = ins.find((x) => x.dataset.k === "table").value; c.replaceChildren(...cols(t).map(([v, l]) => h("option", { value: v }, l))); } },
+          { k: "column", label: tr("Columna"), type: "select", value: cols(tables[0].name)[0]?.[0], options: cols(tables[0].name) }]);
         if (r) IX.dtAddField(p, r.table, r.column);
       } }, "Agregar campo de obtención de detalles…"));
       if (IX.dtFields(p).length > 1) IX.dtFields(p).forEach((f) => m.append(h("button", { role: "menuitem", "data-dt": "rm", onclick: () => { IX.closeMenu(); IX.dtRemoveField(p, f.table, f.column); } }, `Quitar campo: ${f.table}.${f.column}`)));
-      m.append(h("button", { role: "menuitem", "data-dt": "keep", onclick: () => { IX.closeMenu(); p.drillthrough.keepAll = p.drillthrough.keepAll === false; saveReport(); toast("Mantener todos los filtros: " + (p.drillthrough.keepAll === false ? "No" : "Sí")); } }, "Mantener todos los filtros: " + (p.drillthrough.keepAll === false ? "No" : "Sí")));
+      m.append(h("button", { role: "menuitem", "data-dt": "keep", onclick: () => { IX.closeMenu(); p.drillthrough.keepAll = p.drillthrough.keepAll === false; saveReport(); toast(tr("Mantener todos los filtros: ") + (p.drillthrough.keepAll === false ? "No" : "Sí")); } }, "Mantener todos los filtros: " + (p.drillthrough.keepAll === false ? "No" : "Sí")));
     }
     IX.fit(m);
   })(IX.pageMenu);
@@ -949,7 +987,7 @@
       const v = visual(el.dataset.id), bar = el.querySelector(".vicons"); if (!v || !bar) return;
       if (!bar.querySelector('[data-i="filter"]')) { // Desktop: el icono de filtro siempre está; sin filtros aplicados queda atenuado
         const on = (v.filters || []).some((f) => (f.values && f.values.length) || (f.conds && f.conds.length) || f.by);
-        bar.append(h("button", { "data-i": "filter", class: on ? "on" : "", "data-tip": "Filtros y segmentaciones que afectan a este objeto visual", "aria-label": "Filtros aplicados a este visual" }, "▽"));
+        bar.append(h("button", { "data-i": "filter", class: on ? "on" : "", "data-tip": tr("Filtros y segmentaciones que afectan a este objeto visual"), "aria-label": tr("Filtros aplicados a este visual") }, "▽"));
       }
       const rank = (b) => { const k = b.dataset.t || b.dataset.i, o = ["up", "mode", "next", "expand", "table", "filter", "focus", "more"].indexOf(k); return o < 0 ? 9 : o; }; // orden de Desktop (ctx_bar.png)
       [...bar.children].sort((a, b) => rank(a) - rank(b)).forEach((b) => bar.append(b));
@@ -971,6 +1009,8 @@
         let st = cleanStyle(n.getAttribute("style") || "");
         if (n.tagName === "FONT" && /^#?[0-9a-z]+$/i.test(n.getAttribute("color") || "")) st += ";color:" + n.getAttribute("color");
         if (st) e.setAttribute("style", st);
+        const mea = n.getAttribute("data-measure"); // «Valor»: medida viva dentro del texto
+        if (mea) { e.setAttribute("data-measure", mea); e.setAttribute("contenteditable", "false"); }
         if (n.tagName === "A") { const hr = n.getAttribute("href") || ""; if (/^(https?:|mailto:)/i.test(hr)) { e.setAttribute("href", hr); e.setAttribute("target", "_blank"); e.setAttribute("rel", "noopener"); } }
         clean(n, e); out.append(e);
       } else if (n.nodeType === 1 && !/^(SCRIPT|STYLE)$/.test(n.tagName)) clean(n, out);
@@ -981,22 +1021,29 @@
   const css = document.createElement("style");
   css.textContent = `.vb.tbx-vb{padding:0;overflow:hidden}.tbx{width:100%;height:100%;box-sizing:border-box;font-family:"Segoe UI",system-ui,sans-serif;padding:6px 8px;overflow:auto;outline:none;font-size:14px;line-height:1.35;color:#252423;word-break:break-word;cursor:text}
 body.ix-brush #canvas .visual,body.ix-brush #canvas .visual *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21c3 0 5-1 5-4 0-2-3-2-4 0-1 2-1 4-1 4z' fill='%23252423'/%3E%3Cpath d='M9 15 19 4l2 2-9 11z' fill='%23fff' stroke='%23252423' stroke-width='1.6'/%3E%3C/svg%3E") 3 21,copy!important}
-.tbx a{color:light-dark(#0f6cbd,var(--info-ink));text-decoration:underline}.tbx-bar .tbx-sep{width:1px;align-self:stretch;background:#c8c6c4;margin:0 3px}.tbx-bar button[aria-disabled=true]{opacity:.5;cursor:not-allowed}.tbx-bar select[aria-label="Fuente"]{width:88px}.tbx-bar{position:fixed;z-index:9998;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line2,#c8c6c4);box-shadow:0 2px 8px rgba(0,0,0,.25);padding:3px 4px;font-size:12px}
+.tbx a{color:light-dark(#0f6cbd,var(--info-ink));text-decoration:underline}.tbx-bar .tbx-sep{width:1px;align-self:stretch;background:#c8c6c4;margin:0 3px}.tbx-bar button[aria-disabled=true]{opacity:.5;cursor:not-allowed}.tbx-bar select.tbx-font{width:88px}.tbx-bar{position:fixed;z-index:9998;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line2,#c8c6c4);box-shadow:0 2px 8px rgba(0,0,0,.25);padding:3px 4px;font-size:12px}
 .rbtn[aria-disabled=true]{opacity:.42}.tbx-bar button{min-width:26px;height:24px;border:1px solid transparent;background:none;cursor:pointer;font:inherit}.tbx-bar button:hover{background:#edebe9}.tbx-bar select{height:24px}.tbx-bar input[type=color]{width:26px;height:24px;padding:0;border:0;background:none}`;
   document.head.append(css);
 
   let cur = null, bar = null, saved = null, timer = 0;
   const commit = (v, ed, final) => {
-    v.html = sanitize(ed.innerHTML); v.text = ed.innerText;
-    clearTimeout(timer);
-    if (final) saveReport(); else timer = setTimeout(saveReport, 700);
+    const html = sanitize(ed.innerHTML), text = ed.innerText;
+    const changed = html !== (v.html || "") || text !== (v.text || "");
+    if (changed) { v.html = html; v.text = text; }
+    if (final) {
+      if (changed || timer) saveReport();
+      clearTimeout(timer); timer = 0;
+    } else if (changed) {
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = 0; saveReport(); }, 700);
+    }
   };
   const closeBar = () => { if (cur && cur.ed.isConnected) commit(cur.v, cur.ed, true); bar && bar.remove(); bar = cur = null; };
   document.addEventListener("selectionchange", () => {
     if (!cur) return; const s = getSelection();
     if (s.rangeCount && cur.ed.contains(s.anchorNode)) saved = s.getRangeAt(0).cloneRange();
   });
-  document.addEventListener("mousedown", (e) => { if (cur && !cur.ed.contains(e.target) && !e.target.closest(".tbx-bar")) closeBar(); }, true);
+  document.addEventListener("mousedown", (e) => { if (cur && !cur.ed.contains(e.target) && !e.target.closest(".tbx-bar, .bd-dlg")) closeBar(); }, true);
   function openBar(v, ed) {
     closeBar(); cur = { v, ed }; saved = null;
     const run = (fn) => {
@@ -1008,29 +1055,49 @@ body.ix-brush #canvas .visual,body.ix-brush #canvas .visual *{cursor:url("data:i
     };
     const btn = (label, txt, fn, st = "") => h("button", { title: label, "aria-label": label, style: st, onmousedown: (e) => e.preventDefault(), onclick: () => run(fn) }, txt);
     const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 60, 72];
-    const sz = h("select", { "aria-label": "Tamaño de fuente", onchange: () => {
+    const sz = h("select", { "aria-label": tr("Tamaño de fuente"), onchange: () => {
       const px = sz.value; run(() => { document.execCommand("fontSize", false, "7"); ed.querySelectorAll('font[size="7"],span[style*="xxx-large"]').forEach((e) => { e.removeAttribute("size"); e.style.fontSize = px + "px"; }); });
-    } }, h("option", { value: "" }, "Tamaño"), sizes.map((n) => h("option", { value: n }, n)));
-    const col = h("input", { type: "color", value: "#252423", title: "Color de fuente", "aria-label": "Color de fuente", onchange: () => run(() => document.execCommand("foreColor", false, col.value)) });
+    } }, h("option", { value: "" }, tr("Tamaño")), sizes.map((n) => h("option", { value: n }, n)));
+    const col = h("input", { type: "color", value: "#252423", title: tr("Color de fuente"), "aria-label": tr("Color de fuente"), onchange: () => run(() => document.execCommand("foreColor", false, col.value)) });
     // Fuente por defecto medida en Desktop: Segoe UI 10,5 (10,5 pt = 14 px, el tamano base del editor). 'Valor' y 'Revision' existen en Desktop pero su significado no consta en las notas: presentes y desactivados.
-    const fam = h("select", { "aria-label": "Fuente", title: "Fuente", onchange: () => { const f = fam.value; if (f) run(() => document.execCommand("fontName", false, f)); } },
+    const fam = h("select", { class: "tbx-font", "aria-label": tr("Fuente"), title: tr("Fuente"), onchange: () => { const f = fam.value; if (f) run(() => document.execCommand("fontName", false, f)); } },
       h("option", { value: "" }, "Segoe UI"), ["Segoe UI", "Arial", "Calibri", "Cambria", "Consolas", "Georgia", "Times New Roman", "Verdana"].map((n) => h("option", { value: n }, n)));
     sz.firstChild.textContent = "10,5"; sz.title = "Tamaño de fuente (10,5 pt = 14 px por defecto)";
-    const dis = (label) => h("button", { title: label + ": no disponible en Binam Data (función por medir)", "aria-label": label, "aria-disabled": "true", class: "tbx-na", onmousedown: (e) => e.preventDefault(), onclick: () => toast(label + ": no disponible en Binam Data todavía (función por medir)") }, label);
-    bar = h("div", { class: "tbx-bar", role: "toolbar", "aria-label": "Formato del cuadro de texto" },
+    const dis = (label) => h("button", { title: label + tr(": no disponible en Binam Data (función por medir)"), "aria-label": label, "aria-disabled": "true", class: "tbx-na", onmousedown: (e) => e.preventDefault(), onclick: () => toast(label + tr(": no disponible en Binam Data todavía (función por medir)")) }, label);
+    bar = h("div", { class: "tbx-bar", role: "toolbar", "aria-label": tr("Formato del cuadro de texto") },
       fam, sz,
       btn("Negrita", "B", () => document.execCommand("bold"), "font-weight:700"), btn("Cursiva", "I", () => document.execCommand("italic"), "font-style:italic"), btn("Subrayado", "U", () => document.execCommand("underline"), "text-decoration:underline"),
       col, btn("Alinear a la izquierda", "⇤", () => document.execCommand("justifyLeft")), btn("Centrar", "↔", () => document.execCommand("justifyCenter")), btn("Alinear a la derecha", "⇥", () => document.execCommand("justifyRight")),
-      btn("Insertar vínculo", "🔗", () => { const u = prompt("Dirección del vínculo (https://…)", "https://"); if (u && /^(https?:|mailto:)/i.test(u)) document.execCommand("createLink", false, u); }),
-      h("span", { class: "tbx-sep" }), dis("Valor"), dis("Revisión"));
+      btn(tr("Insertar vínculo"), "🔗", async () => { const sel = getSelection(), range = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null; const u = await DLG.prompt(tr("Dirección del vínculo (https://…)"), "https://"); if (!range || !u || !/^(https?:|mailto:)/i.test(u) || !ed.isConnected) return; ed.focus(); sel.removeAllRanges(); sel.addRange(range); document.execCommand("createLink", false, u); }),
+      h("span", { class: "tbx-sep" }), h("button", { title: tr("Valor"), "aria-label": tr("Valor"), onmousedown: (e) => e.preventDefault(), onclick: () => insertValue(v, ed) }, tr("Valor")), dis("Revisión"));
     document.body.append(bar);
     const r = ed.closest(".visual").getBoundingClientRect();
     bar.style.left = Math.max(2, Math.min(r.left, innerWidth - bar.offsetWidth - 4)) + "px";
     bar.style.top = (r.top - bar.offsetHeight - 4 < 2 ? r.bottom + 4 : r.top - bar.offsetHeight - 4) + "px";
   }
+  /* «Valor» (documentado: insertar en el texto un valor calculado que sigue a los filtros). Aquí se elige una medida del modelo. */
+  async function fillValues(v, ed) {
+    for (const s of ed.querySelectorAll("[data-measure]")) {
+      const name = s.getAttribute("data-measure");
+      try {
+        const r = await api("POST", "/api/query", { groups: [], measures: [{ type: "measure", name }], filters: filtersFor(v), limit: 1 });
+        s.textContent = r.rows[0] && r.rows[0][0] != null ? fv(v, r.rows[0][0], r.columns[0]) : tr("(En blanco)");
+      } catch { s.textContent = "#ERROR"; }
+    }
+  }
+  async function insertValue(v, ed) {
+    if (!S.model.measures.length) return toast(tr("El modelo no tiene medidas: crea una primero."), true);
+    const s = getSelection(), at = saved || (s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null);
+    const r = await IX.ask(tr("Insertar valor"), [{ k: "m", label: tr("Medida"), type: "select", value: S.model.measures[0].name, options: S.model.measures.map((m) => [m.name, m.name]) }]);
+    if (!r) return;
+    const span = h("span", { "data-measure": r.m, contenteditable: "false" }, "…");
+    if (at && ed.contains(at.startContainer)) { at.deleteContents(); at.insertNode(span); } else ed.append(span);
+    await fillValues(v, ed);
+    v.html = sanitize(ed.innerHTML); v.text = ed.innerText; saveReport(); redrawVisual(v);
+  }
   DRAW.textbox = (v, body) => {
     body.className = "vb tbx-vb";
-    const ed = h("div", { class: "tbx", role: "textbox", "aria-multiline": "true", "aria-label": "Cuadro de texto" });
+    const ed = h("div", { class: "tbx", role: "textbox", "aria-multiline": "true", "aria-label": tr("Cuadro de texto") });
     ed.setAttribute("contenteditable", v.locked ? "false" : "true"); ed.spellcheck = false;
     ed.innerHTML = sanitize(v.html || "");
     ed.addEventListener("focus", () => openBar(v, ed));
@@ -1039,6 +1106,7 @@ body.ix-brush #canvas .visual,body.ix-brush #canvas .visual *{cursor:url("data:i
     ed.addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a && (e.ctrlKey || e.metaKey)) window.open(a.href, "_blank", "noopener"); });
     ed.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
     body.append(ed);
+    fillValues(v, ed);
   };
   IX.editText = (id) => { const ed = document.querySelector(`#canvas .visual[data-id="${id}"] .tbx`); if (ed) ed.focus(); };
   const rc = window.renderCanvas;

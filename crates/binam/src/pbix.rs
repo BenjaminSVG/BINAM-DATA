@@ -45,15 +45,15 @@ fn convert_value(v: &Value, ty: u32) -> DV {
         (Value::Int(x), 10) => DV::Currency(x.saturating_mul(10_000)),
         (Value::Int(x), 2) => DV::Str(x.to_string()),
         (Value::Int(x), _) => DV::Float(*x as f64),
-        (Value::Num(x), 6) => DV::Int(x.round() as i64),
-        (Value::Num(x), 10) => DV::Currency((x * 10_000.0).round() as i64),
-        (Value::Num(x), 8) => DV::Float(*x),
+        (Value::Num(x) | Value::Currency(x), 6) => DV::Int(x.round() as i64),
+        (Value::Num(x) | Value::Currency(x), 10) => DV::Currency((x * 10_000.0).round() as i64),
+        (Value::Num(x) | Value::Currency(x), 8) => DV::Float(*x),
         (Value::Date(s), 9) => DV::Date(*s as f64 / 86_400.0 + 25_569.0),
         (Value::Bool(b), 11) => DV::Bool(*b),
         (Value::Str(s), 2 | 17) => DV::Str(s.clone()),
-        (Value::Num(x), 2) => DV::Str(x.to_string()),
+        (Value::Num(x) | Value::Currency(x), 2) => DV::Str(x.to_string()),
         (Value::Bool(b), 2) => DV::Str(if *b { "TRUE" } else { "FALSE" }.into()),
-        (Value::Num(x), _) => DV::Float(*x),
+        (Value::Num(x) | Value::Currency(x), _) => DV::Float(*x),
         _ => DV::Null,
     }
 }
@@ -302,6 +302,10 @@ impl App {
 
     /// Escribe el proyecto actual como `.pbix` (modelo con datos + informe). Solo en servidor local; no sobrescribe sin `replace`.
     pub fn export_pbix(&mut self, path: &str, replace: bool, description: &str) -> Result<Json, E> {
+        self.export_pbix_checked(path, replace, description, None)
+    }
+
+    pub(crate) fn export_pbix_checked(&mut self, path: &str, replace: bool, description: &str, confirmed: Option<&dyn Fn() -> bool>) -> Result<Json, E> {
         if !self.local {
             return Err((403, "Guardar como .pbix solo está permitido en un servidor local (loopback)".into()));
         }
@@ -312,7 +316,7 @@ impl App {
         if !path.to_ascii_lowercase().ends_with(".pbix") {
             return Err((400, "el archivo debe tener la extensión .pbix".into()));
         }
-        if !super::trust::write_allowed(path) {
+        if confirmed.is_none() && !super::trust::write_allowed(path) {
             return Err((403, "Binam Data solo guarda en carpetas elegidas en el cuadro de diálogo de guardado".into()));
         }
         if Path::new(path).exists() && !replace {
@@ -325,7 +329,8 @@ impl App {
         }
         let stamp = crate::pbip::temp_stamp();
         let tmp_pbit = std::env::temp_dir().join(format!("binam_pbix_{}_{}.pbit", std::process::id(), stamp));
-        let pbit_path = tmp_pbit.to_string_lossy().into_owned();
+        let protegido = self.proteccion.is_some();
+        let pbit_path = if protegido { "-".to_string() } else { tmp_pbit.to_string_lossy().into_owned() };
         // el DataModel de un .pbix no lleva jerarquias (Desktop 2.160 las rechaza sin su almacenamiento, notes/57): los niveles del informe
         // se escriben como columnas; `BINAM_PBIX_KEEP_HIERARCHIES=1` conserva los niveles (solo para medir)
         let flatten = std::env::var_os("BINAM_PBIX_KEEP_HIERARCHIES").is_none();
@@ -335,11 +340,15 @@ impl App {
             }
             self.meta["pbixFlatten"] = json!(true);
         }
-        // una medida sin cadena de formato cuyo nombre lleva «%» se muestra como porcentaje: se exporta con ese formato
+        // una medida sin cadena de formato cuyo nombre lleva «%» se muestra como porcentaje: se exporta con ese formato.
+        // Las importadas (con tipo nativo) no: Desktop las muestra como número («0.93») y así deben volver (R120)
         let measures_before = self.meta.get("measures").cloned();
         let percent: Vec<String> = self.export_project_json()["measures"].as_object().into_iter().flatten()
             .map(|(name, _)| name.clone())
-            .filter(|name| name.contains('%') && self.meta["measures"][name.as_str()]["fmt"].is_null())
+            .filter(|name| {
+                let mm = &self.meta["measures"][name.as_str()];
+                name.contains('%') && mm["fmt"].is_null() && mm["nativeDataType"].is_null()
+            })
             .collect();
         for name in &percent {
             if !self.meta.is_object() {
@@ -354,7 +363,14 @@ impl App {
             }
         }
         let pbit_diags = r.as_ref().ok().and_then(|x| x["diagnostics"].as_array().cloned()).unwrap_or_default();
-        let pbit = r.and_then(|_| std::fs::read(&tmp_pbit).map_err(|e| (500, format!("no se pudo leer la plantilla intermedia: {e}"))));
+        let pbit = r.and_then(|r| {
+            if !protegido {
+                return std::fs::read(&tmp_pbit).map_err(|e| (500, format!("no se pudo leer la plantilla intermedia: {e}")));
+            }
+            let hex = r["pbit_hex"].as_str().ok_or((500, "el convertidor no devolvió la plantilla intermedia".to_string()))?;
+            (0..hex.len() / 2).map(|i| hex.get(2 * i..2 * i + 2).and_then(|b| u8::from_str_radix(b, 16).ok()))
+                .collect::<Option<Vec<u8>>>().ok_or((500, "plantilla intermedia ilegible".to_string()))
+        });
         let _ = std::fs::remove_file(&tmp_pbit);
         let pj = self.export_project_json();
         if !percent.is_empty() {
@@ -433,7 +449,11 @@ impl App {
         let zip = self.original_pbix.as_ref().map(|original| &original.zip);
         publish_with(path, replace, |file| {
             pbi_formats::pbix_write::write_pbix(&pbit, &dm, &layout_parts, connections, zip, file)
-                .map_err(|e| (500, format!("no se pudo componer el .pbix: {e}")))
+                .map_err(|e| (500, format!("no se pudo componer el .pbix: {e}")))?;
+            if confirmed.is_some_and(|matches| !matches()) {
+                return Err((409, "El informe o el archivo cambió desde la propuesta.".into()));
+            }
+            Ok(())
         })?;
         // visuales de Binam Data sin equivalente en Power BI (el informe del .pbix lo escribe el exportador de plantillas, notes/36)
         let skipped = pbit_diags.iter().filter(|d| d["code"] == "OBC301").count();
@@ -722,6 +742,11 @@ const MAX_PBIX_BYTES: u64 = 2 << 30;
 /// El porcentaje que la interfaz dibuja para una medida sin formato: un decimal y «%».
 const PERCENT_FORMAT: &str = "0.0 %;-0.0 %;0.0 %";
 
+/// Reemplaza `path` entero o no lo toca (lo usa la ventana en «Guardar como»).
+pub fn guardar_atomico(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    publish_with(&path.to_string_lossy(), true, |f| std::io::Write::write_all(f, bytes).map_err(|e| (500, e.to_string()))).map_err(|(_, e)| e)
+}
+
 /// Publica `bytes` en `path` sin carrera: temporal exclusivo (`create_new`, nombre unico, misma carpeta, nunca sigue enlaces) y
 /// publicacion sin reemplazo por defecto (enlace duro: falla si el destino existe, tambien si aparece tras la comprobacion previa).
 /// Con `replace` se usa `rename` (reemplaza el destino; si es un enlace simbolico se sustituye el enlace, no su destino).
@@ -859,5 +884,25 @@ mod tests {
         publish_file(&dest.to_string_lossy(), b"datos", false).unwrap();
         assert_eq!(std::fs::read(&old).unwrap(), b"no tocar");
         assert_eq!(std::fs::read(&dest).unwrap(), b"datos");
+    }
+}
+
+#[cfg(test)]
+mod guardado_interrumpido {
+    #[test]
+    fn un_fallo_a_media_escritura_no_toca_el_archivo_ni_deja_temporales() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("binam-medias-{}", crate::pbip::temp_stamp()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ruta = dir.join("informe.binam");
+        std::fs::write(&ruta, b"anterior").unwrap();
+        let r = super::publish_with(&ruta.to_string_lossy(), true, |f| {
+            f.write_all(b"a med").unwrap();
+            Err((500, "disco lleno".into()))
+        });
+        assert!(r.is_err());
+        assert_eq!(std::fs::read(&ruta).unwrap(), b"anterior");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

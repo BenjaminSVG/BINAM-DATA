@@ -128,6 +128,11 @@ impl NetworkSettings {
         Ok(())
     }
 
+    /// Carpeta propia para el inicio de sesión de un programa de IA, junto a `settings.json`.
+    pub(crate) fn ai_home(&self, program: &str) -> Option<std::path::PathBuf> {
+        Some(self.path.as_deref()?.parent()?.join("ai-cli").join(program))
+    }
+
     pub(crate) fn save_ai(&mut self, ai: crate::ai::Settings) -> std::io::Result<()> {
         self.write(|settings| settings["ai"] = ai.public_settings())?;
         self.ai = ai;

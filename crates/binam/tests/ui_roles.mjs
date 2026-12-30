@@ -11,6 +11,7 @@ const errors = [];
 p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
 p.on("pageerror", (e) => { errors.push(String(e)); console.log("PAGEERR", e.stack); });
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 const bodies = [];
 p.on("request", (r) => { if (r.method() === "POST" && /\/api\/(query|dax)$/.test(r.url())) bodies.push(JSON.parse(r.postData() || "{}")); });
 let pass = 0, fail = 0;

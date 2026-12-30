@@ -18,6 +18,36 @@ const file = path.join(dir, "Informe.binam");
 const write = (m) => fs.writeFileSync(file, JSON.stringify({ openbi: 1, tables: { V: { columns: [{ name: "a", values: [1] }] } }, relationships: [], measures: {}, queries: [{ name: "V", m }] }));
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 try {
+  const race = await browser.newPage();
+  await race.addInitScript(() => localStorage.setItem("binam.privacy.accepted", "1"));
+  let responder;
+  let empezada;
+  const probando = new Promise((resolve) => { empezada = resolve; });
+  await race.route("**/api/actualizar", async (route) => {
+    const { accion } = route.request().postDataJSON();
+    if (accion === "probar") {
+      if (!responder) await new Promise((resolve) => { responder = resolve; empezada(); });
+      await route.fulfill({ json: { codigo: 0, mensaje: "Correcto" } });
+    } else {
+      await route.fulfill({ json: { fuentes: [], tablas: [] } });
+    }
+  });
+  await race.goto(url);
+  await race.evaluate(() => programarActualizacion());
+  await race.locator("#act-ruta").fill(file);
+  await race.locator("#act-ruta").blur();
+  await race.locator("#act-probar").click();
+  await probando;
+  await race.locator("#act-hora").fill("11:30");
+  responder();
+  await race.waitForFunction(() => !document.querySelector("#act-msg").textContent.includes("Probando"));
+  check(await race.locator("#act-guardar").isDisabled(), "una prueba en curso no valida cambios posteriores");
+  await race.locator("#act-probar").click();
+  await race.waitForFunction(() => !document.querySelector("#act-guardar").disabled);
+  await race.locator("#act-ruta").fill(path.join(dir, "otro informe.binam"));
+  check(await race.locator("#act-guardar").isDisabled(), "editar la ruta invalida la prueba sin salir del campo");
+  await race.close();
+
   const page = await browser.newPage();
   await page.goto(url);
   await page.waitForFunction(() => typeof programarActualizacion === "function");

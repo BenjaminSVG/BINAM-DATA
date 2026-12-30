@@ -224,6 +224,8 @@ fn parse_xml(s: &str) -> R<Node> {
 fn parse_xml_within(s: &str, budget: &mut Budget) -> R<Node> {
     let bad = || MError::new("DataFormat.Error", "The document cannot be opened because it is not valid XML.");
     const MAX_XML_DEPTH: usize = 256;
+    // XML 1.0 §2.11: a literal CRLF or CR reaches the application as LF (`&#13;` and Excel's `_x000D_` are escapes and stay)
+    let s = if s.contains('\r') { std::borrow::Cow::Owned(s.replace("\r\n", "\n").replace('\r', "\n")) } else { std::borrow::Cow::Borrowed(s) };
     let mut stack = vec![Node::default()];
     let mut i = 0;
     while i < s.len() {
@@ -365,22 +367,22 @@ pub(crate) fn is_date_fmt(id: usize, code: Option<&str>) -> bool {
         return true;
     }
     let Some(code) = code else { return false };
-    let (mut quoted, mut bracket) = (false, false);
-    code.chars().any(|c| match c {
-        '"' => {
-            quoted = !quoted;
-            false
+    let mut chars = code.chars();
+    while let Some(c) = chars.next() {
+        match c.to_ascii_lowercase() {
+            '"' => { for _ in chars.by_ref().take_while(|c| *c != '"') {} }
+            '\\' | '_' | '*' => { chars.next(); }
+            '[' => {
+                let token = chars.by_ref().take_while(|c| *c != ']').collect::<String>().to_ascii_lowercase();
+                if matches!(token.as_str(), "h" | "hh" | "m" | "mm" | "s" | "ss") {
+                    return true;
+                }
+            }
+            'd' | 'm' | 'y' | 'h' | 's' => return true,
+            _ => {}
         }
-        '[' => {
-            bracket = true;
-            false
-        }
-        ']' => {
-            bracket = false;
-            false
-        }
-        _ => !quoted && !bracket && matches!(c.to_ascii_lowercase(), 'd' | 'm' | 'y' | 'h' | 's'),
-    })
+    }
+    false
 }
 
 /// Excel serial to date (whole days) or datetime. The 1900 system counts serial 60 as the non-existent 1900-02-29, so serials below 60 sit one day later.
@@ -403,7 +405,7 @@ struct Sheet {
     tables: Vec<(String, String)>, // name, ref
 }
 
-fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool], date1904: bool) -> R<Grid> {
+fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool], date1904: bool, read_numeric_dates: bool) -> R<Grid> {
     let mut g = Grid::new();
     let Some(sd) = x.child("sheetData") else { return Ok(g) };
     for row in sd.all("row") {
@@ -424,8 +426,10 @@ fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool], date1904: bool) -> R<G
                 ("d", Some(s)) => Some(Value::text(s)),
                 (_, Some(n)) => n.trim().parse::<f64>().ok().map(|f| {
                     let st = c.attr("s").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
-                    // measured: a number cell with an explicit t="n" is never read as a date (files written by openpyxl / LibreOffice)
-                    if c.attr("t").is_none() && xf_date.get(st).copied().unwrap_or(false) {
+                    let cell_type = c.attr("t");
+                    if (cell_type.is_none() || read_numeric_dates && cell_type == Some("n"))
+                        && xf_date.get(st).copied().unwrap_or(false)
+                    {
                         serial(f, date1904)
                     } else {
                         Value::Num(f)
@@ -515,11 +519,18 @@ fn used(g: &Grid) -> Option<(usize, usize, usize, usize)> {
 }
 
 fn excel(a: &[Value]) -> R<Value> {
+    excel_navigation(a, false)
+}
+
+fn excel_navigation(a: &[Value], suggestions_only: bool) -> R<Value> {
     let Some(Value::Binary(bin)) = a.first() else { return err("Expression.Error", "We cannot convert the value to type Binary.") };
     let use_headers = match a.get(1) {
         Some(Value::Bool(b)) => *b,
         o => matches!(field(o, "UseHeaders"), Some(Value::Bool(true))),
     };
+    // El importador de Binam respeta el estilo de las celdas t="n". Las consultas M
+    // existentes conservan el comportamiento observado de Excel.Workbook en Desktop.
+    let read_numeric_dates = matches!(field(a.get(1), "ReadNumericDates"), Some(Value::Bool(true)));
     if crate::lib_xls::is_xls(bin) {
         return crate::lib_xls::workbook(bin, use_headers);
     }
@@ -573,7 +584,7 @@ fn excel(a: &[Value]) -> R<Value> {
         let (name, rid) = (s.attr("name").unwrap_or(""), s.attr("id").unwrap_or(""));
         let path = rels.get(rid).map(|t| resolve(t, "xl/workbook.xml")).ok_or_else(bad)?;
         let grid = match xml(&path)? {
-            Some(x) => parse_sheet(x.kids.first().ok_or_else(bad)?, &sst, &xf_date, date1904)?,
+            Some(x) => parse_sheet(x.kids.first().ok_or_else(bad)?, &sst, &xf_date, date1904, read_numeric_dates)?,
             None => Grid::new(),
         };
         let mut tables = vec![];
@@ -592,11 +603,17 @@ fn excel(a: &[Value]) -> R<Value> {
     let row = |name: &str, data: Value, kind: &str, hidden: bool| vec![Value::text(name), data, Value::text(name), Value::text(kind), Value::Bool(hidden)];
     let mut rows = vec![];
     for s in &sheets {
+        if suggestions_only && (s.hidden || !s.tables.is_empty()) {
+            continue;
+        }
         let data = match used(&s.grid) {
             Some(r) => make_table(rect(&s.grid, r)?, use_headers),
             None => make_table(vec![], false),
         };
         rows.push(row(&s.name, data, "Sheet", s.hidden));
+    }
+    if suggestions_only {
+        return Ok(nav(rows, &["Name", "Data", "Item", "Kind", "Hidden"], &["text", "table", "text", "text", "logical"]));
     }
     for s in &sheets {
         for (n, r) in &s.tables {
@@ -623,7 +640,7 @@ fn excel(a: &[Value]) -> R<Value> {
 // ---------------------------------------------------------------- tablas sugeridas
 
 /// Bloques rectangulares (r0, c0, r1, c1) de celdas con dato, separados por filas o columnas vacías. Las filas de título (una sola celda
-/// sobre un bloque más ancho) se quitan; solo quedan bloques de 2x2 o más.
+/// sobre un bloque más ancho) se quitan; quedan bloques con al menos dos columnas y tres filas.
 fn data_blocks(filled: &[Vec<bool>]) -> Vec<(usize, usize, usize, usize)> {
     let (h, w) = (filled.len(), filled.first().map_or(0, Vec::len));
     if h == 0 || w == 0 {
@@ -657,7 +674,7 @@ fn data_blocks(filled: &[Vec<bool>]) -> Vec<(usize, usize, usize, usize)> {
         let count = |r: usize| filled[r][c0..=c1].iter().filter(|&&x| x).count();
         if r1 > r0 && c1 > c0 && count(r0) == 1 {
             todo.push((r0 + 1, c0, r1, c1));
-        } else if r1 > r0 && c1 > c0 {
+        } else if r1 - r0 >= 2 && c1 > c0 {
             out.push((r0, c0, r1, c1));
         }
     }
@@ -669,32 +686,52 @@ fn data_blocks(filled: &[Vec<bool>]) -> Vec<(usize, usize, usize, usize)> {
 /// y la columna (desde 0) dentro de la tabla de la hoja que da Excel.Workbook. No se sugiere el bloque que ocupa la hoja entera.
 fn suggested_tables(a: &[Value]) -> R<Value> {
     let Some(book @ Value::Binary(_)) = a.first() else { return err("Expression.Error", "We cannot convert the value to type Binary.") };
-    let Value::Table(nav_table) = excel(std::slice::from_ref(book))? else { return err("Expression.Error", "Not a workbook.") };
+    let Value::Table(nav_table) = excel_navigation(std::slice::from_ref(book), true)? else { return err("Expression.Error", "Not a workbook.") };
     let mut out = vec![];
+    let mut next_number = 1;
     for row in &nav_table.rows {
-        let (Value::Text(name), Value::Table(data), Value::Text(kind), Value::Bool(hidden)) = (&row[0], &row[1], &row[3], &row[4]) else { continue };
-        if &**kind != "Sheet" || *hidden {
-            continue;
-        }
-        let filled: Vec<Vec<bool>> = data.rows.iter().map(|r| r.iter().map(|v| !matches!(v, Value::Null)).collect()).collect();
+        let [Value::Text(name), Value::Table(data), _, _, _] = row.as_slice() else { continue };
+        let filled: Vec<Vec<bool>> = data.rows.iter().map(|r| r.iter().map(|v| match v {
+            Value::Null => false,
+            Value::Text(s) => !s.trim().is_empty(),
+            _ => true,
+        }).collect()).collect();
         let (h, w) = (filled.len(), filled.first().map_or(0, Vec::len));
         for (r0, c0, r1, c1) in data_blocks(&filled) {
             if (r0, c0, r1 + 1, c1 + 1) == (0, 0, h, w) || out.len() >= 200 {
                 continue;
             }
+            let title = r0.checked_sub(2).filter(|&r| {
+                !filled[r + 1].iter().any(|&cell| cell) && filled[r].iter().filter(|&&cell| cell).count() == 1
+            }).and_then(|r| {
+                let c = filled[r].iter().position(|&cell| cell)?;
+                (c0..=c1).contains(&c).then(|| match &data.rows[r][c] {
+                    Value::Text(s) => s.trim().to_string(),
+                    v => v.show(),
+                })
+            });
+            let label = title.unwrap_or_else(|| {
+                let label = format!("Tabla {next_number}");
+                next_number += 1;
+                label
+            });
+            let whole_below_title = r0 > 0 && (c0, r1 + 1, c1 + 1) == (0, h, w)
+                && filled[..r0].iter().all(|row| row.iter().filter(|&&cell| cell).count() <= 1);
             let n = |x: usize| Value::Num(x as f64);
-            out.push(vec![Value::text(name.to_string()), n(r0), n(r1 - r0 + 1), n(c0), n(c1 - c0 + 1)]);
+            out.push(vec![Value::text(name.to_string()), n(r0), n(r1 - r0 + 1), n(c0), n(c1 - c0 + 1),
+                Value::text(format!("{label} ({name})")), Value::Bool(whole_below_title)]);
         }
     }
-    Ok(nav(out, &["Sheet", "Skip", "Height", "First", "Width"], &["text", "number", "number", "number", "number"]))
+    Ok(nav(out, &["Sheet", "Skip", "Height", "First", "Width", "Label", "WholeBelowTitle"],
+        &["text", "number", "number", "number", "number", "text", "logical"]))
 }
 
 #[test]
 fn suggested_blocks_split_on_blank_rows_and_columns_and_drop_titles() {
     let grid = |rows: &[&str]| rows.iter().map(|r| r.chars().map(|c| c == 'x').collect()).collect::<Vec<Vec<bool>>>();
     // título pegado, dos bloques separados por fila vacía y uno al lado
-    let g = grid(&["x.....", "xx....", "xx....", "......", "xx..xx", "xx..xx", "....xx", "......", "x....."]);
-    assert_eq!(data_blocks(&g), vec![(1, 0, 2, 1), (4, 0, 5, 1), (4, 4, 6, 5)]);
+    let g = grid(&["x.....", "xx....", "xx....", "xx....", "......", "xx..xx", "xx..xx", "....xx", "......", "x....."]);
+    assert_eq!(data_blocks(&g), vec![(1, 0, 3, 1), (5, 4, 7, 5)]);
     // una hoja limpia es un solo bloque; una columna suelta o una fila suelta no son tablas
     assert_eq!(data_blocks(&grid(&["xx", "x.", "xx"])), vec![(0, 0, 2, 1)]);
     assert!(data_blocks(&grid(&["x", "x", "x"])).is_empty());
@@ -722,9 +759,35 @@ fn mime(ext: &str) -> &'static str {
 
 fn secs(t: std::io::Result<std::time::SystemTime>) -> Value {
     match t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
-        Some(d) => Value::DateTime(crate::lib_date::ticks((d.as_secs_f64() * 1000.0).round() / 1000.0)),
+        // hora local, como Desktop: con las reglas de horario de verano de la fecha del archivo
+        Some(d) => Value::DateTime(local_wall(crate::lib_date::ticks((d.as_secs_f64() * 1000.0).round() / 1000.0))),
         None => Value::Null,
     }
+}
+
+/// Ticks UTC (desde 1970) -> ticks de reloj en la zona de Windows.
+#[cfg(windows)]
+pub(crate) fn local_wall(utc: i64) -> i64 {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime};
+    const EPOCH_1601: i64 = 116_444_736_000_000_000;
+    let ft = utc + EPOCH_1601;
+    let ft = FILETIME { dwLowDateTime: ft as u32, dwHighDateTime: (ft >> 32) as u32 };
+    // SAFETY: cada llamada lee una estructura inicializada y escribe la otra; la zona nula es la del equipo.
+    unsafe {
+        let (mut u, mut l): (SYSTEMTIME, SYSTEMTIME) = (std::mem::zeroed(), std::mem::zeroed());
+        let mut out = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        if FileTimeToSystemTime(&ft, &mut u) == 0 || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &u, &mut l) == 0 || SystemTimeToFileTime(&l, &mut out) == 0 {
+            return utc;
+        }
+        // SYSTEMTIME solo llega a milisegundos: se conservan los ticks restantes
+        ((i64::from(out.dwHighDateTime) << 32) | i64::from(out.dwLowDateTime)) - EPOCH_1601 + utc.rem_euclid(10_000)
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn local_wall(utc: i64) -> i64 {
+    utc
 }
 
 fn folder_rows(dir: &std::path::Path, recurse: bool, out: &mut Vec<Vec<Value>>) -> R<()> {
@@ -1092,9 +1155,9 @@ mod cap_tests {
         cancel.cancel();
         crate::with_cancel(&cancel, || {
             assert!(parse_xml("<a/>").is_err());
-            assert!(parse_sheet(&doc.kids[0], &[], &[], false).is_err());
+            assert!(parse_sheet(&doc.kids[0], &[], &[], false, false).is_err());
         });
-        assert!(parse_sheet(&doc.kids[0], &[], &[], false).is_ok());
+        assert!(parse_sheet(&doc.kids[0], &[], &[], false, false).is_ok());
     }
 
     /// Zip sin comprimir; el lector no comprueba el CRC.
@@ -1154,6 +1217,38 @@ mod cap_tests {
     }
 
     #[test]
+    fn xlsx_numeric_cells_respect_their_number_format() {
+        let styles = r##"<styleSheet>
+            <numFmts><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/>
+            <numFmt numFmtId="165" formatCode="#,##0 &quot;días&quot;"/>
+            <numFmt numFmtId="166" formatCode="[Red]0"/>
+            <numFmt numFmtId="167" formatCode="0\d"/>
+            <numFmt numFmtId="168" formatCode="[h]"/></numFmts>
+            <cellXfs><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/>
+            <xf numFmtId="167"/><xf numFmtId="14"/><xf numFmtId="20"/><xf numFmtId="168"/></cellXfs>
+            </styleSheet>"##;
+        for (date1904, day) in [("0", 46224), ("1", 44762)] {
+            let sheet = format!(r#"<worksheet><sheetData><row>
+                <c r="A1" s="0" t="n"><v>{day}</v></c><c r="B1" s="1" t="n"><v>7</v></c>
+                <c r="C1" s="2" t="n"><v>8</v></c><c r="D1" s="3" t="n"><v>9</v></c>
+                <c r="E1" s="4" t="n"><v>{day}</v></c><c r="F1" s="5" t="n"><v>0.5</v></c>
+                <c r="G1" s="6" t="n"><v>1.5</v></c></row></sheetData></worksheet>"#);
+            let book = stored_zip(&[
+                ("xl/workbook.xml", &format!(r#"<workbook><workbookPr date1904="{date1904}"/><sheets><sheet name="S" r:id="r1"/></sheets></workbook>"#)),
+                ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="r1" Target="worksheets/s.xml"/></Relationships>"#),
+                ("xl/styles.xml", styles),
+                ("xl/worksheets/s.xml", &sheet),
+            ]);
+            let opts = Value::Record(vec![("ReadNumericDates".into(), Value::Bool(true))].into());
+            let Ok(Value::Table(nav)) = excel(&[Value::Binary(book.into()), opts]) else { panic!("navigation table") };
+            let Value::Table(data) = &nav.rows[0][1] else { panic!("sheet data") };
+            let date = Value::Date(days_from_civil(2026, 7, 21));
+            assert_eq!(&data.rows[0][..5], &[date.clone(), Value::Num(7.0), Value::Num(8.0), Value::Num(9.0), date]);
+            assert_eq!(&data.rows[0][5..], &[serial(0.5, date1904 == "1"), serial(1.5, date1904 == "1")]);
+        }
+    }
+
+    #[test]
     fn two_cells_in_opposite_corners_do_not_allocate_the_rectangle() {
         let mut g = Grid::new();
         g.insert((0, 0), Value::Num(1.0));
@@ -1178,4 +1273,11 @@ fn web_timeout_rejects_values_that_would_panic() {
         assert!(loopback_timeout(Some(&Value::Duration(bad))).is_err(), "{bad}");
     }
     assert_eq!(loopback_timeout(Some(&Value::Duration(1e300))).unwrap().as_secs(), 600);
+}
+
+#[test]
+fn xlsx_xml_line_ends_become_lf() {
+    let doc = parse_xml("<t a=\"x\r\ny\">C\r\ny\rz<![CDATA[\r\n]]>&#13;_x000D_</t>").unwrap();
+    assert_eq!(doc.kids[0].text, "C\ny\nz\n\r\r");
+    assert_eq!(doc.kids[0].attr("a"), Some("x\ny"));
 }

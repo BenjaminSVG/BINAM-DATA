@@ -145,7 +145,7 @@ fn compose(steps: &[(String, String)]) -> String {
 
 /// Importa las hojas pedidas (o todas las visibles) como consultas de Power Query.
 pub(crate) fn load(app: &mut App, path: &Path, wanted: Option<&[String]>, warnings: &mut Vec<String>) -> Result<(), Fail> {
-    let source = format!("Excel.Workbook(File.Contents({}), null, true)", m_text(&path.to_string_lossy()));
+    let source = format!("Excel.Workbook(File.Contents({}), [DelayTypes=true, ReadNumericDates=true])", m_text(&path.to_string_lossy()));
     let nav = preview(app, &format!("Table.RemoveColumns({source}, {{\"Data\",\"Table\"}}, MissingField.Ignore)"), 500)?;
     let columns: Vec<&str> = nav["columns"].as_array().into_iter().flatten().filter_map(Json::as_str).collect();
     let at = |row: &[Json], name: &str| columns.iter().position(|c| *c == name).and_then(|i| row.get(i).cloned()).unwrap_or(Json::Null);

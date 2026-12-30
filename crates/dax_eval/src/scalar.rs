@@ -133,7 +133,7 @@ pub(crate) fn incomparable(a: &Value, b: &Value) -> Option<(&'static str, &'stat
     let kind = |v: &Value| match v {
         Value::Int(_) => (1, "Integer"),
         Value::Num(n) if n.fract() == 0.0 => (1, "Integer"),
-        Value::Num(_) => (1, "Number"),
+        Value::Num(_) | Value::Currency(_) => (1, "Number"),
         Value::Date(_) => (1, "Date"),
         Value::Str(_) => (2, "Text"),
         Value::Bool(_) => (3, "True/False"),
@@ -151,7 +151,7 @@ pub(crate) fn check_comparable(f: &str, a: &Value, b: &Value) -> R<()> {
 
 pub fn num(v: &Value) -> R<f64> {
     match v {
-        Value::Num(n) => Ok(*n),
+        Value::Num(n) | Value::Currency(n) => Ok(*n),
         Value::Int(n) => Ok(*n as f64),
         Value::Bool(b) => Ok(*b as u8 as f64),
         Value::Blank => Ok(0.0),
@@ -190,7 +190,7 @@ pub fn text(v: &Value) -> String {
     match v {
         Value::Str(s) => s.clone(),
         Value::Blank => String::new(),
-        Value::Num(n) => number_text(*n),
+        Value::Num(n) | Value::Currency(n) => number_text(*n),
         Value::Int(n) => n.to_string(),
         Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
         // general date format of the model culture ("2/29/2024", "12/31/1999 1:45:10 PM")
@@ -212,7 +212,7 @@ fn date_of(v: &Value) -> R<i64> {
     match v {
         Value::Date(d) => Ok(*d),
         Value::Int(_) => dax_err("date out of range"),
-        Value::Num(_) | Value::Blank | Value::Bool(_) => Ok(OLE_EPOCH + (num(v)? * 86400.0).round() as i64),
+        Value::Num(_) | Value::Currency(_) | Value::Blank | Value::Bool(_) => Ok(OLE_EPOCH + (num(v)? * 86400.0).round() as i64),
         Value::Str(s) => parse_fecha(s, loc()).map_or_else(|| dax_err(&format!("Cannot convert value '{s}' of type Text to type Date.")), Ok),
     }
 }
@@ -351,7 +351,7 @@ fn comodin(t: &[char], p: &[char]) -> bool {
 
 pub fn call(f: &str, a: &[Value]) -> Option<R<Value>> {
     // arguments far outside the engine's integer/date range are rejected (1E+300)
-    let huge = |v: &Value| matches!(v, Value::Int(_)) || matches!(v, Value::Num(x) if x.abs() >= 2147483648.0);
+    let huge = |v: &Value| matches!(v, Value::Int(_)) || matches!(v, Value::Num(x) | Value::Currency(x) if x.abs() >= 2147483648.0);
     let guarded = match f {
         "YEARFRAC" | "WEEKDAY" | "YEAR" | "MONTH" | "DAY" | "HOUR" | "MINUTE" | "SECOND" | "QUARTER" | "DATEVALUE" | "ISEVEN" | "ISODD" | "SIN" | "COS" | "TAN" | "CURRENCY"
         | "UNICHAR" | "DATEDIFF" | "EDATE" | "EOMONTH" => a.iter().any(huge),
@@ -555,7 +555,7 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
                 _ => return dax_err("YEARFRAC basis"),
             })
         }
-        "DATEVALUE" => { need(1)?; if matches!(a[0], Value::Num(x) if x == 0.5) { return d(OLE_EPOCH); } if matches!(a[0], Value::Num(_) | Value::Int(_) | Value::Bool(_)) { return dax_err("DATEVALUE needs text"); } d(date_of(&a[0])?.div_euclid(86400) * 86400) }
+        "DATEVALUE" => { need(1)?; if matches!(a[0], Value::Num(x) if x == 0.5) { return d(OLE_EPOCH); } if matches!(a[0], Value::Num(_) | Value::Currency(_) | Value::Int(_) | Value::Bool(_)) { return dax_err("DATEVALUE needs text"); } d(date_of(&a[0])?.div_euclid(86400) * 86400) }
         "EOMONTH" | "EDATE" => {
             need(2)?;
             if matches!(a[0], Value::Blank) { return Ok(Some(Value::Blank)); }
@@ -616,7 +616,7 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
             if (x / y).abs() >= 9.2e18 { return dax_err("QUOTIENT overflow"); }
             if y == 0.0 { dax_err("QUOTIENT by zero") } else { n((x / y).trunc()) }
         }
-        "CURRENCY" => { need(1)?; n(round_to(num(&a[0])?, 4, 'n')) }
+        "CURRENCY" => { need(1)?; Ok(Some(Value::Currency(round_to(num(&a[0])?, 4, 'n')))) }
         "VALUE" => {
             need(1)?;
             if matches!(a[0], Value::Bool(_)) { return dax_err("VALUE of a boolean"); }
@@ -646,7 +646,8 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
                     let rounded = Value::Num(round_to(num(&a[0])?, 0, 'n'));
                     Ok(Some(rounded.as_integer().filter(|n| n.unsigned_abs() > (1 << 53)).map_or(rounded, Value::int)))
                 }
-                "DOUBLE" | "CURRENCY" => n(num(&a[0])?),
+                "DOUBLE" => n(num(&a[0])?),
+                "CURRENCY" => Ok(Some(Value::Currency(round_to(num(&a[0])?, 4, 'n')))),
                 "STRING" if a[0] == Value::Blank => Ok(Some(Value::Blank)),
                 "STRING" => s(text(&a[0])),
                 "BOOLEAN" => b(to_bool(&a[0])?),
@@ -667,7 +668,7 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
             if matches!(&a[1], Value::Str(t) if t.is_empty()) { return Ok(Some(Value::Blank)); }
             b(!want)
         }
-        "ISNUMBER" => { need(1)?; b(matches!(a[0], Value::Num(_) | Value::Int(_) | Value::Date(_))) }
+        "ISNUMBER" => { need(1)?; b(matches!(a[0], Value::Num(_) | Value::Currency(_) | Value::Int(_) | Value::Date(_))) }
         "ISTEXT" => { need(1)?; b(matches!(a[0], Value::Str(_))) }
         "ISLOGICAL" => { need(1)?; b(matches!(a[0], Value::Bool(_))) }
         "LEN" => { need(1)?; if a[0] == Value::Blank { Ok(Some(Value::Blank)) } else { n(text(&a[0]).chars().count() as f64) } }
@@ -790,7 +791,7 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
                 Value::Str(t) => return s(t.clone()),
                 Value::Bool(v) if lc == "@" => return s(if *v { "True" } else { "False" }.into()),
                 Value::Bool(v) => crate::format::format_number(if *v { -1.0 } else { 0.0 }, fmt, loc),
-                Value::Num(x) => crate::format::format_number(*x, fmt, loc),
+                Value::Num(x) | Value::Currency(x) => crate::format::format_number(*x, fmt, loc),
                 Value::Int(x) => crate::format::format_integer(*x, fmt, loc),
                 Value::Date(x) => crate::format::format_date_secs(*x, fmt, loc),
             };

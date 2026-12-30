@@ -259,6 +259,22 @@ pub(crate) fn write(origin: &str, secret: &Secret) -> io::Result<()> {
     write_target(target(origin)?, secret)
 }
 
+fn github_target(client: &str) -> Vec<u16> {
+    format!("Binam Data/GitHub/{client}").encode_utf16().chain([0]).collect()
+}
+
+pub(crate) fn write_github(client: &str, data: Vec<u8>) -> io::Result<()> {
+    write_target(github_target(client), &Secret::new(data))
+}
+
+pub(crate) fn read_github(client: &str) -> io::Result<Option<Secret>> {
+    read_target(github_target(client))
+}
+
+pub(crate) fn delete_github(client: &str) -> io::Result<()> {
+    delete_target(github_target(client))
+}
+
 pub(crate) fn write_ai(base: &Url, secret: &Secret) -> io::Result<()> {
     write_target(ai_target(base), secret)
 }

@@ -28,6 +28,9 @@ fn margen(horario: &Json) -> u64 {
 fn estado(datos: &Path, ruta: &Path) -> Result<Json, String> {
     let bytes = actualizar::leer(ruta).map_err(|f| f.mensaje)?;
     let documento: Json = serde_json::from_slice(&bytes).map_err(|_| "El archivo no es un proyecto .binam válido.")?;
+    if crate::proteccion::es_protegido(&documento) {
+        return Err(crate::proteccion::PROTEGIDO.into());
+    }
     let id = tarea::id_de(ruta);
     let a = tarea::autorizacion(datos, &id);
     let (fuentes, motivo) = match tarea::fuentes(&documento) {

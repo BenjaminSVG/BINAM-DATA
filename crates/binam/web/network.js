@@ -14,10 +14,10 @@
   const mcpRoute = "/api/settings/mcp";
   // Solo el usuario, desde esta ventana, da permisos al conector MCP.
   const MCP_PERMISSIONS = [
-    ["save_sensitive", "mcp-save-sensitive", "Permitir que el conector MCP guarde datos sensibles", "Guardar datos sensibles por MCP",
-      "La IA conectada por MCP podrá guardar archivos que contienen los valores de las columnas marcadas como sensibles."],
-    ["replace_files", "mcp-replace-files", "Permitir que el conector MCP reemplace archivos", "Reemplazar archivos por MCP",
-      "La IA conectada por MCP podrá sustituir archivos .binam que ya existen en sus carpetas (se guarda una copia .bak)."],
+    ["save_sensitive", "mcp-save-sensitive", tr("Permitir que el conector MCP guarde datos sensibles"), tr("Guardar datos sensibles por MCP"),
+      tr("La IA conectada por MCP podrá guardar archivos que contienen los valores de las columnas marcadas como sensibles.")],
+    ["replace_files", "mcp-replace-files", tr("Permitir que el conector MCP reemplace archivos"), tr("Reemplazar archivos por MCP"),
+      tr("La IA conectada por MCP podrá sustituir archivos .binam que ya existen en sus carpetas (se guarda una copia .bak).")],
   ];
   async function drawMcp(section) {
     let allowed;
@@ -50,7 +50,7 @@
     status = next;
     await refreshMapSettings();
     shortcut.hidden = status.blocked_attempts === 0;
-    shortcut.textContent = `Intentos de red bloqueados: ${status.blocked_attempts}`;
+    shortcut.textContent = tr("Intentos de red bloqueados: {0}", status.blocked_attempts);
     draw();
   }
 
@@ -64,8 +64,8 @@
 
   window.approveMapProvider = (provider) => {
     const { name } = MAP_PROVIDERS[provider];
-    return confirm("Conectar mapa a " + name,
-      name + " recibirá tu dirección IP y las zonas y niveles de zoom que mires. La ubicación se resuelve en este equipo. La aprobación dura esta sesión.",
+    return confirm(tr("Conectar mapa a ") + name,
+      name + tr(" recibirá tu dirección IP y las zonas y niveles de zoom que mires. La ubicación se resuelve en este equipo. La aprobación dura esta sesión."),
       async () => {
         await api("POST", "/api/maps/origin", { confirmed: true, provider });
         await refreshMapSettings();
@@ -76,12 +76,12 @@
   async function drawMapSettings(section) {
     const settings = await LiveMaps.settings();
     if (!section.isConnected || !settings.provider) return;
-    const provider = h("select", { id: "maps-provider", "aria-label": "Proveedor de mapas" },
-      h("option", { value: "offline" }, "Sin conexión"), h("option", { value: "arcgis" }, "ArcGIS"),
+    const provider = h("select", { id: "maps-provider", "aria-label": tr("Proveedor de mapas") },
+      h("option", { value: "offline" }, tr("Sin conexión")), h("option", { value: "arcgis" }, "ArcGIS"),
       h("option", { value: "azure" }, "Azure Maps"));
     provider.value = settings.provider || "offline";
-    const area = h("section", { id: "online-map-settings" }, h("h3", {}, "Mapas en línea"),
-      h("label", { for: "maps-provider" }, "Proveedor de mapas"), provider);
+    const area = h("section", { id: "online-map-settings" }, h("h3", {}, tr("Mapas en línea")),
+      h("label", { for: "maps-provider" }, tr("Proveedor de mapas")), provider);
     $("#online-map-settings", section)?.remove();
     section.append(area);
     const update = async (action) => {
@@ -102,15 +102,15 @@
     const keyId = settings.provider + "-key", keyPath = "/api/maps/key/" + settings.provider;
     const key = h("input", {
       id: keyId, type: "password", autocomplete: "off", spellcheck: false,
-      maxlength: 2560, disabled: !settings.allow_network, "aria-label": "Clave de " + name,
+      maxlength: 2560, disabled: !settings.allow_network, "aria-label": tr("Clave de ") + name,
     });
     if (settings.provider === "azure") {
-      area.append(h("p", {}, "Azure puede cobrar por el uso de tu cuenta. El consumo en otros equipos se cuenta en Azure."));
+      area.append(h("p", {}, tr("Azure puede cobrar por el uso de tu cuenta. El consumo en otros equipos se cuenta en Azure.")));
     }
     area.append(
-      h("p", {}, "El límite de " + limit + " teselas al mes solo cuenta las solicitudes de este equipo."),
-      h("p", { role: "status" }, settings.has_key ? "Clave de " + name + " guardada." : "Sin clave de " + name + " guardada."),
-      h("label", { for: keyId }, "Clave de " + name), key,
+      h("p", {}, tr("El límite de ") + limit + tr(" teselas al mes solo cuenta las solicitudes de este equipo.")),
+      h("p", { role: "status" }, settings.has_key ? "Clave de " + name + " guardada." : tr("Sin clave de ") + name + " guardada."),
+      h("label", { for: keyId }, tr("Clave de ") + name), key,
       h("button", { type: "button", disabled: !settings.allow_network, onclick: () => {
         const request = new Blob([key.value], { type: "application/octet-stream" });
         key.value = "";
@@ -122,7 +122,7 @@
   }
 
   function confirm(title, message, action) {
-    const cancel = h("button", { type: "button", onclick: () => dialog.close() }, "Cancelar");
+    const cancel = h("button", { type: "button", onclick: () => dialog.close() }, tr("Cancelar"));
     const accept = h("button", {
       class: "primary", type: "button", onclick: async () => {
         accept.disabled = true;
@@ -158,7 +158,7 @@
       pane.append(section);
     }
     if (!status) {
-      section.textContent = "Ajuste de red no disponible.";
+      section.textContent = tr("Ajuste de red no disponible.");
       return;
     }
     const toggle = h("input", {
@@ -168,8 +168,8 @@
         event.target.checked = status.allow_network;
         const save = () => api("POST", route, { allow_network: allow, confirmed: allow });
         if (allow) {
-          confirm("Permitir conexiones de red",
-            "Las consultas web y OData pueden enviar datos de tu equipo a los orígenes HTTPS que apruebes. Solo se autorizan para esta sesión.",
+          confirm(tr("Permitir conexiones de red"),
+            tr("Las consultas web y OData pueden enviar datos de tu equipo a los orígenes HTTPS que apruebes. Solo se autorizan para esta sesión."),
             save);
         } else {
           try {
@@ -184,20 +184,20 @@
     });
     section.replaceChildren(
       optionSwitch("Permitir conexiones de red", toggle),
-      h("p", { id: "network-blocked", role: "status" }, `Intentos de red bloqueados: ${status.blocked_attempts}`),
+      h("p", { id: "network-blocked", role: "status" }, tr("Intentos de red bloqueados: {0}", status.blocked_attempts)),
     );
     CustomVisual.options(section);
     drawMcp(section);
     drawMapSettings(section);
-    if (status.forced_off) section.append(h("p", {}, "La red está deshabilitada por BINAM_NO_NETWORK."));
+    if (status.forced_off) section.append(h("p", {}, tr("La red está deshabilitada por BINAM_NO_NETWORK.")));
     if (status.allow_network) drawCredentials(section);
     if (status.allow_network && status.pending_origins.length) {
-      section.append(h("p", {}, "Orígenes pendientes de aprobación"),
+      section.append(h("p", {}, tr("Orígenes pendientes de aprobación")),
         h("ul", {}, status.pending_origins.map((origin) => h("li", {},
           h("button", {
             type: "button",
-            onclick: () => confirm("Aprobar origen",
-              `¿Permitir que las consultas se conecten a ${origin.replace(/^interna:/, "")} durante esta sesión?` + (/^(tds:\/\/|odbc:|interna:)/.test(origin) ? " Se permite también si el servidor está en este equipo o en la red interna." : ""),
+            onclick: () => confirm(tr("Aprobar origen"),
+              `¿Permitir que las consultas se conecten a ${origin.replace(/^interna:/, "")} durante esta sesión?` + (/^(tds:\/\/|odbc:|interna:)/.test(origin) ? tr(" Se permite también si el servidor está en este equipo o en la red interna.") : ""),
               // SQL Server suele estar en este equipo o en la red local; el diálogo lo dice.
               () => api("POST", route + "/origin", { origin: origin.replace(/^interna:/, ""), confirmed: true, confirmed_local: /^(tds:\/\/|odbc:|interna:)/.test(origin) })),
           }, origin.replace(/^interna:(.*)$/, "$1 (red interna)"))))));
@@ -219,12 +219,12 @@
       return;
     }
     box.append(h("ul", { id: "cred-list" }, data.credentials.map((c) => h("li", {},
-      `${c.origin.replace(/^(tds:\/\/|apikey:)/, "")} · ${c.origin.startsWith("apikey:") ? "clave de API" : c.user} `,
+      `${c.origin.replace(/^(tds:\/\/|apikey:)/, "")} · ${c.origin.startsWith("apikey:") ? tr("clave de API") : c.user} `,
       h("button", {
         type: "button", "data-origin": c.origin, onclick: async () => {
           try {
             await api("DELETE", credRoute, { server: c.origin });
-            toast("Credencial quitada");
+            toast(tr("Credencial quitada"));
             drawCredentials(section);
           } catch (error) { toast(error.message, true); }
         },
@@ -251,7 +251,7 @@
           await api("PUT", credRoute, body);
           body.password = "";
           close();
-          toast("Credenciales guardadas. Vuelve a ejecutar la consulta.");
+          toast(tr("Credenciales guardadas. Vuelve a ejecutar la consulta."));
           await refresh();
         } catch (error) {
           body.password = "";
@@ -261,14 +261,14 @@
         }
       },
     }, "Guardar");
-    const dialog = h("dialog", { id: "cred-dialog", "aria-label": apiKey ? "Clave de API" : web ? "Credenciales web" : "Credenciales de SQL Server" },
-      h("h2", {}, apiKey ? "Clave de API" : web ? "Credenciales web (Básica)" : "Credenciales de SQL Server"),
-      h("p", {}, (apiKey ? "La consulta usa una clave de API. Se guarda" : web ? "El servidor pide usuario y contraseña. Se guardan" : "La consulta necesita iniciar sesión con usuario y contraseña de SQL. Se guardan")
-        + " en el almacén de credenciales de Windows, no en el proyecto."),
+    const dialog = h("dialog", { id: "cred-dialog", "aria-label": apiKey ? tr("Clave de API") : web ? "Credenciales web" : tr("Credenciales de SQL Server") },
+      h("h2", {}, apiKey ? tr("Clave de API") : web ? tr("Credenciales web (Básica)") : tr("Credenciales de SQL Server")),
+      h("p", {}, (apiKey ? tr("La consulta usa una clave de API. Se guarda") : web ? tr("El servidor pide usuario y contraseña. Se guardan") : tr("La consulta necesita iniciar sesión con usuario y contraseña de SQL. Se guardan"))
+        + tr(" en el almacén de credenciales de Windows, no en el proyecto.")),
       h("label", { class: "op-row" }, "Servidor ", server), list,
       apiKey ? null : h("label", { class: "op-row" }, "Usuario ", user),
       h("label", { class: "op-row" }, apiKey ? "Clave " : "Contraseña ", pass), msg,
-      h("div", { class: "md-f" }, h("button", { type: "button", onclick: close }, "Cancelar"), save));
+      h("div", { class: "md-f" }, h("button", { type: "button", onclick: close }, tr("Cancelar")), save));
     dialog.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } });
     credDialog = dialog;
     document.body.append(dialog);
@@ -278,7 +278,7 @@
 
   // «Poner contraseña» de la actualización programada: aprueba el origen y abre el mismo cuadro
   window.pedirCredencialSql = async (origin) => {
-    if (!confirm("¿Permitir que Binam Data se conecte a " + origin.replace(/^tds:\/\//, "") + "?")) return;
+    if (!await DLG.confirm(tr("¿Permitir que Binam Data se conecte a ") + origin.replace(/^tds:\/\//, "") + "?", { ok: "Permitir" })) return;
     await api("POST", "/api/settings/network/origin", { origin, confirmed: true, confirmed_local: true });
     askCredentials([origin]);
     document.getElementById("cred-server").value = origin.replace(/^tds:\/\//, "");

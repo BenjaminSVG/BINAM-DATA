@@ -20,7 +20,7 @@
   /** Casilla de un campo, una medida o una jerarquía. */
   function box(f) {
     const name = f.column || f.name;
-    const b = h("input", { type: "checkbox", class: "add", title: "Añadir al visual", "aria-label": name, onclick: (e) => { e.stopPropagation(); toggle(f, b.checked); }, ondblclick: (e) => e.stopPropagation() });
+    const b = h("input", { type: "checkbox", class: "add", title: tr("Añadir al visual"), "aria-label": name, onclick: (e) => { e.stopPropagation(); toggle(f, b.checked); }, ondblclick: (e) => e.stopPropagation() });
     b._f = f;
     return b;
   }

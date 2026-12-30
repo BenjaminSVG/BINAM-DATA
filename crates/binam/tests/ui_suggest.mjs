@@ -15,6 +15,7 @@ const errors = [];
 p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
 p.on("pageerror", (e) => errors.push(String(e)));
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 let pass = 0, fail = 0; const matrix = {}; let ed = "";
 const check = (ok, id, extra = "") => { (matrix[id] ||= {})[ed] = !!ok; console.log((ok ? "PASS " : "FAIL ") + ed + ": " + id + (ok || !extra ? "" : " -> " + extra)); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const post = async (path, data) => { const r = await p.request.post(url + path, { data }); if (!r.ok()) throw new Error(path + ": " + (await r.text())); return r.json(); };

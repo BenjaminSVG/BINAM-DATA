@@ -8,7 +8,7 @@ type R<T> = Result<T, Unsupported>;
 
 fn num(v: &Value) -> R<f64> {
     match v {
-        Value::Num(n) => Ok(*n),
+        Value::Num(n) | Value::Currency(n) => Ok(*n),
         Value::Int(n) => Ok(*n as f64),
         Value::Bool(b) => Ok(*b as u8 as f64),
         Value::Blank => Ok(0.0),

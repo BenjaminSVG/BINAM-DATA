@@ -1,3 +1,5 @@
+[Español](README.md)
+
 ![Binam Data](docs/img/portada.svg)
 
 # Binam Data
@@ -5,17 +7,16 @@
 <p align="center">Prepare data, build a model, and design reports on your own computer.</p>
 
 <p align="center">
-<a href="README.md">Español</a> ·
 <a href="#install-on-windows">Install</a> ·
 <a href="docs/tutorial/README.md">Tutorial (Spanish)</a> ·
-<a href="#mcp-connector-use-it-with-your-ai">MCP connector</a> ·
+<a href="#mcp-connector">MCP connector</a> ·
 <a href="#limitations">Limitations</a> ·
 <a href="LICENSE">MIT license</a>
 </p>
 
 ## What it is
 
-Binam Data is an open-source Windows desktop application for data analysis. Import a spreadsheet or another source, clean the data, relate tables, calculate measures, and present the results in an interactive report. It needs no account and sends no telemetry. The interface and most screenshots are in Spanish.
+Binam Data is an open-source Windows desktop application for data analysis. Import a spreadsheet or another source, clean the data, relate tables, calculate measures, and present the results in an interactive report. The interface is available in English and Spanish.
 
 > **Version 0.1.0.** If [Releases](https://github.com/BenjaminSVG/BINAM-DATA/releases) does not list installers yet, you can [build from source](#build-from-source).
 
@@ -25,9 +26,14 @@ Binam Data is an open-source Windows desktop application for data analysis. Impo
 
 - **Import** spreadsheets (with suggested tables), CSV, JSON, Parquet (including Brotli), or SQLite.
 - **Clean and transform** data in the M query editor with a preview.
-- **Model** relationships and create DAX measures and columns, with a view to try queries.
+- **Model** relationships and create DAX measures and columns, with a view to try queries. Columns can be renamed or deleted from the model, and deleting a table or column can be undone.
 - **Design reports** with charts, tables, matrices, filters, slicers, and offline maps (online basemaps are optional).
-- **Save** as `.binam` and exchange reports and models as PBIP, TMDL, BIM, PBIX, and PBIT, depending on the file and operation.
+- **Save** projects as `.binam`, export reports to PBIP or PBIX, and create PBIT templates.
+- **Export** to PDF with selectable text and to PowerPoint: as pictures (one per page) or interactive, where clicking a value during the slide show displays the filtered report, with no add-ins and no connection.
+- **Publish to the web** in a public repository on your GitHub account, with password-encrypted data and the expiry you choose.
+- **Protect** a `.binam` file with a password (AES-256-GCM and Argon2id). A lost password cannot be recovered.
+- **Ask** about your model in AI Chat, with the key of the AI provider you choose.
+- **Share** a report through a folder that already syncs (OneDrive, Google Drive, Dropbox, or a local network), with version history and a choice when two people change the same object.
 - **Schedule** refreshes for a saved report.
 - Use the interface in **light, dark, or system** mode.
 
@@ -62,7 +68,7 @@ You need 64-bit Windows 10 or 11 with the WebView2 Runtime. If it is missing, th
 
 The [illustrated tutorial](docs/tutorial/README.md) (in Spanish) goes from import to export without any programming, with made-up practice data. See also the [user guide](docs/USER-GUIDE.en.md).
 
-## MCP connector: use it with your AI
+## MCP connector
 
 The installer includes `binam-data-mcp.exe`, a connector for MCP-compatible clients such as Claude Code or Claude Desktop (the portable build does not work for this). You can ask in plain words to query figures, create measures, relationships, and pages, and save the report. It can also work on the open window, if you enable that in Options, and its changes can be undone with Ctrl+Z.
 
@@ -70,16 +76,18 @@ The installer includes `binam-data-mcp.exe`, a connector for MCP-compatible clie
 claude mcp add --scope user binam-data -- "$env:LOCALAPPDATA\Programs\Binam Data\binam-data-mcp.exe"
 ```
 
-**Whatever the AI reads is sent to its provider** (model structure and summarized figures). You can mark columns as sensitive or use `--solo-esquema` (schema only). The connector has automated tests but has not yet been tried with a real AI model. Read the [connector guide](docs/CONNECTOR-GUIDE.en.md).
+The MCP client can send model structure and query results to its provider. You can mark columns as sensitive or use `--solo-esquema` (schema only). An optional skill is available in [English](skills/binam-data/SKILL.en.md) and [Spanish](skills/binam-data/SKILL.md). Read the [connector guide](docs/CONNECTOR-GUIDE.en.md).
 
 ## Limitations
 
-- It runs locally: there is no cloud publishing and there are no shared workspaces. Some cloud-service buttons appear in the interface, but they only say they are unavailable.
+- Sharing is not real-time and permissions are those of the folder: anyone with access can see the data, including sensitive columns. See the [privacy policy](PRIVACY.md).
+- There are no online workspaces or per-user permissions. Publishing to the web needs a GitHub account; signing in asks for access to your public repositories, and GitHub may keep earlier versions in the history. Some cloud-service buttons only say they are unavailable.
 - Format, visual, DAX, and M compatibility is **partial**. Some PBIX models cannot be opened.
 - The interface rounds integers longer than 16 digits, and Ctrl+Z does not undo a created measure.
+- The interactive PowerPoint applies one selection at a time, and some visuals (maps, date or range slicers, dropdowns) do not filter.
 - **Select related tables** is only available for SQL Server and SQLite.
 - Model export to PBIP, BIM, and TMDL omits data rows.
-- DirectQuery has been tested against a simulated server. Validation with a real SQL Server, and scheduled refresh against real web services, is still pending.
+- The repository’s DirectQuery tests use a simulated server.
 
 See the [compatibility record](PARITY.md) and the [release notes](docs/NOTAS-DE-VERSION.md) (both in Spanish).
 
@@ -105,4 +113,4 @@ The executables and `SHA256SUMS.txt` are written to `dist\`. To regenerate the g
 
 [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Trademarks](TRADEMARKS.md)
 
-Binam Data is an independent project, not affiliated with, sponsored by, or endorsed by Microsoft Corporation. "Power BI" is a trademark of Microsoft Corporation. Part of the format compatibility work used static analysis of installed binaries for interoperability, and the project includes ports of code Microsoft released under the MIT license.
+Binam Data is an independent project, not affiliated with, sponsored by, or endorsed by Microsoft Corporation. "Power BI" is a trademark of Microsoft Corporation. Nor is it affiliated with, sponsored by, or endorsed by Anthropic, OpenAI or other AI providers; "Claude" and "Claude Code" are Anthropic trademarks. Part of the format compatibility work used static analysis of installed binaries for interoperability, and the project includes ports of code Microsoft released under the MIT license.

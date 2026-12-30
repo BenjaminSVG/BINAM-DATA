@@ -1,0 +1,19 @@
+/* Visor de datos vivos: del cascarón de la app solo quedan el lienzo y las pestañas de página. */
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+.titlebar, .menubar, .ribbon, .leftnav, .rpane, .statusbar, #toast:empty,
+#view-data, #view-model, #view-pq, #view-dax,
+.pg-dev, .pg-nav, .pg-add, .pg-del, .emptypage, #welcome,
+.visual .grip, .visual .rh, .vicons, .vtools, .vint, .sl-erase { display: none !important; }
+.shell { display: flex !important; height: 100vh !important; grid-template-columns: none !important; }
+.shell > main { flex: 1; min-width: 0; min-height: 0; display: flex; }
+#view-report { display: flex !important; flex: 1; min-width: 0; }
+#view-report > .center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#canvaswrap { flex: 1; min-height: 0; }
+#canvas .visual { cursor: default; }
+.visual.sel { outline: none !important; }
+.visual.vivo-still { padding: 0; border: 0; background: none; box-shadow: none; }
+.visual.vivo-still > img { width: 100%; height: 100%; display: block; }
+#vivo-msg { font: 14px "Segoe UI", sans-serif; color: #605e5c; padding: 16px; }
+#vivo-clave { position: fixed; inset: 0; z-index: 100000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; background: #fff; color: #323130; font: 14px "Segoe UI", sans-serif; text-align: center; }
+#vivo-clave input, #vivo-clave button { font: inherit; padding: 6px 10px; }
+#vivo-error { min-height: 1.4em; margin: 0; }

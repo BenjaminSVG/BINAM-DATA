@@ -53,7 +53,7 @@ const AC = (() => {
   document.addEventListener("binam:view", () => live && live());
   function attach(ta, P) {
     const cls = P.cls || {}, id = "ac" + ++uid;
-    const ac = h("div", { class: "dx-ac" + (cls.ac ? " " + cls.ac : ""), id, role: "listbox", "aria-label": "Sugerencias", hidden: true });
+    const ac = h("div", { class: "dx-ac" + (cls.ac ? " " + cls.ac : ""), id, role: "listbox", "aria-label": tr("Sugerencias"), hidden: true });
     const sig = h("div", { class: "dx-sig" + (cls.sig ? " " + cls.sig : ""), hidden: true });
     ta.setAttribute("aria-autocomplete", "list"); ta.setAttribute("aria-controls", id); ta.setAttribute("autocomplete", "off");
     let items = [], sel = -1, ctx = null, at = -1, seen = -1, own = false;

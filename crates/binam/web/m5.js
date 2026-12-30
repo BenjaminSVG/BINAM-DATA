@@ -14,15 +14,15 @@
 
   /* ================= filters ================= */
   const OPS = {
-    text: [["contains", "contiene"], ["ncontains", "no contiene"], ["starts", "empieza por"], ["nstarts", "no empieza por"], ["ends", "termina con"], ["nends", "no termina con"], ["eq", "es"], ["ne", "no es"], ["blank", "está en blanco"], ["nblank", "no está en blanco"]],
-    number: [["lt", "es menor que"], ["le", "es menor o igual que"], ["gt", "es mayor que"], ["ge", "es mayor o igual que"], ["eq", "es"], ["ne", "no es"], ["blank", "está en blanco"], ["nblank", "no está en blanco"]],
-    date: [["gt", "está después de"], ["ge", "está en o después de"], ["lt", "está antes de"], ["le", "está en o antes de"], ["eq", "es"], ["ne", "no es"], ["blank", "está en blanco"], ["nblank", "no está en blanco"]],
+    text: [["contains", "contiene"], ["ncontains", tr("no contiene")], ["starts", tr("empieza por")], ["nstarts", tr("no empieza por")], ["ends", tr("termina con")], ["nends", tr("no termina con")], ["eq", "es"], ["ne", tr("no es")], ["blank", tr("está en blanco")], ["nblank", tr("no está en blanco")]],
+    number: [["lt", tr("es menor que")], ["le", tr("es menor o igual que")], ["gt", tr("es mayor que")], ["ge", tr("es mayor o igual que")], ["eq", "es"], ["ne", tr("no es")], ["blank", tr("está en blanco")], ["nblank", tr("no está en blanco")]],
+    date: [["gt", tr("está después de")], ["ge", tr("está en o después de")], ["lt", tr("está antes de")], ["le", tr("está en o antes de")], ["eq", "es"], ["ne", tr("no es")], ["blank", tr("está en blanco")], ["nblank", tr("no está en blanco")]],
   };
   const opsOf = (ty) => OPS[ty] || OPS.text;
   const opName = (ty, op) => (opsOf(ty).find((x) => x[0] === op) || [0, op])[1];
-  const UNITS_ES = [["days", "días"], ["weeks", "semanas"], ["rollingMonths", "meses"], ["months", "meses (calendario)"], ["years", "años"]];
-  const CURRENT_ES = { days: "hoy", weeks: "esta semana", rollingMonths: "este mes", months: "este mes (calendario)", years: "este año" };
-  const REL_ES = { last: "en los últimos", this: "es este", next: "en los siguientes" };
+  const UNITS_ES = [["days", tr("días")], ["weeks", "semanas"], ["rollingMonths", "meses"], ["months", "meses (calendario)"], ["years", tr("años")]];
+  const CURRENT_ES = { days: "hoy", weeks: "esta semana", rollingMonths: "este mes", months: "este mes (calendario)", years: tr("este año") };
+  const REL_ES = { last: tr("en los últimos"), this: "es este", next: tr("en los siguientes") };
   const iso = (d) => d.toISOString().slice(0, 10);
   const utc = (y, m, d) => new Date(Date.UTC(y, m, d));
   function relRange(rel, now = new Date()) {
@@ -108,7 +108,7 @@
     el.querySelectorAll(".vtools,.vint").forEach((x) => x.remove());
     const d = v.drill || {}, bar = h("div", { class: "vtools" });
     if (HIER.has(v.type) && (hasHier(v) || !v.pbi?.visualType)) { // las 4 flechas siempre (Desktop); desactivadas si no hay jerarquía
-      const hh = hasHier(v), arr = [tbtn("up", "Resumir", ico("caretUp", 11), false), tbtn("mode", "Haga clic para activar Explorar en profundidad.", ico("caret", 11), d.mode), tbtn("next", "Ir al siguiente nivel de la jerarquía", ico("dn", 11), false), tbtn("expand", "Expandir todo un nivel en la jerarquía", ico("dd", 11), d.exp)];
+      const hh = hasHier(v), arr = [tbtn("up", "Resumir", ico("caretUp", 11), false), tbtn("mode", tr("Haga clic para activar Explorar en profundidad."), ico("caret", 11), d.mode), tbtn("next", tr("Ir al siguiente nivel de la jerarquía"), ico("dn", 11), false), tbtn("expand", tr("Expandir todo un nivel en la jerarquía"), ico("dd", 11), d.exp)];
       arr.forEach((b) => { if (!hh) { b.disabled = true; } }); bar.append(...arr);
     }
     if (CHART_TYPES.has(v.type) && !["card", "gauge", "kpi"].includes(v.type) || v._asTable) bar.append(tbtn("table", "Mostrar como tabla", ico("table", 11), v._asTable));
@@ -120,7 +120,7 @@
     }
   };
   const redecor = () => document.querySelectorAll("#canvas .visual").forEach((el) => { const v = visual(el.dataset.id); if (v) M.decorate(el, v); });
-  Object.assign(ACT, { editint: () => { S.editInt = !S.editInt; document.body.classList.toggle("editint", S.editInt); redecor(); toast(S.editInt ? "Editar interacciones: selecciona un visual y elige filtrar, resaltar o ninguno en los demás" : "Edición de interacciones desactivada"); } });
+  Object.assign(ACT, { editint: () => { S.editInt = !S.editInt; document.body.classList.toggle("editint", S.editInt); redecor(); toast(S.editInt ? tr("Editar interacciones: selecciona un visual y elige filtrar, resaltar o ninguno en los demás") : tr("Edición de interacciones desactivada")); } });
 
   /* ----- page tooltips ----- */
   M.pageTip = (e, v, pgid, head) => {
@@ -133,7 +133,7 @@
     items.forEach(([x, body]) => drawVisual(x, body, S.tick));
     return true;
   };
-  M.pageFmt = () => { const p = page(); return h("div", { class: "m5fmt" }, h("div", { class: "ft2" }, "Información de la página"), h("label", { class: "chk" }, h("input", { type: "checkbox", "data-fmt": "page.tooltip", checked: !!p.tooltip, onchange: (e) => { p.tooltip = e.target.checked; saveReport(); } }), "Permitir el uso como información sobre herramientas")); };
+  M.pageFmt = () => { const p = page(); return h("div", { class: "m5fmt" }, h("div", { class: "ft2" }, tr("Información de la página")), h("label", { class: "chk" }, h("input", { type: "checkbox", "data-fmt": "page.tooltip", checked: !!p.tooltip, onchange: (e) => { p.tooltip = e.target.checked; saveReport(); } }), tr("Permitir el uso como información sobre herramientas"))); };
 
   /* ----- conditional formatting ----- */
   const CF_KINDS = [["bars", "Barras de datos"], ["scale", "Escala de colores"], ["rules", "Reglas"]];
@@ -145,7 +145,7 @@
      barras: dirección, barra positiva/negativa, eje, solo la barra; iconos: diseño, alineación, estilo y reglas Porcentaje/Número. cf.target = bg|font|bars|icons|url (cf.kind antiguo «bars» = target bars). */
   const CF_TARGETS = [["bg", "Color de fondo"], ["font", "Color de fuente"], ["bars", "Barras de datos"], ["icons", "Iconos"], ["url", "URL web"], ["color", "Color de datos"]];
   /* reglas de texto y de fecha (F4a; no medidas en Desktop: se implementa lo documentado públicamente) y formato condicional en gráficos (target «color» = relleno de barras/columnas/sectores, marcadores de línea) */
-  const TXT_OPS = [["contains", "contiene"], ["ncontains", "no contiene"], ["begins", "comienza con"], ["ends", "termina con"], ["is", "es"], ["isnot", "no es"], ["blank", "está en blanco"], ["notblank", "no está en blanco"]];
+  const TXT_OPS = [["contains", "contiene"], ["ncontains", tr("no contiene")], ["begins", tr("comienza con")], ["ends", tr("termina con")], ["is", "es"], ["isnot", tr("no es")], ["blank", tr("está en blanco")], ["notblank", tr("no está en blanco")]];
   const isTxtOp = (op) => TXT_OPS.some((o) => o[0] === op);
   const dnum = (s) => { const t = Date.parse(s); return isNaN(t) ? null : t; };
   const textHit = (u, x) => {
@@ -221,9 +221,9 @@
     const name = cfName(f), list = (v.cf = v.cf || []);
     let c = list.find((x) => x.col === name && cfTarget(x) === target);
     const tl = CF_TARGETS.find((x) => x[0] === target)[1], iso = target === "icons", bars = target === "bars";
-    const rows = [...(bars || iso ? [] : [{ k: "style", label: "Estilo de formato", type: "select", value: c ? cfStyle(c) : "scale", options: CF_STYLES }]), { k: "empty", label: "Valores vacíos", type: "select", value: c?.empty || "zero", options: [["zero", "Como cero"], ["none", "Sin formato"]] },
-      ...(bars || !iso ? [{ k: "min", label: "Mínimo (vacío = valor más bajo)", value: c?.minMode === "custom" ? c.min : "" }, { k: "max", label: "Máximo (vacío = valor más alto)", value: c?.maxMode === "custom" ? c.max : "" }] : []),
-      ...(bars ? [{ k: "color", label: "Barra positiva", value: c?.color || "#2f80ed" }, { k: "neg", label: "Barra negativa", value: c?.neg || "#d64550" }] : iso ? [] : [{ k: "c1", label: "Color del mínimo", value: c?.c1 || "#ffffff" }, { k: "cmid", label: "Color medio (vacío = ninguno)", value: c?.cmid || "" }, { k: "c2", label: "Color del máximo", value: c?.c2 || "#2f80ed" }])];
+    const rows = [...(bars || iso ? [] : [{ k: "style", label: tr("Estilo de formato"), type: "select", value: c ? cfStyle(c) : "scale", options: CF_STYLES }]), { k: "empty", label: tr("Valores vacíos"), type: "select", value: c?.empty || "zero", options: [["zero", "Como cero"], ["none", "Sin formato"]] },
+      ...(bars || !iso ? [{ k: "min", label: tr("Mínimo (vacío = valor más bajo)"), value: c?.minMode === "custom" ? c.min : "" }, { k: "max", label: tr("Máximo (vacío = valor más alto)"), value: c?.maxMode === "custom" ? c.max : "" }] : []),
+      ...(bars ? [{ k: "color", label: tr("Barra positiva"), value: c?.color || "#2f80ed" }, { k: "neg", label: tr("Barra negativa"), value: c?.neg || "#d64550" }] : iso ? [] : [{ k: "c1", label: tr("Color del mínimo"), value: c?.c1 || "#ffffff" }, { k: "cmid", label: tr("Color medio (vacío = ninguno)"), value: c?.cmid || "" }, { k: "c2", label: tr("Color del máximo"), value: c?.c2 || "#2f80ed" }])];
     const r = await IX.ask(`${tl} - ${name}`, rows); if (!r) return;
     const e = c || (list.push(c = { col: name, rules: [] }), c);
     e.target = target; e.kind = bars ? "bars" : iso ? "icons" : r.style; e.empty = r.empty;
@@ -235,9 +235,9 @@
   /* reglas de texto o de fecha sobre una columna (cuadro propio: no medido). Una regla por cuadro; el color se aplica a fondo o fuente según el destino. */
   M.cfRuleDialog = async (v, f, target) => {
     const name = cfName(f), list = (v.cf = v.cf || []), tl = (CF_TARGETS.find((x) => x[0] === target) || CF_TARGETS[0])[1];
-    const r = await IX.ask(`${tl} - ${name} (texto o fecha)`, [{ k: "type", label: "Tipo de regla", type: "select", value: "text", options: [["text", "Texto"], ["date", "Fecha"]] },
-      { k: "op", label: "Si el valor (texto: contiene…; fecha: >, ≥, <, ≤, =, ≠)", type: "select", value: "contains", options: [...TXT_OPS, ...RULE_OPS] }, { k: "value", label: "Valor (fecha: AAAA-MM-DD)", value: "" },
-      { k: "op2", label: "y (solo fecha, opcional)", type: "select", value: "", options: [["", "(ninguno)"], ...RULE_OPS] }, { k: "value2", label: "Segundo valor (fecha)", value: "" }, { k: "color", label: "Entonces el color", value: "#f2994a" }]);
+    const r = await IX.ask(`${tl} - ${name} (texto o fecha)`, [{ k: "type", label: tr("Tipo de regla"), type: "select", value: "text", options: [["text", "Texto"], ["date", "Fecha"]] },
+      { k: "op", label: tr("Si el valor (texto: contiene…; fecha: >, ≥, <, ≤, =, ≠)"), type: "select", value: "contains", options: [...TXT_OPS, ...RULE_OPS] }, { k: "value", label: tr("Valor (fecha: AAAA-MM-DD)"), value: "" },
+      { k: "op2", label: tr("y (solo fecha, opcional)"), type: "select", value: "", options: [["", "(ninguno)"], ...RULE_OPS] }, { k: "value2", label: tr("Segundo valor (fecha)"), value: "" }, { k: "color", label: tr("Entonces el color"), value: "#f2994a" }]);
     if (!r) return;
     const u = { type: r.type, op: r.op, value: r.value, color: r.color }; if (r.type === "date" && r.op2) { u.op2 = r.op2; u.value2 = r.value2; }
     const old = list.find((x) => x.col === name && cfTarget(x) === target && x.kind === "rules");
@@ -252,7 +252,7 @@
     setTimeout(() => {
       const m = document.querySelector(".ix-menu"); if (!m) return;
       const redo = () => { saveReport(); redrawVisual(v); renderViz(); }, add = (t, fn) => m.append(h("button", { role: "menuitem", "data-cf-item": "", onclick: () => { IX.closeMenu(); fn(); } }, t));
-      if (well.dataset.well === "values" && isChartCf(v)) { m.append(h("hr")); add("Formato condicional: Color de datos", () => M.cfDialog(v, f, "color")); if ((v.cf || []).some((c) => cfTarget(c) === "color")) add("Quitar el formato condicional", () => { v.cf = v.cf.filter((c) => cfTarget(c) !== "color"); redo(); }); }
+      if (well.dataset.well === "values" && isChartCf(v)) { m.append(h("hr")); add(tr("Formato condicional: Color de datos"), () => M.cfDialog(v, f, "color")); if ((v.cf || []).some((c) => cfTarget(c) === "color")) add(tr("Quitar el formato condicional"), () => { v.cf = v.cf.filter((c) => cfTarget(c) !== "color"); redo(); }); }
       else if ((v.type === "table" || v.type === "matrix") && ["values", "groups"].includes(well.dataset.well)) { m.append(h("hr")); [["bg", "Color de fondo"], ["font", "Color de fuente"]].forEach(([k, t]) => add(`Formato condicional por texto o fecha: ${t}`, () => M.cfRuleDialog(v, f, k))); }
       IX.fit && IX.fit(m);
     }, 20);
@@ -272,28 +272,28 @@
     const mine = [...(v.fields.values || []).filter((f) => f.type === "measure" || f.column).map((f) => (f.type === "measure" ? { kind: "measure", name: f.name } : { kind: "column", table: f.table, column: f.column })), ...(v.fields.groups || []).map((f) => ({ kind: "column", table: f.table, column: f.column }))];
     const all = [...S.model.measures.map((m) => ({ kind: "measure", name: m.name })), ...S.model.tables.flatMap((t) => t.columns.map((c) => ({ kind: "column", table: t.name, column: c.name })))];
     const seen = new Set(), out = [["", ""]];
-    for (const s of mine) if (!seen.has(fxKey(s))) { seen.add(fxKey(s)); out.push([fxKey(s), "Datos de este objeto visual · " + fxLabel(s)]); }
+    for (const s of mine) if (!seen.has(fxKey(s))) { seen.add(fxKey(s)); out.push([fxKey(s), tr("Datos de este objeto visual · ") + fxLabel(s)]); }
     for (const s of all) if (!seen.has(fxKey(s))) { seen.add(fxKey(s)); out.push([fxKey(s), fxLabel(s)]); }
     return out;
   }
   const fxCf = (v, w) => (v.cf || []).find((c) => c.fx === w);
   M.fxActive = (v, w) => (w === "text" ? !!(v.format && v.format.title && v.format.title.fx && v.format.title.fx.text) : !!fxCf(v, w));
-  M.fxBtn = (v, w) => h("button", { class: "fxb" + (M.fxActive(v, w) ? " on" : ""), "data-fx": w, title: "Formato condicional (fx)", "aria-label": "fx: " + ({ text: "Texto del título", color: "Color del texto", bg: "Color de fondo del título" })[w], onclick: () => M.fxDialog(v, w) }, "fx");
+  M.fxBtn = (v, w) => h("button", { class: "fxb" + (M.fxActive(v, w) ? " on" : ""), "data-fx": w, title: tr("Formato condicional (fx)"), "aria-label": "fx: " + tr(({ text: "Texto del título", color: "Color del texto", bg: "Color de fondo del título" })[w]), onclick: () => M.fxDialog(v, w) }, "fx");
   M.fxDialog = async (v, w) => {
-    const nm = { text: "Texto del título", color: "Color del texto", bg: "Color de fondo del título" }[w], title = `${nm} - Título - Título`, fields = fxFields(v);
+    const nm = { text: "Texto del título", color: "Color del texto", bg: tr("Color de fondo del título") }[w], title = `${nm} - Título - Título`, fields = fxFields(v);
     const t = (v.format = v.format || {}).title = { ...(v.format && v.format.title) }, cur = fxCf(v, w);
     const done = () => { saveReport(); renderViz(); const el = document.querySelector(`.visual[data-id="${v.id}"]`); if (el) styleVisual(el, v); };
     if (w === "text") {
-      const r = await IX.ask(title, [{ k: "style", label: "Estilo de formato", type: "select", value: "field", options: [["field", "Valor de campo"]] }, { k: "field", label: "¿En qué campo debemos basar esto?", type: "select", value: t.fx && t.fx.text ? fxKey(t.fx.text) : "", options: fields }]);
+      const r = await IX.ask(title, [{ k: "style", label: tr("Estilo de formato"), type: "select", value: "field", options: [["field", "Valor de campo"]] }, { k: "field", label: tr("¿En qué campo debemos basar esto?"), type: "select", value: t.fx && t.fx.text ? fxKey(t.fx.text) : "", options: fields }]);
       if (!r) return;
       if (!r.field) { if (t.fx) { delete t.fx.text; } } else t.fx = { ...t.fx, text: fxParse(r.field) };
       return done();
     }
     const base = cur ? cur.base : null, has = (o) => cur && cur[o] != null ? cur[o] : "";
-    const r = await IX.ask(title, [{ k: "style", label: "Estilo de formato", type: "select", value: cur ? cur.kind : "scale", options: CF_STYLES }, { k: "field", label: "¿En qué campo debemos basar esto?", type: "select", value: base ? fxKey(base) : (fields[1] || [""])[0], options: fields },
-      { k: "empty", label: "Valores vacíos", type: "select", value: cur?.empty || "zero", options: [["zero", "Como cero"], ["none", "Sin formato"]] }, { k: "min", label: "Mínimo (vacío = valor más bajo)", value: cur?.minMode === "custom" ? cur.min : "" }, { k: "max", label: "Máximo (vacío = valor más alto)", value: cur?.maxMode === "custom" ? cur.max : "" },
-      { k: "c1", label: "Degradado: color del mínimo", value: cur?.c1 || "#ffffff" }, { k: "cmid", label: "Degradado: color medio (vacío = ninguno)", value: cur?.cmid || "" }, { k: "c2", label: "Degradado: color del máximo", value: cur?.c2 || "#2f80ed" },
-      { k: "op", label: "Reglas: si el valor es", type: "select", value: cur?.rules?.[0]?.op || ">", options: RULE_OPS }, { k: "rv", label: "Reglas: valor", value: cur?.rules?.[0]?.value ?? 0 }, { k: "rc", label: "Reglas: color", value: cur?.rules?.[0]?.color || "#f2994a" }]);
+    const r = await IX.ask(title, [{ k: "style", label: tr("Estilo de formato"), type: "select", value: cur ? cur.kind : "scale", options: CF_STYLES }, { k: "field", label: tr("¿En qué campo debemos basar esto?"), type: "select", value: base ? fxKey(base) : (fields[1] || [""])[0], options: fields },
+      { k: "empty", label: tr("Valores vacíos"), type: "select", value: cur?.empty || "zero", options: [["zero", "Como cero"], ["none", "Sin formato"]] }, { k: "min", label: tr("Mínimo (vacío = valor más bajo)"), value: cur?.minMode === "custom" ? cur.min : "" }, { k: "max", label: tr("Máximo (vacío = valor más alto)"), value: cur?.maxMode === "custom" ? cur.max : "" },
+      { k: "c1", label: tr("Degradado: color del mínimo"), value: cur?.c1 || "#ffffff" }, { k: "cmid", label: tr("Degradado: color medio (vacío = ninguno)"), value: cur?.cmid || "" }, { k: "c2", label: tr("Degradado: color del máximo"), value: cur?.c2 || "#2f80ed" },
+      { k: "op", label: tr("Reglas: si el valor es"), type: "select", value: cur?.rules?.[0]?.op || ">", options: RULE_OPS }, { k: "rv", label: tr("Reglas: valor"), value: cur?.rules?.[0]?.value ?? 0 }, { k: "rc", label: tr("Reglas: color"), value: cur?.rules?.[0]?.color || "#f2994a" }]);
     if (!r) return;
     v.cf = (v.cf || []).filter((c) => c.fx !== w);
     if (r.field) {
@@ -323,21 +323,21 @@
     const list = (v.cf = v.cf || []), re = () => { saveReport(); redrawVisual(v); renderViz(); }, cols = v.type === "card" ? ["Valor"] : [...cfCols(v), ...(v.type === "table" || v.type === "matrix" ? (v.fields.groups || []).map((f) => f.column).filter(Boolean) : [])], chart = isChartCf(v);
     const sel = (opts, val, f, a = {}) => h("select", { class: "ps", ...a, onchange: (e) => f(e.target.value) }, opts.map(([k, n]) => h("option", { value: k, selected: k === val }, n)));
     const col = (val, f, a = {}) => h("input", { type: "color", class: "pc", value: val, ...a, onchange: (e) => f(e.target.value) });
-    return h("div", { class: "cfui", "data-cf": "" }, h("div", { class: "ft2" }, "Formato condicional"), ...list.map((c, i) => c.fx ? null : h("div", { class: "cfrow", "data-cfi": i },
-      v.type === "card" ? null : sel(cols.map((x) => [x, x]), c.col, (x) => { c.col = x; re(); }, { "aria-label": "Campo", "data-cf-col": "" }),
-      sel(CF_TARGETS.filter((x) => chart ? x[0] === "color" : x[0] !== "color" && (v.type !== "card" || x[0] === "bg" || x[0] === "font" || x[0] === "icons")), cfTarget(c), (x) => { c.target = x; if (x === "bars" || x === "icons") { c.kind = x; if (x === "icons" && !(c.rules || []).some((u) => u.icon)) c.rules = cfIconRules(); } else if (c.kind === "bars" || c.kind === "icons") c.kind = "scale"; re(); }, { "aria-label": "Aplicar a", "data-cf-target": "" }),
-      c.kind === "bars" || c.kind === "icons" ? null : sel(CF_STYLES, c.kind, (x) => { c.kind = x; re(); }, { "aria-label": "Estilo de formato", "data-cf-kind": "" }),
-      c.kind === "scale" ? [sel([["auto", "Valor más bajo"], ["custom", "Personalizado"]], c.minMode || "auto", (x) => { c.minMode = x; re(); }, { "aria-label": "Mínimo", "data-cf-minmode": "" }), c.minMode === "custom" ? h("input", { type: "number", class: "pn", value: c.min ?? "", "data-cf-min": "", onchange: (e) => { c.min = e.target.value === "" ? "" : +e.target.value; re(); } }) : null,
-        sel([["auto", "Valor más alto"], ["custom", "Personalizado"]], c.maxMode || "auto", (x) => { c.maxMode = x; re(); }, { "aria-label": "Máximo", "data-cf-maxmode": "" }), c.maxMode === "custom" ? h("input", { type: "number", class: "pn", value: c.max ?? "", "data-cf-max": "", onchange: (e) => { c.max = e.target.value === "" ? "" : +e.target.value; re(); } }) : null,
-        h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!c.cmid, "data-cf-mid": "", onchange: (e) => { c.cmid = e.target.checked ? "#ffffff" : ""; re(); } }), "Agregar un color medio"), c.cmid ? col(c.cmid, (x) => { c.cmid = x; re(); }, { "data-cf-cmid": "" }) : null] : null,
-      sel([["zero", "Como cero"], ["none", "Sin formato"]], c.empty || "zero", (x) => { c.empty = x; re(); }, { "aria-label": "Valores vacíos", "data-cf-empty": "" }),
-      c.kind === "bars" ? [col(c.color || "#2f80ed", (x) => { c.color = x; re(); }, { "data-cf-c": "" }), col(c.neg || "#d64550", (x) => { c.neg = x; re(); }, { "data-cf-neg": "", title: "Barra negativa" }), h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!c.only, "data-cf-only": "", onchange: (e) => { c.only = e.target.checked; re(); } }), "Mostrar solo la barra")] : null,
+    return h("div", { class: "cfui", "data-cf": "" }, h("div", { class: "ft2" }, tr("Formato condicional")), ...list.map((c, i) => c.fx ? null : h("div", { class: "cfrow", "data-cfi": i },
+      v.type === "card" ? null : sel(cols.map((x) => [x, x]), c.col, (x) => { c.col = x; re(); }, { "aria-label": tr("Campo"), "data-cf-col": "" }),
+      sel(CF_TARGETS.filter((x) => chart ? x[0] === "color" : x[0] !== "color" && (v.type !== "card" || x[0] === "bg" || x[0] === "font" || x[0] === "icons")), cfTarget(c), (x) => { c.target = x; if (x === "bars" || x === "icons") { c.kind = x; if (x === "icons" && !(c.rules || []).some((u) => u.icon)) c.rules = cfIconRules(); } else if (c.kind === "bars" || c.kind === "icons") c.kind = "scale"; re(); }, { "aria-label": tr("Aplicar a"), "data-cf-target": "" }),
+      c.kind === "bars" || c.kind === "icons" ? null : sel(CF_STYLES, c.kind, (x) => { c.kind = x; re(); }, { "aria-label": tr("Estilo de formato"), "data-cf-kind": "" }),
+      c.kind === "scale" ? [sel([["auto", "Valor más bajo"], ["custom", "Personalizado"]], c.minMode || "auto", (x) => { c.minMode = x; re(); }, { "aria-label": tr("Mínimo"), "data-cf-minmode": "" }), c.minMode === "custom" ? h("input", { type: "number", class: "pn", value: c.min ?? "", "data-cf-min": "", onchange: (e) => { c.min = e.target.value === "" ? "" : +e.target.value; re(); } }) : null,
+        sel([["auto", "Valor más alto"], ["custom", "Personalizado"]], c.maxMode || "auto", (x) => { c.maxMode = x; re(); }, { "aria-label": tr("Máximo"), "data-cf-maxmode": "" }), c.maxMode === "custom" ? h("input", { type: "number", class: "pn", value: c.max ?? "", "data-cf-max": "", onchange: (e) => { c.max = e.target.value === "" ? "" : +e.target.value; re(); } }) : null,
+        h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!c.cmid, "data-cf-mid": "", onchange: (e) => { c.cmid = e.target.checked ? "#ffffff" : ""; re(); } }), tr("Agregar un color medio")), c.cmid ? col(c.cmid, (x) => { c.cmid = x; re(); }, { "data-cf-cmid": "" }) : null] : null,
+      sel([["zero", "Como cero"], ["none", "Sin formato"]], c.empty || "zero", (x) => { c.empty = x; re(); }, { "aria-label": tr("Valores vacíos"), "data-cf-empty": "" }),
+      c.kind === "bars" ? [col(c.color || "#2f80ed", (x) => { c.color = x; re(); }, { "data-cf-c": "" }), col(c.neg || "#d64550", (x) => { c.neg = x; re(); }, { "data-cf-neg": "", title: tr("Barra negativa") }), h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!c.only, "data-cf-only": "", onchange: (e) => { c.only = e.target.checked; re(); } }), tr("Mostrar solo la barra"))] : null,
       c.kind === "scale" ? [col(c.c1 || "#ffffff", (x) => { c.c1 = x; re(); }, { "data-cf-c1": "" }), col(c.c2 || "#2f80ed", (x) => { c.c2 = x; re(); }, { "data-cf-c2": "" })] : null,
-      c.kind === "rules" || c.kind === "icons" ? [...(c.rules = c.rules || []).map((u, k) => h("div", { class: "cfrule" }, c.kind === "icons" ? null : sel([["num", "Número"], ["text", "Texto"], ["date", "Fecha"]], u.type || (isTxtOp(u.op) ? "text" : "num"), (x) => { u.type = x; u.op = x === "text" ? "contains" : ">"; u.value = x === "num" ? 0 : ""; re(); }, { "aria-label": "Tipo de regla", "data-cf-rtype": "" }),
+      c.kind === "rules" || c.kind === "icons" ? [...(c.rules = c.rules || []).map((u, k) => h("div", { class: "cfrule" }, c.kind === "icons" ? null : sel([["num", "Número"], ["text", "Texto"], ["date", "Fecha"]], u.type || (isTxtOp(u.op) ? "text" : "num"), (x) => { u.type = x; u.op = x === "text" ? "contains" : ">"; u.value = x === "num" ? 0 : ""; re(); }, { "aria-label": tr("Tipo de regla"), "data-cf-rtype": "" }),
           sel((u.type || (isTxtOp(u.op) ? "text" : "num")) === "text" ? TXT_OPS : RULE_OPS, u.op, (x) => { u.op = x; re(); }, { "data-cf-rop": "" }), h("input", { type: (u.type || "num") === "num" ? "number" : "text", class: "pn", value: u.value, placeholder: u.type === "date" ? "AAAA-MM-DD" : "", "data-cf-val": "", onchange: (e) => { u.value = (u.type || "num") === "num" ? +e.target.value : e.target.value; re(); } }), col(u.color, (x) => { u.color = x; re(); }, { "data-cf-rc": "" }), h("button", { class: "mv", onclick: () => { c.rules.splice(k, 1); re(); } }, ico("xmark", 11)))),
         h("button", { class: "link", "data-cf-rule": "", onclick: () => { c.rules.push({ op: ">", value: 0, color: "#f2994a" }); re(); } }, "+ Regla")] : null,
-      h("button", { class: "mv", title: "Quitar", onclick: () => { list.splice(i, 1); re(); } }, ico("xmark", 11)))),
-    h("button", { class: "link", "data-cf-add": "", onclick: () => { list.push(chart ? { col: cols[0], kind: "scale", target: "color", c1: "#ffffff", c2: "#2f80ed", rules: [] } : { col: cols[0], kind: v.type === "card" ? "rules" : "bars", target: v.type === "card" ? "font" : "bars", color: "#2f80ed", rules: [] }); re(); } }, "+ Agregar formato condicional"));
+      h("button", { class: "mv", title: tr("Quitar"), onclick: () => { list.splice(i, 1); re(); } }, ico("xmark", 11)))),
+    h("button", { class: "link", "data-cf-add": "", onclick: () => { list.push(chart ? { col: cols[0], kind: "scale", target: "color", c1: "#ffffff", c2: "#2f80ed", rules: [] } : { col: cols[0], kind: v.type === "card" ? "rules" : "bars", target: v.type === "card" ? "font" : "bars", color: "#2f80ed", rules: [] }); re(); } }, tr("+ Agregar formato condicional")));
   }
   // lo que Binam Data añade a una sección: va dentro de ella, no suelto al final del panel (notes/68 R78)
   const cfHost = (v) => (isChartCf(v) ? "colors" : v.type === "table" || v.type === "matrix" ? "cells" : null);
@@ -348,8 +348,8 @@
   M.tipPage = (v) => {
     const pages = S.report.pages.filter((p) => p.tooltip && !p.visuals.includes(v));
     return h("div", { class: "m5fmt" },
-      h("div", { class: "ft2" }, "Página"),
-      h("select", { class: "ps", "data-fmt": "tooltip.page", "aria-label": "Página de tooltip", onchange: (e) => { v.format.tooltip = { ...v.format.tooltip, page: e.target.value }; saveReport(); redrawVisual(v); } }, h("option", { value: "" }, "Predeterminada"), pages.map((p) => h("option", { value: p.id, selected: fo(v, "tooltip", "page") === p.id }, p.name))));
+      h("div", { class: "ft2" }, tr("Página")),
+      h("select", { class: "ps", "data-fmt": "tooltip.page", "aria-label": tr("Página de tooltip"), onchange: (e) => { v.format.tooltip = { ...v.format.tooltip, page: e.target.value }; saveReport(); redrawVisual(v); } }, h("option", { value: "" }, "Predeterminada"), pages.map((p) => h("option", { value: p.id, selected: fo(v, "tooltip", "page") === p.id }, p.name))));
   };
 
   /* ================= filters pane ================= */
@@ -357,9 +357,9 @@
   function summary(f) {
     if (!f) return "es (todos)";
     const ty = colType(f.table, f.column), k = f.kind || "basic";
-    if (k === "adv") return f.conds && f.conds.length ? f.conds.map((c) => opName(ty, c.op) + (/blank/.test(c.op) ? "" : " " + c.value)).join(f.logic === "or" ? " o " : " y ") : "es (todos)";
+    if (k === "adv") return f.conds && f.conds.length ? f.conds.map((c) => opName(ty, c.op) + (/blank/.test(c.op) ? "" : " " + (ty === "date" ? displayDate(c.value) : c.value))).join(f.logic === "or" ? " o " : " y ") : "es (todos)";
     if (k === "topn") return f.by ? `${f.dir === "bottom" ? "Inferior" : "Superior"} ${f.n}` : "es (todos)";
-    if (k === "rel") return f.rel ? (f.rel.mode === "this" ? CURRENT_ES[f.rel.unit] : `${f.rel.mode === "last" ? "últimos" : "siguientes"} ${f.rel.n} ${UNITS_ES.find((u) => u[0] === f.rel.unit)[1]}`) : "es (todos)";
+    if (k === "rel") return f.rel ? (f.rel.mode === "this" ? CURRENT_ES[f.rel.unit] : `${f.rel.mode === "last" ? tr("últimos") : "siguientes"} ${f.rel.n} ${UNITS_ES.find((u) => u[0] === f.rel.unit)[1]}`) : "es (todos)";
     return f.values && f.values.length ? f.values.map((x) => fmt(x) || "(En blanco)").join(", ") : "es (todos)";
   }
   const loadVals = async (t, c) => (await api("POST", "/api/query", { groups: [[t, c]], measures: [{ dax: "COUNTROWS('" + t.replace(/'/g, "''") + "')", label: "n", home: t }], filters: [], limit: 500, order: { col: 0, desc: false } })).rows;
@@ -370,6 +370,8 @@
   }
   const commit = () => { saveReport(); renderCanvas(); };
 
+  // tipo elegido en la tarjeta y aún sin aplicar: el resumen y los datos siguen con el aplicado
+  const kinds_ = new Map();
   function card(scope, list, t, c, o = {}) {
     let f = list.find((x) => same(x, t, c));
     const ens = () => f || (list.push((f = { table: t, column: c, kind: "basic", values: [] })), f);
@@ -377,21 +379,21 @@
     const sum = h("span", { class: "fc-s" }, summary(f));
     const upd = () => { sum.textContent = summary(f); };
     const pane = () => M.pane();
-    const ib = (cls, d, title, on, fn, dis) => h("button", { class: "fc-b " + cls + (on ? " on" : ""), title, "aria-label": title, disabled: dis || false, onclick: (e) => { e.stopPropagation(); fn(); } }, icon(d));
+    const ib = (cls, d, title, on, fn, dis) => h("button", { class: "fc-b " + cls + (on ? " on" : ""), title: tr(title), "aria-label": tr(title), disabled: dis || false, onclick: (e) => { e.stopPropagation(); fn(); } }, icon(d));
     const head = h("div", { class: "fc-h", onclick: () => { open ? M.open.delete(key) : M.open.add(key); pane(); } },
       h("span", { class: "fc-ch" + (open ? " open" : "") }, icon(IC.chev, 10)), h("span", { class: "fc-n" }, c), sum,
       h("span", { class: "fc-bs" },
         ib("fc-eye", IC.eye, f && f.hidden ? "Mostrar filtro" : "Ocultar filtro", f && f.hidden, () => { ens().hidden = !f.hidden; saveReport(); pane(); }),
         ib("fc-lock", IC.lock, lock ? "Desbloquear filtro" : "Bloquear filtro", lock, () => { ens().locked = !f.locked; saveReport(); pane(); }),
-        ib("fc-clear", IC.erase, "Borrar filtro", false, () => { if (!f) return; f.kind = "basic"; f.values = []; delete f.conds; delete f.by; delete f.rel; commit(); pane(); }, lock),
+        ib("fc-clear", IC.erase, tr("Borrar filtro"), false, () => { kinds_.delete(key); if (!f) return; f.kind = "basic"; f.values = []; delete f.conds; delete f.by; delete f.rel; commit(); pane(); }, lock),
         o.removable ? ib("fc-x", IC.x, "Quitar filtro", false, () => { list.splice(list.indexOf(f), 1); commit(); pane(); }, lock) : null));
     const el = h("div", { class: "fcard" + (f && f.hidden ? " hid" : "") + (lock ? " locked" : "") + (open ? " open" : ""), "data-field": `${t}.${c}`, "data-scope": scope }, head);
     if (open) {
-      const kinds = [["basic", "Filtrado básico"], ["adv", "Filtrado avanzado"], ["topn", "Top N"], ...(ty === "date" ? [["rel", "Fecha relativa"]] : [])], kind = (f && f.kind) || "basic";
-      const body = h("div", { class: "fc-body" }, h("label", { class: "fc-l" }, "Tipo de filtro"),
-        h("select", { class: "ps fc-type", disabled: lock, onchange: (e) => { ens().kind = e.target.value; if (f.kind === "basic") f.values = f.values || []; pane(); } }, kinds.map(([k, n]) => h("option", { value: k, selected: k === kind }, n))));
+      const kinds = [["basic", "Filtrado básico"], ["adv", "Filtrado avanzado"], ["topn", "Top N"], ...(ty === "date" ? [["rel", "Fecha relativa"]] : [])], kind = kinds_.get(key) || (f && f.kind) || "basic";
+      const body = h("div", { class: "fc-body" }, h("label", { class: "fc-l" }, tr("Tipo de filtro")),
+        h("select", { class: "ps fc-type", disabled: lock, onchange: (e) => { kinds_.set(key, e.target.value); pane(); } }, kinds.map(([k, n]) => h("option", { value: k, selected: k === kind }, n))));
       if (kind === "basic") {
-        const search = h("input", { class: "fc-search", placeholder: "Buscar", "aria-label": "Buscar valores", oninput: () => draw() }), lst = h("div", { class: "fc-list" });
+        const search = h("input", { class: "fc-search", placeholder: tr("Buscar"), "aria-label": tr("Buscar valores"), oninput: () => draw() }), lst = h("div", { class: "fc-list" });
         let rows = [];
         const draw = () => {
           const q = search.value.toLowerCase(), cur = (f && f.values) || [];
@@ -404,25 +406,25 @@
         const cs = (f && f.kind === "adv" && f.conds) || [], c1 = cs[0] || { op: opsOf(ty)[0][0], value: "" }, c2 = cs[1] || { op: opsOf(ty)[0][0], value: "" };
         const it = ty === "number" ? "number" : ty === "date" ? "date" : "text";
         const opSel = (cc, n) => h("select", { class: "ps fc-op" + n, disabled: lock, onchange: (e) => { cc.op = e.target.value; } }, opsOf(ty).map(([k, nm]) => h("option", { value: k, selected: k === cc.op }, nm)));
-        const val = (cc, n) => h("input", { class: "fc-val" + n, type: it, value: cc.value, disabled: lock, "aria-label": "Valor " + n, oninput: (e) => { cc.value = e.target.value; } });
+        const val = (cc, n) => h("input", { class: "fc-val" + n, type: it, value: cc.value, disabled: lock, "aria-label": tr("Valor ") + n, oninput: (e) => { cc.value = e.target.value; } });
         let logic = (f && f.logic) || "and";
-        body.append(h("label", { class: "fc-l" }, "Mostrar elementos cuando el valor"), opSel(c1, 1), val(c1, 1),
+        body.append(h("label", { class: "fc-l" }, tr("Mostrar elementos cuando el valor")), opSel(c1, 1), val(c1, 1),
           h("div", { class: "fc-logic" }, ["and", "or"].map((k) => h("label", {}, h("input", { type: "radio", name: "lg" + key, value: k, checked: logic === k, disabled: lock, onchange: () => (logic = k) }), k === "and" ? "Y" : "O"))),
           opSel(c2, 2), val(c2, 2),
-          h("button", { class: "primary fc-apply", disabled: lock, onclick: () => { const used = [c1, c2].filter((x, i) => /blank/.test(x.op) || (x.value !== "" && x.value != null) && (i === 0 || true)); const conds = used.map((x) => ({ op: x.op, value: ty === "number" && x.value !== "" ? +x.value : x.value })); ens().kind = "adv"; f.conds = conds; f.logic = logic; commit(); upd(); pane(); } }, "Aplicar filtro"));
+          h("button", { class: "primary fc-apply", disabled: lock, onclick: () => { const used = [c1, c2].filter((x, i) => /blank/.test(x.op) || (x.value !== "" && x.value != null) && (i === 0 || true)); const conds = used.map((x) => ({ op: x.op, value: ty === "number" && x.value !== "" ? +x.value : x.value })); ens().kind = "adv"; f.conds = conds; f.logic = logic; commit(); upd(); pane(); } }, tr("Aplicar filtro")));
       } else if (kind === "topn") {
         const bys = byOptions(), curBy = f && f.by ? Math.max(0, bys.findIndex((b) => JSON.stringify(b.by) === JSON.stringify(f.by))) : 0;
         let dir = (f && f.dir) || "top", n = (f && f.n) || 5, bi = curBy;
         body.append(h("label", { class: "fc-l" }, "Mostrar elementos"), h("div", { class: "fc-row" }, h("select", { class: "ps fc-dir", disabled: lock, onchange: (e) => (dir = e.target.value) }, [["top", "Superior"], ["bottom", "Inferior"]].map(([k, nm]) => h("option", { value: k, selected: k === dir }, nm))),
           h("input", { type: "number", class: "fc-n2", min: 1, value: n, disabled: lock, "aria-label": "N", oninput: (e) => (n = +e.target.value) })),
         h("label", { class: "fc-l" }, "Por valor"), h("select", { class: "ps fc-by", disabled: lock, onchange: (e) => (bi = +e.target.value) }, bys.map((b, i) => h("option", { value: i, selected: i === curBy }, b.label))),
-        h("button", { class: "primary fc-apply", disabled: lock, onclick: () => { if (!bys[bi]) return; ens().kind = "topn"; f.dir = dir; f.n = Math.max(1, n | 0); f.by = bys[bi].by; commit(); upd(); pane(); } }, "Aplicar filtro"));
+        h("button", { class: "primary fc-apply", disabled: lock, onclick: () => { if (!bys[bi]) return; ens().kind = "topn"; f.dir = dir; f.n = Math.max(1, n | 0); f.by = bys[bi].by; commit(); upd(); pane(); } }, tr("Aplicar filtro")));
       } else {
         const rel = (f && f.rel) || { mode: "last", n: 3, unit: "months" };
         const R = { ...rel };
-        body.append(h("label", { class: "fc-l" }, "Mostrar elementos cuando el valor"), h("select", { class: "ps fc-rmode", disabled: lock, onchange: (e) => (R.mode = e.target.value) }, Object.entries(REL_ES).map(([k, nm]) => h("option", { value: k, selected: k === R.mode }, nm))),
+        body.append(h("label", { class: "fc-l" }, tr("Mostrar elementos cuando el valor")), h("select", { class: "ps fc-rmode", disabled: lock, onchange: (e) => (R.mode = e.target.value) }, Object.entries(REL_ES).map(([k, nm]) => h("option", { value: k, selected: k === R.mode }, nm))),
           h("div", { class: "fc-row" }, h("input", { type: "number", class: "fc-n2 fc-rn", min: 1, value: R.n, disabled: lock, oninput: (e) => (R.n = +e.target.value) }), h("select", { class: "ps fc-runit", disabled: lock, onchange: (e) => (R.unit = e.target.value) }, UNITS_ES.map(([k, nm]) => h("option", { value: k, selected: k === R.unit }, nm)))),
-          h("button", { class: "primary fc-apply", disabled: lock, onclick: () => { ens().kind = "rel"; f.rel = R; commit(); upd(); pane(); } }, "Aplicar filtro"));
+          h("button", { class: "primary fc-apply", disabled: lock, onclick: () => { ens().kind = "rel"; f.rel = R; commit(); upd(); pane(); } }, tr("Aplicar filtro")));
       }
       el.append(body);
     }
@@ -434,28 +436,28 @@
     const text = cur?.conds?.length ? cur.conds.map((c) => opName("number", c.op) + (/blank/.test(c.op) ? "" : " " + nloc(c.value))).join(cur.logic === "or" ? " o " : " y ") : "es (todos)";
     const el = h("div", { class: "fcard" + (open ? " open" : ""), "data-field": k, "data-scope": "visual", "data-value": "" },
       h("div", { class: "fc-h", onclick: () => { open ? M.open.delete(key) : M.open.add(key); M.pane(); } }, h("span", { class: "fc-ch" + (open ? " open" : "") }, icon(IC.chev, 10)), h("span", { class: "fc-n" }, f.alias || k), h("span", { class: "fc-s" }, text),
-        h("span", { class: "fc-bs" }, h("button", { class: "fc-b fc-clear", title: "Borrar filtro", "aria-label": "Borrar filtro", disabled: !cur, onclick: (e) => { e.stopPropagation(); put(null); } }, icon(IC.erase)))));
+        h("span", { class: "fc-bs" }, h("button", { class: "fc-b fc-clear", title: tr("Borrar filtro"), "aria-label": tr("Borrar filtro"), disabled: !cur, onclick: (e) => { e.stopPropagation(); put(null); } }, icon(IC.erase)))));
     if (!open) return el;
-    if (!can) { el.append(h("div", { class: "fc-body" }, h("p", { class: "muted" }, "Binam Data filtra por valor cuando el visual agrupa por una sola columna."))); return el; }
+    if (!can) { el.append(h("div", { class: "fc-body" }, h("p", { class: "muted" }, tr("Binam Data filtra por valor cuando el visual agrupa por una sola columna.")))); return el; }
     const c = [0, 1].map((i) => ({ op: "gt", value: "", ...cur?.conds?.[i] }));
     let logic = cur?.logic || "and";
-    const ops = (i) => h("select", { class: "ps fc-op" + (i + 1), "aria-label": "Condición " + (i + 1), onchange: (e) => { c[i].op = e.target.value; } }, opsOf("number").map(([o, t]) => h("option", { value: o, selected: o === c[i].op }, t)));
-    const val = (i) => h("input", { class: "fc-val" + (i + 1), type: "number", step: "any", value: c[i].value, "aria-label": "Valor " + (i + 1), oninput: (e) => { c[i].value = e.target.value; } });
-    el.append(h("div", { class: "fc-body" }, h("label", { class: "fc-l" }, "Mostrar elementos cuando el valor"), ops(0), val(0),
+    const ops = (i) => h("select", { class: "ps fc-op" + (i + 1), "aria-label": tr("Condición ") + (i + 1), onchange: (e) => { c[i].op = e.target.value; } }, opsOf("number").map(([o, t]) => h("option", { value: o, selected: o === c[i].op }, t)));
+    const val = (i) => h("input", { class: "fc-val" + (i + 1), type: "number", step: "any", value: c[i].value, "aria-label": tr("Valor ") + (i + 1), oninput: (e) => { c[i].value = e.target.value; } });
+    el.append(h("div", { class: "fc-body" }, h("label", { class: "fc-l" }, tr("Mostrar elementos cuando el valor")), ops(0), val(0),
       h("div", { class: "fc-logic" }, ["and", "or"].map((x) => h("label", {}, h("input", { type: "radio", name: "lg" + key, value: x, checked: logic === x, onchange: () => (logic = x) }), x === "and" ? "Y" : "O"))), ops(1), val(1),
-      h("button", { class: "primary fc-apply", onclick: () => { const conds = c.filter((x) => /blank/.test(x.op) || x.value !== "").map((x) => ({ op: x.op, value: /blank/.test(x.op) ? "" : +x.value })); put(conds.length ? { conds, logic } : null); } }, "Aplicar filtro")));
+      h("button", { class: "primary fc-apply", onclick: () => { const conds = c.filter((x) => /blank/.test(x.op) || x.value !== "").map((x) => ({ op: x.op, value: /blank/.test(x.op) ? "" : +x.value })); put(conds.length ? { conds, logic } : null); } }, tr("Aplicar filtro"))));
     return el;
   }
   const drop = (list, scope) => h("div", { class: "fdrop", "data-scope": scope, ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add("over"); }, ondragleave: (e) => e.currentTarget.classList.remove("over"),
-    ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); try { const f = JSON.parse(e.dataTransfer.getData("text/plain")); if (f.kind !== "column") return toast("Solo se pueden filtrar columnas", true); M.addFilter(scope, f.table, f.column); } catch { /* not a field */ } } }, "Agregar campos de datos aquí");
+    ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); try { const f = JSON.parse(e.dataTransfer.getData("text/plain")); if (f.kind !== "column") return toast(tr("Solo se pueden filtrar columnas"), true); M.addFilter(scope, f.table, f.column); } catch { /* not a field */ } } }, tr("Agregar campos de datos aquí"));
   const listFor = (scope) => (scope === "report" ? (S.report.filters = S.report.filters || []) : scope === "page" ? (page().filters = page().filters || []) : S.sel && visual(S.sel) ? (visual(S.sel).filters = visual(S.sel).filters || []) : null);
   M.addFilter = (scope, t, c) => { const l = listFor(scope); if (!l) return; if (!l.some((x) => same(x, t, c))) l.push({ table: t, column: c, kind: "basic", values: [] }); M.open.add(`${scope}:${t}.${c}`); saveReport(); M.pane(); };
   M.pane = () => {
     const pb = document.querySelector("#pane-filters .pbody");
     if (!pb || !S.report) return;
     [...pb.children].forEach((x) => !x.classList.contains("phead") && x.remove());
-    const q = h("input", { class: "fp-search", placeholder: "Buscar", "aria-label": "Buscar en filtros", oninput: (e) => { const s = e.target.value.toLowerCase(); pb.querySelectorAll(".fcard").forEach((c) => (c.style.display = !s || c.dataset.field.toLowerCase().includes(s) ? "" : "none")); } });
-    const v = S.sel && visual(S.sel), sec = (title, scope, l, body) => h("div", { class: "fsec", "data-scope": scope }, h("h3", {}, title), body);
+    const q = h("input", { class: "fp-search", placeholder: tr("Buscar"), "aria-label": tr("Buscar en filtros"), oninput: (e) => { const s = e.target.value.toLowerCase(); pb.querySelectorAll(".fcard").forEach((c) => (c.style.display = !s || c.dataset.field.toLowerCase().includes(s) ? "" : "none")); } });
+    const v = S.sel && visual(S.sel), sec = (title, scope, l, body) => h("div", { class: "fsec", "data-scope": scope }, h("h3", {}, tr(title)), body);
     const mine = (scope, l, fixed = []) => {
       const cards = [], seen = new Set();
       for (const f of fixed) { seen.add(f.table + "." + f.column); cards.push(card(scope, l, f.table, f.column)); }
@@ -468,7 +470,7 @@
     };
     pb.append(h("div", { class: "fp-s" }, q));
     if (v) { norm(v); pb.append(sec("Filtros en este visual", "visual", v.filters, mine("visual", v.filters, fieldsOf(v)))); }
-    else pb.append(h("div", { class: "fsec", "data-scope": "visual" }, h("h3", {}, "Filtros en este visual"), h("p", { class: "muted" }, "Selecciona un visual.")));
+    else pb.append(h("div", { class: "fsec", "data-scope": "visual" }, h("h3", {}, tr("Filtros en este visual")), h("p", { class: "muted" }, tr("Selecciona un visual."))));
     const pl = (page().filters = page().filters || []), rl = (S.report.filters = S.report.filters || []);
     pb.append(sec("Filtros en esta página", "page", pl, mine("page", pl)), sec("Filtros en todas las páginas", "report", rl, mine("report", rl)));
   };
@@ -476,7 +478,7 @@
 
   /* ================= bookmarks + selection pane ================= */
   function mkPane(id, title) {
-    const a = h("aside", { class: "rpane off m5pane", id: "pane-" + id }, h("div", { class: "pbody" }, h("div", { class: "phead" }, h("h2", {}, title), h("button", { class: "chev x", "aria-label": "Cerrar " + title, title: "Cerrar", onclick: () => a.classList.add("off") }, ico("xmark", 12))), h("div", { id: id + "body", class: "m5body" })));
+    const a = h("aside", { class: "rpane off m5pane", id: "pane-" + id }, h("div", { class: "pbody" }, h("div", { class: "phead" }, h("h2", {}, title), h("button", { class: "chev x", "aria-label": tr("Cerrar ") + title, title: tr("Cerrar"), onclick: () => a.classList.add("off") }, ico("xmark", 12))), h("div", { id: id + "body", class: "m5body" })));
     return a;
   }
   const bms = () => (S.report.bookmarks = S.report.bookmarks || []);
@@ -502,7 +504,7 @@
   }
   function apply(b) {
     const st = b.state, o = { ...(st.opts || { data: true, display: true, page: true }), ...(b.opts || {}) }; // las casillas del menú rigen al aplicar; marcadores antiguos: todo
-    if (o.page !== false) { const i = S.report.pages.findIndex((p) => p.id === st.page); if (i < 0) return toast("La página del marcador ya no existe", true); S.page = i; }
+    if (o.page !== false) { const i = S.report.pages.findIndex((p) => p.id === st.page); if (i < 0) return toast(tr("La página del marcador ya no existe"), true); S.page = i; }
     const p = page(), inS = (v) => !st.vis || st.vis.includes(v.id);
     for (const v of p.visuals) {
       if (!inS(v)) continue;
@@ -522,11 +524,11 @@
     const ck = (k, label) => h("label", { class: "bm-mi bm-ck", "data-opt": k, role: "menuitemcheckbox" }, h("input", { type: "checkbox", checked: !!o[k], onchange: (e) => { b.opts = { ...bmo(b), [k]: e.target.checked }; saveReport(); } }), label);
     const rd = (val, label) => h("label", { class: "bm-mi bm-rd", "data-scope": val, role: "menuitemradio" }, h("input", { type: "radio", name: "bm-scope", checked: o.scope === val, onchange: () => { b.opts = { ...bmo(b), scope: val }; saveReport(); } }), label);
     const m = h("div", { id: "bm-menu", class: "bm-menu", role: "menu", style: `left:${at.x}px;top:${at.y}px` },
-      it("bm-upd", "Actualizar", () => { b.state = capture(bmo(b)); saveReport(); toast("Marcador «" + b.name + "» actualizado"); }),
+      it("bm-upd", "Actualizar", () => { b.state = capture(bmo(b)); saveReport(); toast(tr("Marcador «") + b.name + tr("» actualizado")); }),
       it("bm-ren", "Cambiar nombre", () => { const el = document.querySelector(`#bmbody .bm-item[data-id="${b.id}"]`); if (!el) return; const inp = h("input", { class: "bm-input", value: b.name, onkeydown: (k) => { if (k.key === "Enter") { b.name = inp.value || b.name; saveReport(); M.panes(); } if (k.key === "Escape") M.panes(); } }); el.querySelector(".bm-name").replaceWith(inp); inp.focus(); inp.select(); }),
       it("bm-del", "Eliminar", () => { S.report.bookmarks = bms().filter((x) => x !== b); saveReport(); M.panes(); }),
-      it("bm-grp", "Agrupar", () => { const ids = new Set([b.id, ...(S.bmSel || [])]), n = new Set(bms().map((x) => x.group).filter(Boolean)); let k = 1; while (n.has("Grupo " + k)) k++; bms().forEach((x) => { if (ids.has(x.id)) x.group = "Grupo " + k; }); S.bmSel = new Set(); saveReport(); M.panes(); }, bms().length < 2),
-      h("hr", {}), ck("data", "Datos"), ck("display", "Mostrar"), ck("page", "Página actual"), h("hr", {}), rd("all", "Todos los objetos visuales"), rd("selected", "Objetos visuales seleccionados"));
+      it("bm-grp", "Agrupar", () => { const ids = new Set([b.id, ...(S.bmSel || [])]), n = new Set(bms().map((x) => x.group).filter(Boolean)); let k = 1; while (n.has(tr("Grupo {0}", k))) k++; bms().forEach((x) => { if (ids.has(x.id)) x.group = tr("Grupo {0}", k); }); S.bmSel = new Set(); saveReport(); M.panes(); }, bms().length < 2),
+      h("hr", {}), ck("data", "Datos"), ck("display", "Mostrar"), ck("page", tr("Página actual")), h("hr", {}), rd("all", tr("Todos los objetos visuales")), rd("selected", "Objetos visuales seleccionados"));
     document.body.append(m);
     m.style.left = Math.max(2, Math.min(at.x, innerWidth - m.offsetWidth - 4)) + "px"; m.style.top = Math.max(2, Math.min(at.y, innerHeight - m.offsetHeight - 4)) + "px";
   }
@@ -537,21 +539,21 @@
   const retab = () => document.querySelectorAll("#canvas .visual").forEach((e) => { const v = visual(e.dataset.id); if (v) M.tabFor(e, v); });
   function selPane(sb) {
     const p = page(), tabn = S.selTab === "tab" ? "tab" : "layers", vs = [...p.visuals].reverse();
-    const head = h("div", { class: "sp-tabs", role: "tablist" }, [["layers", "Orden de las capas"], ["tab", "Orden de tabulación"]].map(([k, n]) => h("button", { class: k === tabn ? "on" : "", role: "tab", "aria-selected": k === tabn ? "true" : "false", "data-selTab": k, title: k === "tab" ? "Elija cómo se desplazarán los usuarios por los elementos de un informe y cómo los escucharán mediante un lector de pantalla." : "", onclick: () => { S.selTab = k; M.panes(); } }, n)));
+    const head = h("div", { class: "sp-tabs", role: "tablist" }, [["layers", "Orden de las capas"], ["tab", "Orden de tabulación"]].map(([k, n]) => h("button", { class: k === tabn ? "on" : "", role: "tab", "aria-selected": k === tabn ? "true" : "false", "data-selTab": k, title: k === "tab" ? tr("Elija cómo se desplazarán los usuarios por los elementos de un informe y cómo los escucharán mediante un lector de pantalla.") : "", onclick: () => { S.selTab = k; M.panes(); } }, n)));
     if (tabn === "layers") {
       const mv = (d) => { const id = S.sel; if (!id) return; const i = p.visuals.findIndex((v) => v.id === id), j = i + d; if (i < 0 || j < 0 || j >= p.visuals.length) return; [p.visuals[i], p.visuals[j]] = [p.visuals[j], p.visuals[i]]; saveReport(); renderCanvas(); M.panes(); };
       const all = (hide) => { p.visuals.forEach((v) => { v.hidden = hide; }); saveReport(); renderCanvas(); M.panes(); };
-      sb.replaceChildren(head, h("div", { class: "sp-bar" }, h("button", { class: "sp-up", title: "Traer hacia delante", "aria-label": "Traer hacia delante", onclick: () => mv(1) }, ico("caretUp", 12)), h("button", { class: "sp-dn", title: "Enviar hacia atrás", "aria-label": "Enviar hacia atrás", onclick: () => mv(-1) }, ico("caret", 12)), h("button", { class: "sp-showall", onclick: () => all(false) }, "Mostrar"), h("button", { class: "sp-hideall", onclick: () => all(true) }, "Ocultar")),
+      sb.replaceChildren(head, h("div", { class: "sp-bar" }, h("button", { class: "sp-up", title: tr("Traer hacia delante"), "aria-label": tr("Traer hacia delante"), onclick: () => mv(1) }, ico("caretUp", 12)), h("button", { class: "sp-dn", title: tr("Enviar hacia atrás"), "aria-label": tr("Enviar hacia atrás"), onclick: () => mv(-1) }, ico("caret", 12)), h("button", { class: "sp-showall", onclick: () => all(false) }, "Mostrar"), h("button", { class: "sp-hideall", onclick: () => all(true) }, "Ocultar")),
         ...vs.map((v) => h("div", { class: "sp-item" + (S.sel === v.id ? " on" : "") + (v.hidden ? " off" : ""), "data-id": v.id },
           h("button", { class: "sp-name link", onclick: () => { S.sel = v.id; if (S.multi) S.multi = new Set([v.id]); renderCanvas(); renderViz(); M.panes(); } }, vname(v)),
           h("button", { class: "sp-eye", title: v.hidden ? "Mostrar" : "Ocultar", "aria-label": v.hidden ? "Mostrar" : "Ocultar", onclick: () => { v.hidden = !v.hidden; saveReport(); renderCanvas(); M.panes(); } }, icon(IC.eye)),
-          h("button", { class: "sp-more", title: "Más opciones", "aria-label": "Más opciones", onclick: (e) => { closeBm(); const r = e.currentTarget.getBoundingClientRect(), multi = S.multi && S.multi.size > 1, mm = h("div", { id: "bm-menu", class: "bm-menu", role: "menu", style: `left:${r.left - 120}px;top:${r.bottom}px` }, h("button", { class: "bm-mi", role: "menuitem", disabled: !multi, onclick: () => { closeBm(); ACT.group && ACT.group(); } }, "Agrupar"), h("button", { class: "bm-mi", role: "menuitem", disabled: true, title: "Resumir: no medido" }, "Resumir")); document.body.append(mm); } }, ico("more", 14))))); // Resumir: no medido
+          h("button", { class: "sp-more", title: tr("Más opciones"), "aria-label": tr("Más opciones"), onclick: (e) => { closeBm(); const r = e.currentTarget.getBoundingClientRect(), multi = S.multi && S.multi.size > 1, mm = h("div", { id: "bm-menu", class: "bm-menu", role: "menu", style: `left:${r.left - 120}px;top:${r.bottom}px` }, h("button", { class: "bm-mi", role: "menuitem", disabled: !multi, onclick: () => { closeBm(); ACT.group && ACT.group(); } }, "Agrupar"), h("button", { class: "bm-mi", role: "menuitem", disabled: true, title: tr("Resumir: no medido") }, "Resumir")); document.body.append(mm); } }, ico("more", 14))))); // Resumir: no medido
     } else {
       const ord = tabList(p).map((id) => p.visuals.find((v) => v.id === id)), vis = ord.filter((v) => !v.hidden), hid = ord.filter((v) => v.hidden);
       const move = (id, d) => { const l = tabList(p), i = l.indexOf(id), vl = l.filter((x) => !p.visuals.find((v) => v.id === x).hidden), k = vl.indexOf(id), t = vl[k + d]; if (t == null) return; const j = l.indexOf(t); [l[i], l[j]] = [l[j], l[i]]; p.tabOrder = l; saveReport(); retab(); M.panes(); };
-      sb.replaceChildren(head, h("div", { class: "sp-bar" }, h("button", { class: "sp-match", onclick: () => { p.tabOrder = reading(p); saveReport(); retab(); M.panes(); } }, "Hacer que el orden de tabulación coincida con el orden visual")),
+      sb.replaceChildren(head, h("div", { class: "sp-bar" }, h("button", { class: "sp-match", onclick: () => { p.tabOrder = reading(p); saveReport(); retab(); M.panes(); } }, tr("Hacer que el orden de tabulación coincida con el orden visual"))),
         h("ol", { class: "tb-list" }, vis.map((v, i) => h("li", { class: "sp-item tb-item", "data-id": v.id, "data-n": i + 1 }, h("span", { class: "tb-n" }, String(i + 1)), h("span", { class: "sp-name" }, vname(v)),
-          h("button", { class: "tb-up", title: "Subir en el orden de tabulación", "aria-label": "Subir en el orden de tabulación", disabled: i === 0, onclick: () => move(v.id, -1) }, ico("caretUp", 12)), h("button", { class: "tb-dn", title: "Bajar en el orden de tabulación", "aria-label": "Bajar en el orden de tabulación", disabled: i === vis.length - 1, onclick: () => move(v.id, 1) }, ico("caret", 12)))),
+          h("button", { class: "tb-up", title: tr("Subir en el orden de tabulación"), "aria-label": tr("Subir en el orden de tabulación"), disabled: i === 0, onclick: () => move(v.id, -1) }, ico("caretUp", 12)), h("button", { class: "tb-dn", title: tr("Bajar en el orden de tabulación"), "aria-label": tr("Bajar en el orden de tabulación"), disabled: i === vis.length - 1, onclick: () => move(v.id, 1) }, ico("caret", 12)))),
           hid.map((v) => h("li", { class: "sp-item tb-item off", "data-id": v.id }, h("span", { class: "tb-n" }, ""), h("span", { class: "sp-name" }, vname(v)))))); // ocultos: sin número y atenuados, al final
     }
   }
@@ -559,27 +561,53 @@
     const bb = $("#bmbody"), sb = $("#selbody"); if (!bb || !S.report) return;
     S.bmSel = S.bmSel || new Set(); S.bmCol = S.bmCol || new Set();
     const item = (b) => h("div", { class: "bm-item" + (S.bmSel.has(b.id) ? " msel" : ""), "data-id": b.id, oncontextmenu: (e) => { e.preventDefault(); bmMenu(b, { x: e.clientX, y: e.clientY }); } },
-      h("button", { class: "bm-name link", title: "Aplicar marcador (Ctrl+clic: seleccionar para agrupar)", onclick: (e) => { if (e.ctrlKey || e.metaKey) { S.bmSel.has(b.id) ? S.bmSel.delete(b.id) : S.bmSel.add(b.id); return M.panes(); } apply(b); } }, b.name),
-      h("button", { class: "bm-more", title: "Más opciones", "aria-label": "Más opciones", onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); bmMenu(b, { x: r.left - 140, y: r.bottom }); } }, ico("more", 14)));
+      h("button", { class: "bm-name link", title: tr("Aplicar marcador (Ctrl+clic: seleccionar para agrupar)"), onclick: (e) => { if (e.ctrlKey || e.metaKey) { S.bmSel.has(b.id) ? S.bmSel.delete(b.id) : S.bmSel.add(b.id); return M.panes(); } apply(b); } }, b.name),
+      h("button", { class: "bm-more", title: tr("Más opciones"), "aria-label": tr("Más opciones"), onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); bmMenu(b, { x: r.left - 140, y: r.bottom }); } }, ico("more", 14)));
     const rows = [], seen = new Set();
     for (const b of bms()) { if (!b.group) rows.push(item(b)); else if (!seen.has(b.group)) { seen.add(b.group); const g = b.group, col = S.bmCol.has(g); rows.push(h("div", { class: "bm-grp", "data-g": g }, h("button", { class: "bm-gh link", "aria-expanded": col ? "false" : "true", onclick: () => { col ? S.bmCol.delete(g) : S.bmCol.add(g); M.panes(); } }, ico(col ? "chevR" : "caret", 10), " " + g), col ? null : bms().filter((x) => x.group === g).map(item))); } }
-    bb.replaceChildren(...[h("button", { class: "primary", id: "bm-add", onclick: () => { bms().push({ id: uid(), name: "Marcador " + (bms().length + 1), opts: { ...BM_DEF }, state: capture(BM_DEF) }); saveReport(); M.panes(); } }, "Agregar"), ...rows,
-      bms().length ? null : h("p", { class: "muted" }, "Sin marcadores. «Agregar» guarda la página, los filtros, los segmentadores y la visibilidad.")].filter(Boolean)); // replaceChildren escribe «null» (notes/68 R108)
+    bb.replaceChildren(...[h("button", { class: "primary", id: "bm-add", onclick: () => { bms().push({ id: uid(), name: tr("Marcador {0}", bms().length + 1), opts: { ...BM_DEF }, state: capture(BM_DEF) }); saveReport(); M.panes(); } }, "Agregar"), ...rows,
+      bms().length ? null : h("p", { class: "muted" }, tr("Sin marcadores. «Agregar» guarda la página, los filtros, los segmentadores y la visibilidad."))].filter(Boolean)); // replaceChildren escribe «null» (notes/68 R108)
     selPane(sb);
   };
 
   /* ================= undo / redo ================= */
-  let hist = [], hi = -1, snapT, busy = false;
-  const btns = () => { $("#btn-undo")?.classList.toggle("dis", hi <= 0); $("#btn-redo")?.classList.toggle("dis", hi >= hist.length - 1); };
-  M.reset = () => { hist = [strip()]; hi = 0; btns(); };
-  const push = () => { const j = strip(); if (j !== hist[hi]) { hist = hist.slice(0, hi + 1); hist.push(j); hi++; if (hist.length > 200) { hist.shift(); hi--; } } btns(); };
-  M.snap = () => { if (busy) return; clearTimeout(snapT); snapT = setTimeout(push, 250); };
+  let hist = [], hi = -1, pendingSnap, busy = false;
+  const btns = () => { $("#btn-undo")?.classList.toggle("dis", hi <= 0 && !window.modelUndoable?.()); $("#btn-redo")?.classList.toggle("dis", hi >= hist.length - 1 && !window.modelUndoable?.(true)); };
+  M.reset = () => { pendingSnap = typed = null; hist = [strip()]; hi = 0; btns(); };
+  M.rewrite = (fn) => { hist = hist.map((j) => { const o = JSON.parse(j); fn(o); return JSON.stringify(o); }); };
+  let typed = null; // campo cuyo tecleo produjo hist[hi]: escribir de seguido es un solo paso
+  addEventListener("focusout", () => (typed = null), true);
+  const push = (field = null) => {
+    const j = strip();
+    if (j !== hist[hi]) {
+      if (field && field === typed && hi === hist.length - 1) hist[hi] = j;
+      else { hist = hist.slice(0, hi + 1); hist.push(j); hi++; if (hist.length > 200) { hist.shift(); hi--; } }
+      typed = field;
+    }
+    btns();
+  };
+  M.snap = () => {
+    if (busy || pendingSnap) return;
+    const e = window.event, snap = { field: e?.type === "input" ? e.target : null };
+    pendingSnap = snap;
+    queueMicrotask(() => {
+      if (pendingSnap === snap) {
+        pendingSnap = null;
+        push(snap.field);
+      }
+    });
+  };
   async function travel(d) {
-    clearTimeout(snapT); if (!busy) push();
+    if (pendingSnap) {
+      const { field } = pendingSnap;
+      pendingSnap = null;
+      push(field);
+    }
+    typed = null;
     const n = hi + d; if (n < 0 || n >= hist.length) return;
     hi = n; busy = true;
     let saved;
-    try { S.report = JSON.parse(hist[hi]); if (!S.report.pages[S.page]) S.page = 0; S.sel = S.cross = null; renderAll(); M.panes(); saved = api("PUT", "/api/report", hist[hi]); } catch (e) { toast(e.message, true); }
+    try { S.report = JSON.parse(hist[hi]); if (!S.report.pages[S.page]) S.page = 0; S.sel = S.cross = null; renderAll(); M.panes(); saved = flushReport(); } catch (e) { toast(e.message, true); }
     busy = false; btns(); // sin esperar al servidor: una edición hecha mientras tanto también entra en el historial
     try { await saved; } catch (e) { toast(e.message, true); }
   }
@@ -589,7 +617,7 @@
   async function settle() { for (let i = 0; i < 40; i++) { await wait(250); if (![...document.querySelectorAll("#canvas .visual")].some((e) => e.style.display !== "none" && !e.querySelector(".vb").childElementCount)) break; } await wait(250); }
   M.endPdf = () => { document.getElementById("printroot")?.remove(); document.getElementById("pgstyle")?.remove(); document.body.classList.remove("printing"); };
   M.pdf = async (opts = {}) => {
-    M.endPdf(); toast("Preparando el PDF…");
+    M.endPdf(); toast(tr("Preparando el PDF…"));
     const root = h("div", { id: "printroot" }), cur = S.page, cursel = S.sel;
     const mapsDeadline = performance.now() + 10000;
     document.body.append(root); S.sel = null;
@@ -598,7 +626,9 @@
       await LiveMaps.wait($("#canvas"), Math.max(0, mapsDeadline - performance.now()));
       const canvas = $("#canvas"), cl = canvas.cloneNode(true), H = pageHeight();
       LiveMaps.preparePrint(canvas, cl);
-      cl.removeAttribute("id"); cl.classList.remove("grid"); cl.style.cssText = `width:${PAGE_W}px;height:${H}px;transform:none;position:relative;background-color:${$("#canvas").style.backgroundColor || "#fff"}`;
+      cl.removeAttribute("id"); cl.classList.remove("grid", "mobile"); cl.classList.add("export-canvas");
+      Object.assign(cl.style, { width: `${PAGE_W}px`, height: `${H}px`, transform: "none", position: "relative",
+        left: "0px", top: "0px", backgroundColor: canvas.style.backgroundColor || "#fff" });
       cl.querySelectorAll(".grip,.rh,.vicons,.vtools,.vint,.map-connect").forEach((x) => x.remove());
       root.append(h("section", { class: "pp", "data-page": S.report.pages[i].name, style: `width:${PAGE_W}px;height:${H}px;page:pg${i}` }, cl));
     }
@@ -606,7 +636,7 @@
     document.head.append(h("style", { id: "pgstyle" }, [...root.children].map((s, i) => `@page pg${i}{size:${parseFloat(s.style.width)}px ${parseFloat(s.style.height)}px;margin:0}`).join("")));
     document.body.classList.add("printing");
     const n = root.children.length;
-    if (!opts.noPrint) { window.print(); M.endPdf(); }
+    if (!opts.noPrint) { if (await PROT.exportar()) window.print(); M.endPdf(); }
     return n;
   };
   window.addEventListener("afterprint", () => M.endPdf());
@@ -617,22 +647,22 @@
     const out = [], ctx = CTX_OF[S.view] || "report", seen = new Set();
     for (const tab of MENU[ctx].tabs) for (const g of MENU[ctx].panels[tab]()) for (const it of g.items.flat()) {
       if (typeof it === "function" || !it.act) continue;
-      const lab = it.label.replace(/\n/g, " "), k = it.act + lab; if (seen.has(k)) continue; seen.add(k);
-      out.push({ kind: "Comando", label: lab, hint: g.name, run: () => { const i = it.act.indexOf(":"); const f = ACT[i < 0 ? it.act : it.act.slice(0, i)]; f && f(i < 0 ? undefined : it.act.slice(i + 1)); } });
+      const lab = tr(it.label).replace(/\n/g, " "), k = it.act + lab; if (seen.has(k)) continue; seen.add(k);
+      out.push({ kind: tr("Comando"), label: lab, hint: tr(g.name), run: () => { const i = it.act.indexOf(":"); const f = ACT[i < 0 ? it.act : it.act.slice(0, i)]; f && f(i < 0 ? undefined : it.act.slice(i + 1)); } });
     }
-    out.push({ kind: "Comando", label: "Deshacer", hint: "Ctrl+Z", run: M.undo }, { kind: "Comando", label: "Rehacer", hint: "Ctrl+Y", run: M.redo });
-    for (const [id, , label] of TYPES) out.push({ kind: "Visual nuevo", label: label, hint: "Añadir", run: () => { setView("report"); addVisual(id); } });
-    for (const m of S.model.measures) out.push({ kind: "Campo", label: m.name, hint: "Medida", run: () => addField({ kind: "measure", name: m.name }) });
-    for (const t of S.model.tables) for (const c of t.columns) out.push({ kind: "Campo", label: `${t.name}[${c.name}]`, hint: c.type, run: () => addField({ kind: "column", table: t.name, column: c.name, type: c.type }) });
-    S.report.pages.forEach((p, i) => out.push({ kind: "Página", label: p.name, hint: "Ir a la página", run: () => { setView("report"); S.page = i; S.sel = S.cross = null; renderAll(); } }));
-    for (const v of page().visuals) out.push({ kind: "Visual", label: vname(v), hint: TD[v.type].label, run: () => { setView("report"); S.sel = v.id; renderCanvas(); renderViz(); } });
-    for (const b of bms()) out.push({ kind: "Marcador", label: b.name, hint: "Aplicar", run: () => apply(b) });
+    out.push({ kind: tr("Comando"), label: tr("Deshacer"), hint: "Ctrl+Z", run: M.undo }, { kind: tr("Comando"), label: tr("Rehacer"), hint: "Ctrl+Y", run: M.redo });
+    for (const [id, , label] of TYPES) out.push({ kind: tr("Visual nuevo"), label: tr(label), hint: tr("Añadir"), run: () => { setView("report"); addVisual(id); } });
+    for (const m of S.model.measures) out.push({ kind: tr("Campo"), label: m.name, hint: tr("Medida"), run: () => addField({ kind: "measure", name: m.name }) });
+    for (const t of S.model.tables) for (const c of t.columns) out.push({ kind: tr("Campo"), label: `${t.name}[${c.name}]`, hint: c.type, run: () => addField({ kind: "column", table: t.name, column: c.name, type: c.type }) });
+    S.report.pages.forEach((p, i) => out.push({ kind: tr("Página"), label: p.name, hint: tr("Ir a la página"), run: () => { setView("report"); S.page = i; S.sel = S.cross = null; renderAll(); } }));
+    for (const v of page().visuals) out.push({ kind: tr("Visual"), label: vname(v), hint: tr(TD[v.type].label), run: () => { setView("report"); S.sel = v.id; renderCanvas(); renderViz(); } });
+    for (const b of bms()) out.push({ kind: tr("Marcador"), label: b.name, hint: tr("Aplicar"), run: () => apply(b) });
     return out;
   }
   M.palette = () => {
     if ($("#palette")) return $("#palette").remove();
     const all = commands(); let sel = 0, shown = [];
-    const input = h("input", { id: "pal-in", placeholder: "Escribe un comando, campo o visual…", "aria-label": "Paleta de comandos", autocomplete: "off" }), list = h("div", { id: "pal-list", role: "listbox" });
+    const input = h("input", { id: "pal-in", placeholder: tr("Escribe un comando, campo o visual…"), "aria-label": tr("Paleta de comandos"), autocomplete: "off" }), list = h("div", { id: "pal-list", role: "listbox" });
     const close = () => $("#palette")?.remove();
     const draw = () => {
       const toks = fold(input.value).split(/\s+/).filter(Boolean);
@@ -650,16 +680,17 @@
   Object.assign(ACT, { undo: () => M.undo(), redo: () => M.redo(), palette: () => M.palette(), pdf: () => M.pdf() });
 
   document.addEventListener("keydown", (e) => {
+    if (document.querySelector("dialog[open]")) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, typing = (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) && document.activeElement.id !== "pal-in";
     if (mod && k === "k") { e.preventDefault(); M.palette(); }
-    else if (mod && k === "z" && !typing && S.view === "report") { e.preventDefault(); e.shiftKey ? M.redo() : M.undo(); }
-    else if (mod && k === "y" && !typing && S.view === "report") { e.preventDefault(); M.redo(); }
+    else if (mod && k === "z" && !typing && ["report", "data", "model"].includes(S.view)) { e.preventDefault(); e.shiftKey ? M.redo() : M.undo(); }
+    else if (mod && k === "y" && !typing && ["report", "data", "model"].includes(S.view)) { e.preventDefault(); M.redo(); }
   }, true);
 
   document.addEventListener("DOMContentLoaded", () => {
     const vr = $("#view-report");
     vr.insertBefore(mkPane("bm", "Marcadores"), $("#pane-filters"));
-    vr.insertBefore(mkPane("sel", "Panel de selección"), $("#pane-filters"));
+    vr.insertBefore(mkPane("sel", tr("Panel de selección")), $("#pane-filters"));
     const pb = $("#pane-filters .pbody");
     pb.querySelectorAll(".fsec").forEach((x) => x.remove());
     setTimeout(() => { if (S.report) { if (!hist.length) M.reset(); M.panes(); M.pane(); } }, 600); // sin borrar lo hecho antes de que salte

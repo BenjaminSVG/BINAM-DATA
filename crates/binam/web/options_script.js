@@ -11,33 +11,33 @@
 
   const LANGS = {
     r: {
-      cat: "Script de R", title: "Opciones de script de R", key: "r",
-      intro: "Para elegir un directorio raíz para R, seleccione una instalación de R que se haya detectado en la lista desplegable, o bien seleccione Otros y navegue hasta la ubicación que quiera.",
-      detectedLabel: "Directorios detectados de inicio R:", rootLabel: "Establezca un directorio raíz para R:",
-      installLabel: "Cómo instalar R",
-      enableLabel: "Habilitar la ejecución de scripts de R",
+      cat: "Script de R", title: tr("Opciones de script de R"), key: "r",
+      intro: tr("Para elegir un directorio raíz para R, seleccione una instalación de R que se haya detectado en la lista desplegable, o bien seleccione Otros y navegue hasta la ubicación que quiera."),
+      detectedLabel: tr("Directorios detectados de inicio R:"), rootLabel: tr("Establezca un directorio raíz para R:"),
+      installLabel: tr("Cómo instalar R"),
+      enableLabel: tr("Habilitar la ejecución de scripts de R"),
     },
     py: {
-      cat: "Creación de scripts de Python", title: "Opciones de script de Python", key: "python",
-      intro: "Para elegir un directorio raíz para Python, seleccione una instalación de Python que se haya detectado en la lista desplegable, o bien seleccione Otros y navegue hasta la ubicación que quiera.",
-      detectedLabel: "Directorios raíz de Python detectados:", rootLabel: "Establezca un directorio raíz para Python:",
-      installLabel: "Cómo instalar Python",
-      enableLabel: "Habilitar la ejecución de scripts de Python",
+      cat: "Creación de scripts de Python", title: tr("Opciones de script de Python"), key: "python",
+      intro: tr("Para elegir un directorio raíz para Python, seleccione una instalación de Python que se haya detectado en la lista desplegable, o bien seleccione Otros y navegue hasta la ubicación que quiera."),
+      detectedLabel: tr("Directorios raíz de Python detectados:"), rootLabel: tr("Establezca un directorio raíz para Python:"),
+      installLabel: tr("Cómo instalar Python"),
+      enableLabel: tr("Habilitar la ejecución de scripts de Python"),
     },
   };
 
   /* Confirmación con el aviso `warning` que devuelve GET /api/scripting/settings (obligatorio antes de activar). */
   function confirmExec(warning, onOk, onCancel) {
-    const cancel = h("button", { type: "button", onclick: () => { dialog.close(); onCancel && onCancel(); } }, "Cancelar");
+    const cancel = h("button", { type: "button", onclick: () => { dialog.close(); onCancel && onCancel(); } }, tr("Cancelar"));
     const accept = h("button", {
       class: "primary", type: "button", id: "os-confirm", onclick: async () => {
         accept.disabled = true;
         try { await onOk(); dialog.close(); }
         catch (e) { accept.disabled = false; toast(e.message, true); }
       },
-    }, "Confirmar");
-    const dialog = h("dialog", { id: "os-exec-confirm", "aria-label": "Confirmar ejecución de scripts" },
-      h("h2", {}, "Confirmar ejecución de scripts"), h("p", {}, warning || "Ejecutará código arbitrario con tus permisos y puede acceder a la red y a tus archivos."), h("div", { class: "md-f" }, cancel, accept));
+    }, tr("Confirmar"));
+    const dialog = h("dialog", { id: "os-exec-confirm", "aria-label": tr("Confirmar ejecución de scripts") },
+      h("h2", {}, tr("Confirmar ejecución de scripts")), h("p", {}, warning || tr("Ejecutará código arbitrario con tus permisos y puede acceder a la red y a tus archivos.")), h("div", { class: "md-f" }, cancel, accept));
     dialog.addEventListener("keydown", (e) => { if (e.key === "Escape") e.stopPropagation(); });
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     document.body.append(dialog);
@@ -48,34 +48,36 @@
   function infoDialog(title, text) {
     if (typeof ACT !== "undefined" && ACT.notice) { ACT.notice(title, text); return; }
     const dialog = h("dialog", { "aria-label": title }, h("h2", {}, title), h("p", {}, text),
-      h("div", { class: "md-f" }, h("button", { class: "primary", onclick: () => dialog.close() }, "Aceptar")));
+      h("div", { class: "md-f" }, h("button", { class: "primary", onclick: () => dialog.close() }, tr("Aceptar"))));
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     document.body.append(dialog); dialog.showModal();
   }
 
   /* «Examinar»: el puente nativo de Guardar como/Abrir si existe; si no, un cuadro con campo de ruta. */
   const NATV = () => window.__BINAM_NATIVE__;
-  async function pickFolder(current, done) {
+  async function pickFolder(current, done, cancel = () => {}) {
     if (NATV()) {
-      try { const r = await NATV().call("pickfolder", {}); if (r && r.path) done(r.path); } catch (e) { toast(e.message, true); }
+      try { const r = await NATV().call("pickfolder", {}); if (r && r.path) done(r.path); else cancel(); } catch (e) { toast(e.message, true); cancel(); }
       return;
     }
-    const input = h("input", { type: "text", value: current || "", placeholder: "C:\\ruta\\de\\la\\carpeta", style: "width:100%", "aria-label": "Carpeta" });
-    const dialog = h("dialog", { "aria-label": "Buscar carpeta" },
-      h("h2", {}, "Buscar carpeta"),
+    let aceptado = false;
+        const input = h("input", { type: "text", value: current || "", placeholder: tr("C:\\ruta\\de\\la\\carpeta"), style: "width:100%", "aria-label": tr("Carpeta") });
+    const dialog = h("dialog", { "aria-label": tr("Buscar carpeta") },
+      h("h2", {}, tr("Buscar carpeta")),
       h("div", { class: "op-row" }, input),
       h("div", { class: "md-f" },
-        h("button", { onclick: () => dialog.close() }, "Cancelar"),
+        h("button", { onclick: () => dialog.close() }, tr("Cancelar")),
         h("button", {
           class: "primary", onclick: () => {
             const v = input.value.trim();
             if (!v) { input.focus(); return; }
-            dialog.close(); done(v);
+            aceptado = true; dialog.close(); done(v);
           },
-        }, "Aceptar")));
-    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+        }, tr("Aceptar"))));
+    dialog.addEventListener("close", () => { dialog.remove(); if (!aceptado) cancel(); }, { once: true });
     document.body.append(dialog); dialog.showModal(); input.focus(); input.select();
   }
+  window.pickFolder = pickFolder; // compartir.js usa el mismo selector
 
   function row(labelText, control) {
     return h("label", { class: "op-row" }, labelText, control);
@@ -90,10 +92,10 @@
   function buildPage(cfg) {
     const sec = h("div", { id: "optscript-" + cfg.key, class: "op-scripts", "data-lang": cfg.key });
     const en = h("input", { type: "checkbox", id: "os-en-" + cfg.key, "aria-label": cfg.enableLabel });
-    const rootSel = h("select", { id: "os-root-" + cfg.key, "aria-label": cfg.detectedLabel.replace(/:$/, "") }, h("option", { value: OTROS }, OTROS));
+    const rootSel = h("select", { id: "os-root-" + cfg.key, "aria-label": cfg.detectedLabel.replace(/:$/, "") }, h("option", { value: OTROS }, tr(OTROS)));
     const rootIn = h("input", { type: "text", id: "os-rootin-" + cfg.key, "aria-label": cfg.rootLabel.replace(/:$/, ""), placeholder: "C:\\…" });
     const rootRow = h("div", { id: "os-rootrow-" + cfg.key, hidden: true },
-      fieldRow(cfg.rootLabel, h("span", {}, rootIn, " ", h("button", { type: "button", id: "os-browse-" + cfg.key, onclick: () => pickFolder(rootIn.value, (p) => { rootIn.value = p; rootIn.dispatchEvent(new Event("change")); }) }, "Examinar"))));
+      fieldRow(cfg.rootLabel, h("span", {}, rootIn, " ", h("button", { type: "button", id: "os-browse-" + cfg.key, onclick: () => pickFolder(rootIn.value, (p) => { rootIn.value = p; rootIn.dispatchEvent(new Event("change")); }) }, tr("Examinar")))));
     const state = { settings: null, detect: null, lastHome: null, pendingHome: null, dlg: false };
 
     const showRootField = () => { rootRow.hidden = rootSel.value !== OTROS; };
@@ -119,7 +121,7 @@
 
     /* El mismo home no se reenvía (p. ej. el 'change' que dispara el navegador al salir del campo tras un PUT). */
     async function commitHome(home, revert) {
-      if (!home) { toast("Escribe o elige el directorio del intérprete.", true); revert(); return; }
+      if (!home) { toast(tr("Escribe o elige el directorio del intérprete."), true); revert(); return; }
       if (home === (state.lastHome || "") || home === state.pendingHome) return;
       const enabled = !!(state.settings && state.settings[cfg.key] && state.settings[cfg.key].enabled);
       const send = () => put({ [cfg.key]: { home }, ...(enabled ? { confirm_script_exec: true } : {}) });
@@ -150,7 +152,7 @@
         return;
       }
       const home = effectiveHome();
-      if (!home) { toast("Selecciona primero el directorio raíz del intérprete.", true); en.checked = false; return; }
+      if (!home) { toast(tr("Selecciona primero el directorio raíz del intérprete."), true); en.checked = false; return; }
       askExec(async () => {
         await put({ [cfg.key]: { enabled: true, home }, confirm_script_exec: true });
       }, () => { en.checked = false; });
@@ -158,12 +160,12 @@
 
     sec.replaceChildren(
       optionSwitch(cfg.enableLabel, en),
-      h("p", { class: "muted" }, "Binam Data ejecuta los scripts con el intérprete elegido, con tus permisos. La ejecución está desactivada por defecto."),
+      h("p", { class: "muted" }, tr("Binam Data ejecuta los scripts con el intérprete elegido, con tus permisos. La ejecución está desactivada por defecto.")),
       h("p", {}, cfg.intro),
       row(cfg.detectedLabel, rootSel),
       rootRow,
-      linkBtn(cfg.installLabel, () => infoDialog(cfg.installLabel, `Binam Data no instala ${cfg.key === "r" ? "R" : "Python"} por su cuenta. Instálalo desde su distribuidor oficial y vuelve a abrir esta página: Binam Data detecta las instalaciones al mostrarla.`)),
-      h("p", { id: "os-state-" + cfg.key, class: "muted", role: "status" }, "Cargando…"));
+      linkBtn(cfg.installLabel, () => infoDialog(cfg.installLabel, tr("Binam Data no instala {0} por su cuenta. Instálalo desde su distribuidor oficial y vuelve a abrir esta página: Binam Data detecta las instalaciones al mostrarla.", cfg.key === "r" ? "R" : "Python"))),
+      h("p", { id: "os-state-" + cfg.key, class: "muted", role: "status" }, tr("Cargando…")));
 
     (async () => {
       try {
@@ -171,12 +173,12 @@
         state.settings = s; state.detect = (d && d[cfg.key]) || [];
         // opciones del desplegable: solo los detectados + Otros; un home propio va por «Otros» y el campo
         const homes = state.detect.map((x) => x.home);
-        rootSel.replaceChildren(...homes.map((hh) => h("option", { value: hh, title: (state.detect.find((x) => x.home === hh) || {}).version || "" }, hh)), h("option", { value: OTROS }, OTROS));
+        rootSel.replaceChildren(...homes.map((hh) => h("option", { value: hh, title: (state.detect.find((x) => x.home === hh) || {}).version || "" }, hh)), h("option", { value: OTROS }, tr(OTROS)));
         sync();
         const st = $(`#os-state-${cfg.key}`); if (st) st.textContent = "";
       } catch (e) {
         const st = $(`#os-state-${cfg.key}`);
-        if (st) { st.textContent = "No se pudo leer la configuración de scripts: " + e.message; st.className = "md-err"; }
+        if (st) { st.textContent = tr("No se pudo leer la configuración de scripts: ") + e.message; st.className = "md-err"; }
       }
     })();
     return sec;

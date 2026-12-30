@@ -403,7 +403,7 @@ fn parameter(value: &Value) -> Option<SqlParam> {
     Some(match value {
         Value::Str(text) => SqlParam::Text(text.clone()),
         Value::Int(n) => SqlParam::Int(*n),
-        Value::Num(n) if n.is_finite() => SqlParam::Float(*n),
+        Value::Num(n) | Value::Currency(n) if n.is_finite() => SqlParam::Float(*n),
         Value::Bool(value) => SqlParam::Bool(*value),
         Value::Date(sec) => {
             let days = sec.div_euclid(86400).checked_add(719162)?;
@@ -623,7 +623,7 @@ fn expand_fold(
         return None;
     }
     let counts = counts.iter().map(|v| match v {
-        Value::Num(n) if *n >= 1.0 && *n <= limits.rows as f64 && n.fract() == 0.0 => {
+        Value::Num(n) | Value::Currency(n) if *n >= 1.0 && *n <= limits.rows as f64 && n.fract() == 0.0 => {
             Some(*n as usize)
         }
         _ => None,
@@ -644,7 +644,7 @@ fn expand_fold(
         for (v, &count) in values.iter().zip(&counts) {
             match v {
                 Value::Blank => {}
-                Value::Num(n) if n.is_finite() && *n != 0.0 && (!exact_sum || n.fract() == 0.0) => {
+                Value::Num(n) | Value::Currency(n) if n.is_finite() && *n != 0.0 && (!exact_sum || n.fract() == 0.0) => {
                     if exact_sum {
                         if n.abs() > (1u64 << 53) as f64 {
                             return None;

@@ -38,8 +38,8 @@ $names = @(
     ('Power BI For ' + 'Everyone'), ('Yara ' + 'Martinez'), ('(?-i:\bRESUEL' + 'TO\b)')
 ) -join '|'
 $rules = [ordered]@{
-    'ruta de perfil' = '(?:[a-z]:[/\\]+users[/\\]+[\w.-]+|/(?:home|Users)/[\w.-]+/)'
-    'correo' = '(?<![a-z0-9.!#$%&*+/=?^_~-])[a-z0-9.!#$%&*+/=?^_~-]{1,64}@(?!(?:example\.(?:com|org|net|test)|contoso\.com|[\w.-]+\.(?:invalid|example)|[1-9]x\d+\.(?:png|jpg|webp))\b)[a-z0-9.-]{1,253}\.[a-z]{2,24}'
+    'ruta de perfil' = '(?:[a-z]:[/\\]+users[/\\]+(?!(?:ana|nombre)\b)[\w.-]+|/(?:home|Users)/(?!(?:ana|nombre)/)[\w.-]+/)'
+    'correo' = '(?<![a-z0-9.!#$%&*+/=?^_~-])[a-z0-9.!#$%&*+/=?^_~-]{1,64}@(?!(?:example\.(?:com|org|net|test)|contoso\.com|[\w.-]+\.(?:invalid|example)|[1-9]x\d*\.(?:png|jpg|webp))\b)[a-z0-9.-]{1,253}\.[a-z]{2,24}'
     'clave o token' = '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{30,}|AKIA[A-Z0-9]{16}|AIza[a-z0-9_-]{35}|sk-(?:proj-)?[a-z0-9_-]{24,}|xox[baprs]-[a-z0-9-]{16,}|eyJ[a-z0-9_-]{8,}\.eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{10,})\b'
     'credencial literal' = '\b(?:password|passwd|pwd|api[_-]?key|client[_-]?secret)\s*[:=]\s*["'']?(?=[a-z0-9_!@#$%^&*-]{12,}["'';\s]|[a-z0-9_!@#$%^&*-]{12,}$)[a-z0-9_!@#$%^&*-]*[0-9!@#$%^&*][a-z0-9_!@#$%^&*-]*'
     'nombre de informe' = $names

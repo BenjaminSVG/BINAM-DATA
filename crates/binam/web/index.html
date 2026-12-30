@@ -5,12 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="binam-version" content="{{BINAM_VERSION}}">
 <title>Binam Data</title>
+<script src="/i18n.js"></script>
+<script src="/lang/en-base.js"></script>
+<script src="/lang/en-pq.js"></script>
+<script src="/lang/en-visuals.js"></script>
+<script src="/lang/en-model.js"></script>
+<script src="/lang/en-server.js"></script>
+<script src="/lang/en-desktop.js"></script>
+<script src="/errores.js"></script>
 <script src="/ui-theme.js"></script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/pq.css">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%0A%20%20%3Cstyle%3Erect%7Bfill%3A%23111111%7D%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%23ffffff%7D%7D%3C%2Fstyle%3E%0A%20%20%3Cmask%20id%3D%22symbol%22%20style%3D%22mask-type%3Aalpha%22%3E%3Cimage%20width%3D%2232%22%20height%3D%2232%22%20href%3D%22data%3Aimage%2Fpng%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEj0lEQVR42s1XS4hcRRQ9p%2Bp1zwxj01MzzDRIzEAkxAQEhUTUiJ9NgitdiskiiaIIbjQaN4JmrQZ3MYu4EH9LN4q6CBISxoBZuDAYCC5iQJK2f%2FNjuvu9Oi5Sb1Lz7JlMh4A%2BeIuurqp77r3nnnsf8B8%2F9g7OmHDOACAARf8lYe2uP7wDsHazF2%2FGY5%2F%2FcM49SHKP934XgPFSqfR2vV5f3LJly9ji4uKb1tq5RqNxJjqrQpSGAmABZABKzrnDAF4GsJskAUCS0jSdXlhYaNRqtfFut1s3xoxJ%2BgXAR61W6%2BtBThS929C4c%2B5x59wFkqdI7gFASX1JKYC%2FSa56R7IuyZPcTfIr59w34%2BPjM8G4HQZAAiCrVquHAfxE8mFJqSQfefIvXkhKABhJmaSU5HPlcvlcpVLZHiJpNgPAAkidc69Yaz8FkEjKAigBMCRLJK2kkQ14k0jqk9yeJMn3tVptJj%2B%2FEYA87HtJngyG83VP0gK4IemkpBestc%2FMz8%2FPA4AxZhDRSgHEtm63%2B1kAwGKoY0IKwKik0yRNCBsBZCSt9%2F6Tfr%2F%2F3tLS0o0hyrEkKTXG7J%2BYmDjYbrc%2FD3bTYgQsAD8xMXHEGLMjkMzmxrMse6Pdbr8WjCcFMVqlwTovAn%2FeBVCKHFsDIAuXvh7lKgu5PtnpdD4Oh01Anw0orVK4OAeWv8nNLJkdzrl9MReSuE6r1epDJHdKyvNpJf1ljHknB7RePVtrBaAenNAAjUkDMZ8G8G3%2B%2FxoAJJ8giZx8JI33%2FotGo7EQ563wCACuXbu24pzb6703BeVjVKZMkiSNAK0hIQDsLB4keWZA0xn0qNVqdYZtMknsBcmZOKohE1dvp%2BcbSLt1zo3HC%2BVyOb1%2B%2FfrSoDLEXWililM6NTV1v%2Ff%2BbE5ykkmv1%2FsOwKG8wpLYsKR66DMInDAA7gVwaUhwDD1jluTMLU7fvDe2uUYJSV4ubgys1R0AkKSnwtkegH6487dBUpxz4HwkSiYgPzg7Ozs6BAgCUDhzUFKuA0noI%2Bdjmybyls1m86KkK1EaMpJbO53O8XwuuA0I5krX6XSOk9waziGU95Vms3kx7PPFCNgQplPRBispM8YcC625F%2FbGUpzPiHm37FWr1UPGmGNBT2zuYLi7H4nVmn4uAKZSqfzqvT9A0kWSKWPM86OjoyOVSuXC8vLyygC999PT0%2FeMjIy8b4z5MGh%2F3kWNpKtJkhxZXl5OYzXloHY8OTm5D8APUUMiAJGkpD8AfEnyLMk%2FA1Hvk%2FQkgBdJbgtSnotXRjIBsL%2FZbP4YjXnr1n0%2BE7xF8oPgCeLmFEmrzyU7WovDjuD90VardaJofL3RWQCSlZWVc%2BVyuWOMeTYMoWk05WYRqJwvWeRURtKSZJZlR9vt9ol8zNvs7O4B2G63Ozc2NjYn6RGSM7xVHqt5D%2B%2BqApI0wevLJA%2BEAcQOMr7psbxWq433er1XAbxEcteGWixdAnC6XC6fCpq%2FrvHNan98QeKcexTAYwAeADAV1hsAfgcw12q1fo7a9obGh%2F00S4bssrxbn2bF%2FfEcqMI9KnDi%2F%2F%2F8A0E%2FGEAbMjZsAAAAAElFTkSuQmCC%22%2F%3E%3C%2Fmask%3E%0A%20%20%3Crect%20width%3D%2232%22%20height%3D%2232%22%20mask%3D%22url%28%23symbol%29%22%2F%3E%0A%3C%2Fsvg%3E%0A">
 </head>
 <body class="v-report">
+<div id="startup-splash" role="status">
+  <div class="startup-content">
+    <img src="/brand/icon-64.png" width="64" height="64" alt="">
+    <strong>Binam Data</strong>
+    <p>Preparando tu espacio de trabajo…</p>
+    <div class="startup-progress" aria-hidden="true"></div>
+  </div>
+</div>
+<script src="/startup.js"></script>
 <header class="titlebar">
   <div class="tb-l">
     <button class="tbi" data-act="save" data-ico="save" title="Guardar (descarga el proyecto)" aria-label="Guardar"></button>
@@ -131,6 +148,7 @@
 <script src="/icons_fluent.js"></script>
 <script src="/icons.js"></script>
 <script src="/shell.js"></script>
+<script src="/dialogos.js"></script>
 <script src="/app.js"></script>
 <script src="/charts.js"></script>
 <script src="/viz.js"></script>
@@ -147,6 +165,7 @@
 <script src="/quickmeasure.js"></script>
 <script src="/formats.js"></script>
 <script src="/getdata.js"></script>
+<script src="/sitio.js"></script>
 <script src="/roles.js"></script>
 <script src="/params.js"></script>
 <script src="/calcgroup.js"></script>
@@ -154,7 +173,7 @@
 <script src="/elements.js"></script>
 <script src="/spark.js"></script>
 <script src="/ribbon3.js"></script>
-<script src="/chrome.js"></script><script src="/hier.js"></script><script src="/meta.js"></script><script src="/export.js"></script><script src="/pagefmt.js"></script><script src="/pbfile.js"></script><script src="/formats_extra.js"></script><script src="/trust.js"></script><script src="/network.js"></script><script src="/actualizar.js"></script><script src="/options_script.js"></script><script src="/script_confirm.js"></script><script src="/ai.js"></script><script src="/dq.js"></script>
-<script src="/datapane.js"></script><script src="/start.js"></script><script src="/version.js"></script>
+<script src="/chrome.js"></script><script src="/hier.js"></script><script src="/meta.js"></script><script src="/export.js"></script><script src="/pagefmt.js"></script><script src="/pbfile.js"></script><script src="/formats_extra.js"></script><script src="/trust.js"></script><script src="/network.js"></script><script src="/actualizar.js"></script><script src="/options_script.js"></script><script src="/script_confirm.js"></script><script src="/ai.js"></script><script src="/dq.js"></script><script src="/compartir.js"></script><script src="/proteccion.js"></script>
+<script src="/datapane.js"></script><script src="/start.js"></script><script src="/version.js"></script><script src="/vivo/cifrado.js"></script><script src="/vivo/viewer.js"></script><script src="/vivo.js"></script>
 </body>
 </html>

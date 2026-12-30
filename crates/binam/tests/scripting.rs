@@ -27,29 +27,32 @@ fn request(
         body.to_string()
     };
     write!(stream, "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n{token}Content-Length: {}\r\n\r\n{body}", server.addr, body.len()).unwrap();
-    let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
-    let (headers, mut body) = response.split_once("\r\n\r\n").unwrap();
-    let mut decoded = String::new();
+    // bytes: un trozo de la respuesta puede partir un carácter de varios bytes
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    let split = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let headers = String::from_utf8_lossy(&response[..split]).into_owned();
+    let mut body = &response[split + 4..];
+    let mut decoded = Vec::new();
     if headers
         .to_ascii_lowercase()
         .contains("transfer-encoding: chunked")
     {
         loop {
-            let (len, rest) = body.split_once("\r\n").unwrap();
-            let len = usize::from_str_radix(len, 16).unwrap();
+            let end = body.windows(2).position(|w| w == b"\r\n").unwrap();
+            let len = usize::from_str_radix(std::str::from_utf8(&body[..end]).unwrap(), 16).unwrap();
             if len == 0 {
                 break;
             }
-            let (chunk, rest) = rest.split_at(len);
-            decoded.push_str(chunk);
-            body = rest.strip_prefix("\r\n").unwrap();
+            let (chunk, rest) = body[end + 2..].split_at(len);
+            decoded.extend_from_slice(chunk);
+            body = rest.strip_prefix(b"\r\n").unwrap();
         }
         body = &decoded;
     }
     (
         headers.split_whitespace().nth(1).unwrap().parse().unwrap(),
-        serde_json::from_str(body).unwrap(),
+        serde_json::from_slice(body).unwrap(),
     )
 }
 

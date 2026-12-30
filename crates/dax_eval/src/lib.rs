@@ -69,6 +69,7 @@ fn eval_checkpoint() -> R<()> {
 pub enum Value {
     Blank,
     Num(f64),
+    Currency(f64),
     Int(i64),
     Str(String),
     Bool(bool),
@@ -118,13 +119,13 @@ impl Value {
     }
 
     fn is_number(&self) -> bool {
-        matches!(self, Self::Int(_) | Self::Num(_))
+        matches!(self, Self::Int(_) | Self::Num(_) | Self::Currency(_))
     }
 
     fn as_integer(&self) -> Option<i64> {
         match *self {
             Self::Int(n) => Some(n),
-            Self::Num(n) if n.fract() == 0.0 && n >= i64::MIN as f64 && n < -(i64::MIN as f64) => Some(n as i64),
+            Self::Num(n) | Self::Currency(n) if n.fract() == 0.0 && n >= i64::MIN as f64 && n < -(i64::MIN as f64) => Some(n as i64),
             _ => None,
         }
     }
@@ -138,10 +139,10 @@ impl Value {
             if ord == Ordering::Equal { whole.partial_cmp(&f) } else { Some(ord) }
         }
         match (self, other) {
-            (Self::Num(a), Self::Num(b)) => a.partial_cmp(b),
+            (Self::Num(a) | Self::Currency(a), Self::Num(b) | Self::Currency(b)) => a.partial_cmp(b),
             (Self::Int(a), Self::Int(b)) => Some(a.cmp(b)),
-            (Self::Int(a), Self::Num(b)) => cmp_int_float(*a, *b),
-            (Self::Num(a), Self::Int(b)) => cmp_int_float(*b, *a).map(Ordering::reverse),
+            (Self::Int(a), Self::Num(b) | Self::Currency(b)) => cmp_int_float(*a, *b),
+            (Self::Num(a) | Self::Currency(a), Self::Int(b)) => cmp_int_float(*b, *a).map(Ordering::reverse),
             _ => None,
         }
     }
@@ -149,7 +150,7 @@ impl Value {
     pub fn key(&self) -> Key {
         match self {
             Value::Blank => Key::Blank,
-            Value::Num(n) => Key::Num(if *n == 0.0 { 0 } else { n.to_bits() }),
+            Value::Num(n) | Value::Currency(n) => Key::Num(if *n == 0.0 { 0 } else { n.to_bits() }),
             Value::Int(n) => {
                 let f = *n as f64;
                 if f as i128 == i128::from(*n) { Key::Num(f.to_bits()) } else { Key::Int(*n) }
@@ -196,7 +197,7 @@ pub(crate) fn parse_iso(s: &str) -> Option<i64> {
 
 /// Do two related columns pair text with numbers? Desktop matches `"20140101"` with `20140101` (notes/68, R57).
 pub fn text_number_pair(a: &[Value], b: &[Value]) -> bool {
-    let first = |c: &[Value]| c.iter().find(|v| **v != Value::Blank).map(|v| match v { Value::Num(_) | Value::Int(_) => 1, Value::Str(_) => 2, _ => 0 });
+    let first = |c: &[Value]| c.iter().find(|v| **v != Value::Blank).map(|v| match v { Value::Num(_) | Value::Currency(_) | Value::Int(_) => 1, Value::Str(_) => 2, _ => 0 });
     matches!((first(a), first(b)), (Some(1), Some(2)) | (Some(2), Some(1)))
 }
 
@@ -219,6 +220,7 @@ fn relationship_key(k: Key, text_number: bool, float_only: bool) -> Key {
     }
 }
 
+#[derive(Clone)]
 pub struct Table {
     pub name: String,
     pub cols: Vec<(String, Vec<Value>)>,
@@ -238,6 +240,7 @@ impl Table {
     }
 }
 
+#[derive(Clone)]
 pub struct Rel {
     /// many side (foreign key)
     pub from: (String, String),
@@ -248,6 +251,7 @@ pub struct Rel {
     pub both: bool,
 }
 
+#[derive(Clone)]
 pub struct CalcGroup {
     pub table: String,
     pub col: String,
@@ -742,7 +746,7 @@ impl Model {
             "COUNTROWS" | "SUMX" | "AVERAGEX" | "MINX" | "MAXX" | "COUNTX" | "COUNTAX" | "RANKX" | "RELATED" | "LOOKUPVALUE" | "HASONEVALUE" => return self.table_fn(f, args, ctx, home, vars),
             "MAX" | "MIN" if args.len() == 2 => {
                 let (a, b) = (ev(0)?, ev(1)?);
-                if matches!(a, Value::Bool(_)) || matches!(b, Value::Bool(_)) || matches!((&a, &b), (Value::Str(_), Value::Num(_) | Value::Int(_) | Value::Date(_)) | (Value::Num(_) | Value::Int(_) | Value::Date(_), Value::Str(_))) {
+                if matches!(a, Value::Bool(_)) || matches!(b, Value::Bool(_)) || matches!((&a, &b), (Value::Str(_), Value::Num(_) | Value::Currency(_) | Value::Int(_) | Value::Date(_)) | (Value::Num(_) | Value::Currency(_) | Value::Int(_) | Value::Date(_), Value::Str(_))) {
                     return dax_err("MAX/MIN: incompatible argument types");
                 }
                 if a == Value::Blank && b == Value::Blank {
@@ -889,7 +893,7 @@ pub(crate) const COMPARISONS: [&str; 7] = ["=", "==", "<>", "<", ">", "<=", ">="
 fn compare(model: &Model, v: &Value, op: &str, lit: &Value) -> bool {
     use std::cmp::Ordering::*;
     let coerce = |blank: &Value, other: &Value| match other {
-        Value::Num(_) | Value::Int(_) => Value::Num(0.0),
+        Value::Num(_) | Value::Currency(_) | Value::Int(_) => Value::Num(0.0),
         Value::Str(_) => Value::Str(String::new()),
         Value::Bool(_) => Value::Bool(false),
         _ => blank.clone(),

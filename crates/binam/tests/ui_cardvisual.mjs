@@ -116,6 +116,32 @@ try {
   check(r.containerImage.join("|") === "0.75|contain", "transparencia y ajuste de imagen del contenedor", r.containerImage);
   check(r.shapeColor === "rgba(171,205,239,0.75)" && r.shapeImage.join("|") === "true|0.75",
     "relleno de color y de imagen limitado al contorno de la forma", [r.shapeColor, r.shapeImage]);
+  const dateCard = await page.evaluate(async () => {
+    await api("POST", "/api/project", {
+      tables: { T: { columns: [{ name: "N", values: [1] }] } }, relationships: [],
+      measures: { FechaTexto: { home: "T", expression: 'FORMAT(DATE(2025,3,9), "yyyy-MM-dd")' } },
+    });
+    await loadAll();
+    const card = addVisual("card");
+    card.fields.values.push({ type: "measure", name: "FechaTexto" });
+    renderAll();
+    return card.id;
+  });
+  const callout = page.locator(`[data-id="${dateCard}"] .card-val`);
+  await callout.waitFor();
+  check(await callout.innerText() === "2025-03-09", "la tarjeta conserva el texto devuelto por FORMAT");
+  for (const type of ["table", "matrix"]) {
+    const id = await page.evaluate((type) => {
+      const v = addVisual(type);
+      v.fields.groups.push({ table: "T", column: "N" });
+      v.fields.values.push({ type: "measure", name: "FechaTexto" });
+      renderAll();
+      return v.id;
+    }, type);
+    const celda = page.locator(`[data-id="${id}"] td.num`).first();
+    await celda.waitFor();
+    check(await celda.innerText() === "2025-03-09", `${type}: la celda conserva el texto devuelto por FORMAT`);
+  }
 } finally {
   await browser.close();
 }

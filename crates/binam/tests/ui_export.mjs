@@ -47,10 +47,11 @@ await p.evaluate((i) => { S.page = i; renderAll(); }, vis.page); await wait(600)
    las extensiones propias de Binam Data (PNG, PPTX, BIM, TMDL, xlsx/subyacentes) van en el submenú «Extensiones de Binam Data» ---- */
 await p.click('#menutabs [data-tab="Archivo"]');
 for (const a of ["pdf", "exportpbit", "save", "saveas", "pbip"]) check((await p.locator(`#ribbon .rbtn[data-act="${a}"]`).count()) >= 1, `Archivo tiene el boton «${a}»`);
-check((await p.locator('#ribbon .rbtn[data-act="png"], #ribbon .rbtn[data-act="pptx"], #ribbon .rbtn[data-act="exportbim"], #ribbon .rbtn[data-act="exporttmdl"]').count()) === 0, "PNG/PPTX/BIM/TMDL ya no son botones directos de Exportar");
+check((await p.locator('#ribbon .rbtn[data-act="png"], #ribbon .rbtn[data-act="exportbim"], #ribbon .rbtn[data-act="exporttmdl"]').count()) === 0, "PNG/BIM/TMDL ya no son botones directos de Exportar");
+check((await p.locator('#ribbon .rbtn[data-act="pptx"]').count()) === 1, "PowerPoint está a la vista junto a «Exportar a PDF»");
 await p.locator('#ribbon .rbtn[data-act="obxext"]').click(); await wait(300);
 const obxItems = await p.locator(".mdl-menu[data-menu='obxext'] button").allInnerTexts();
-check(obxItems.some((t) => /PNG/i.test(t)) && obxItems.some((t) => /PowerPoint/i.test(t)) && obxItems.some((t) => /BIM/i.test(t)) && obxItems.some((t) => /TMDL/i.test(t)), "submenú «Extensiones de Binam Data» ofrece PNG, PowerPoint, BIM y TMDL");
+check(obxItems.some((t) => /PNG/i.test(t)) && obxItems.some((t) => /BIM/i.test(t)) && obxItems.some((t) => /TMDL/i.test(t)), "submenú «Extensiones de Binam Data» ofrece PNG, BIM y TMDL");
 check((await p.locator(".mdl-menu[data-menu='obxext'] .mdl-mh").innerText()) === "Extensiones propias de Binam Data", "el submenú está rotulado como extensiones propias de Binam Data");
 await p.mouse.click(5, 5); await wait(200);
 
@@ -134,7 +135,7 @@ else check(isPng(r.buf), "PNG de la unica pagina");
 check(await p.evaluate(() => !document.getElementById("printroot") && !document.body.classList.contains("printing")), "tras exportar no queda la hoja de impresion en el DOM");
 
 /* ---- PowerPoint ---- */
-r = await dl(() => p.evaluate(() => ACT.pptx()));
+r = await dl(() => p.evaluate(() => ACT.pptx()).then(() => p.click("#pp-ok")));
 check(/\.pptx$/.test(r.name) && zipNames(r.buf).filter((s) => /^ppt\/slides\/slide\d+\.xml$/.test(s)).length === nPages, `pptx con ${nPages} diapositiva(s)`);
 check(zipNames(r.buf).filter((s) => /^ppt\/media\/.*\.png$/.test(s)).length === nPages && zipNames(r.buf).some((s) => /notesSlide1\.xml/.test(s)), "una imagen y una pagina de notas por diapositiva");
 if (pyOk) {
@@ -144,12 +145,79 @@ if (pyOk) {
   check(sl.length > 0 && sl.every((s) => /^Página: /.test(s[2])), "las notas llevan el nombre de la pagina y sus visuales");
 } else skip("python-pptx no esta instalado: pptx sin lector externo");
 
+/* Enlaces exportados desde los objetos del lienzo. */
+const actions = await p.evaluate(() => {
+  const old = S.report.pages;
+  const url = "https://example.com/?a=1&b=(2)";
+  const v = (id, type, x, action, extra = {}) => ({ id, type, x, y: 0, w: 3, h: 3, fields: {}, format: {}, action, ...extra });
+  const page = { type: "page", target: "destination" }, web = { type: "url", target: url };
+  S.report.pages = [
+    { id: "source", name: "Origen", visuals: [
+      v("button", "button", 1, page), v("shape", "shape", 5, web), v("image", "image", 9, page),
+      { ...v("nav", "navigator", 13), w: 8 }, v("bad", "button", 22, { type: "url", target: "ftp://example.com/" }),
+      v("disabled", "button", 26, { ...web, enabled: false }),
+      v("hidden", "button", 30, web, { hidden: true }),
+    ] },
+    { id: "destination", name: "Destino", visuals: [] },
+  ];
+  window.restoreExportPages = () => { S.report.pages = old; renderAll(); delete window.restoreExportPages; };
+  return url;
+});
+try {
+  const deck = await dl(() => p.evaluate(() => ACT.pptx()).then(() => p.click("#pp-ok")));
+  const part = deck.buf.toString("latin1");
+  check((part.match(/<a:hlinkClick /g) || []).length === 4
+    && part.split("ppaction://hlinksldjump").length === 4
+    && part.includes(`Target="${actions.replace("&", "&amp;")}" TargetMode="External"`)
+    && part.includes('relationships/slide" Target="slide2.xml"'), "PowerPoint: enlaces en botón, forma, imagen y pestaña de navegador");
+  const document = await dl(() => p.evaluate(() => ACT.pdf()));
+  const pdf = document.buf.toString("latin1");
+  const destinations = [...pdf.matchAll(/\/Dest\[(\d+) 0 R\/Fit\]/g)];
+  const secondPage = pdf.match(/\/Kids\[\d+ 0 R\s+(\d+) 0 R\]/)?.[1];
+  check((pdf.match(/\/Subtype\/Link/g) || []).length === 4 && destinations.length === 3
+    && destinations.every((d) => d[1] === secondPage)
+    && pdf.includes(`/URI<${Buffer.from(actions).toString("hex")}>`), "PDF: enlaces internos y URI HTTP(S) en las cuatro zonas");
+} finally {
+  await p.evaluate(() => window.restoreExportPages());
+}
+
 /* ---- PDF: hojas de impresion ---- */
 const pdf = await p.evaluate(async () => { const n = await M5.pdf({ noPrint: true }); const secs = [...document.querySelectorAll("#printroot .pp")].map((s) => [parseFloat(s.firstElementChild.style.width), parseFloat(s.style.height)]); M5.endPdf(); const css = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } }).filter((q) => q.type === CSSRule.PAGE_RULE).map((q) => q.cssText); return { n, secs, css, left: !!document.getElementById("printroot") }; });
 check(pdf.n === nPages && pdf.secs.length === nPages, `PDF: una hoja por pagina (${pdf.n})`);
 check(pdf.secs.every((s) => s[0] === 1280 && s[1] >= 720), "PDF: hojas de 1280 de ancho y 720 de alto minimo (" + JSON.stringify(pdf.secs) + ")");
 check(pdf.css.some((c) => /1280px 720px/.test(c) && /margin: 0/.test(c)), "PDF: @page de 1280x720 sin margenes");
 check(!pdf.left, "PDF: la hoja de impresion se retira");
+
+const exportedColors = await p.evaluate(async () => {
+  const pg = S.report.pages[0], oldBg = pg.bg, oldVisuals = pg.visuals;
+  const image = document.createElement("canvas");
+  image.width = image.height = 8;
+  const fill = image.getContext("2d");
+  fill.fillStyle = "#00ff00";
+  fill.fillRect(0, 0, 8, 8);
+  pg.bg = { img: image.toDataURL(), transp: 0 };
+  pg.visuals = [];
+  const css = document.createElement("style");
+  css.textContent = ".pgbg { border-top: 8px solid #0000ff }";
+  document.head.append(css);
+  try {
+    const [png] = await OBX.pagePng(0);
+    const bitmap = await createImageBitmap(new Blob([png.bytes], { type: "image/png" }));
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return [2, 16].map((y) => Array.from(ctx.getImageData(png.w / 2, y, 1, 1).data).join(","));
+  } finally {
+    pg.bg = oldBg;
+    pg.visuals = oldVisuals;
+    css.remove();
+    renderAll();
+  }
+});
+check(exportedColors.join("|") === "0,0,255,255|0,255,0,255", "Exportar conserva la imagen de fondo y aplica las hojas añadidas al lienzo (" + exportedColors.join("|") + ")");
 
 /* R72: en la app, la carpeta de TMDL sale del cuadro nativo, sin escribir la ruta */
 await p.evaluate(() => { window.__ops = []; window.__BINAM_NATIVE__ = { call: async (op) => { window.__ops.push(op); return null; } }; });
@@ -158,9 +226,44 @@ check(picked[0] === false && picked[1] === "pickfolder" && picked[2] === false, 
 
 /* R70 y R71: Exportar a PDF guarda el archivo (sin imprimir) y las imágenes no llevan los botones de los visuales */
 await p.evaluate(() => { window.printed = 0; window.print = () => window.printed++; });
-r = await dl(() => p.evaluate(() => ACT.pdf()));
+r = await dl(() => p.evaluate(async () => {
+  const pdf = M5.pdf, serialize = XMLSerializer.prototype.serializeToString;
+  M5.pdf = async (opts) => {
+    const n = await pdf(opts);
+    const visual = h("div", { class: "visual", style: "position:absolute;left:20px;top:20px;width:240px;height:101px;background:white;z-index:999" });
+    visual.innerHTML = `<div class="vb" style="padding:0;overflow:auto"><table class="grid" style="border-collapse:separate;border-spacing:0">
+      <thead><tr><th style="height:20px;padding:0">Importe</th></tr></thead>
+      <tbody>${["Año, café €5 y $9", "Fila entera", "Fila partida", "Fila fuera"].map((t) =>
+        `<tr><td style="height:25px;padding:0">${t}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td style="height:20px;padding:0">Total visible</td></tr></tfoot></table></div>`;
+    document.querySelector("#printroot .export-canvas").append(visual);
+    visual.after(h("div", { style: "position:absolute;left:280px;top:20px;font:24px/24px Arial;overflow:hidden;z-index:999" }, "Texto de búsqueda"));
+    visual.id = "pdf-prueba";
+    return n;
+  };
+  XMLSerializer.prototype.serializeToString = function (node) {
+    const fixture = node.querySelector("#pdf-prueba");
+    if (fixture) {
+      window.pdfFixture = {
+        scrollbar: getComputedStyle(fixture.querySelector(".vb")).scrollbarWidth,
+        rows: [...fixture.querySelectorAll("tbody tr")].map((row) => row.style.visibility)
+      };
+    }
+    return serialize.call(this, node);
+  };
+  try { return await ACT.pdf(); }
+  finally { M5.pdf = pdf; XMLSerializer.prototype.serializeToString = serialize; }
+}));
 const doc = r.buf.toString("latin1");
-check(/\.pdf$/.test(r.name) && doc.startsWith("%PDF-") && (doc.match(/\/Type\/Page\//g) || []).length === nPages && doc.includes("/MediaBox[0 0 960 540]") && (await p.evaluate(() => window.printed)) === 0, `R70: PDF descargado, apaisado y sin cuadro de impresión (${r.name})`);
+check(/\.pdf$/.test(r.name) && doc.startsWith("%PDF-") && (doc.match(/\/Type\/Page\//g) || []).length === nPages && doc.includes("/MediaBox[0 0 1920 1095]") && (await p.evaluate(() => window.printed)) === 0, `R70: PDF descargado, apaisado y sin cuadro de impresión (${r.name})`);
+const fixture = await p.evaluate(() => window.pdfFixture);
+check(fixture?.scrollbar === "none" && fixture.rows.join("|") === "||collapse|collapse", "PDF: sin barras y sólo filas completas (" + JSON.stringify(fixture) + ")");
+check(/\/ToUnicode \d+ 0 R/.test(doc) && doc.includes("BT 3 Tr"), "PDF: capa de texto invisible con mapeo Unicode");
+if (spawnSync("python", ["-I", "-c", "import pymupdf"]).status === 0) {
+  const extracted = py("import pymupdf,sys; p=pymupdf.open(sys.argv[1])[0]; assert p.search_for('Texto de b\u00fasqueda'); print(p.get_text().encode('unicode_escape').decode('ascii'))", r.file);
+  check(extracted.includes("A\\xf1o, caf\\xe9 \\u20ac5 y $9") && extracted.includes("Fila entera") && extracted.includes("Total visible"), "PDF: se extraen el texto con acentos, ñ, € y $ y el pie de la tabla");
+  check(!extracted.includes("Fila partida") && !extracted.includes("Fila fuera"), "PDF: el texto recortado no aparece en la extracción");
+} else skip("PyMuPDF no disponible: extracción del texto del PDF sin comprobar");
 check(await p.evaluate(() => Number(document.querySelectorAll("#canvas .vicons").length > 0)) === 1 && (await p.evaluate(async () => { await M5.pdf({ noPrint: true }); const n = document.querySelectorAll("#printroot :is(.vicons,.vtools,.grip,.rh,.vint)").length; M5.endPdf(); return n; })) === 0, "R71: la copia que se exporta no lleva botones de los visuales");
 
 /* ---- modelo BIM / TMDL ---- */

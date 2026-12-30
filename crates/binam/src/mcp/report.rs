@@ -115,7 +115,7 @@ impl Project {
                 return Ok(json!({"table": t, "column": col}));
             }
             let values = self.app.model.tables.iter().find(|x| &x.name == t).and_then(|x| x.col(col)).expect("validada");
-            let number = matches!(values.iter().find(|x| **x != Value::Blank), Some(Value::Num(_) | Value::Int(_)));
+            let number = matches!(values.iter().find(|x| **x != Value::Blank), Some(Value::Num(_) | Value::Currency(_) | Value::Int(_)));
             if !number {
                 return Err(Fail::new(
                     format!("El pozo «{label}» no admite la columna de texto {reference}."),
@@ -228,7 +228,7 @@ impl Project {
             (pages.len() == 1 && pages[0]["name"] == "Página 1" && pages[0]["visuals"].as_array().is_some_and(Vec::is_empty)).then_some(0)
         });
         let id = self.new_id("mcpp");
-        let mut page = crate::empty_report()["pages"][0].clone();
+        let mut page = crate::empty_report(false)["pages"][0].clone();
         if let Some(first) = self.pages().first() {
             for key in ["size", "pbi"] {
                 if !first[key].is_null() {
@@ -271,7 +271,7 @@ impl Project {
         selected
             .or_else(|| named.first().copied())
             .ok_or_else(|| {
-                let marked = ai::analyze(&self.app).values(&self.app);
+                let marked = self.privacy().values(&self.app);
                 let names = self.pages().iter().filter_map(|p| p["name"].as_str().filter(|n| !crate::sensitive::quotes(&marked, n)).map(String::from)).collect();
                 Fail::new(format!("No existe la página «{wanted}»."), "Usa una de estas o create_page.").options(closest(wanted, names))
             })

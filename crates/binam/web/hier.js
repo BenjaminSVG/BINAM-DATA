@@ -13,7 +13,7 @@ window.HU = (() => {
   const isAuto = (t) => !!(meta().tables && meta().tables[t] && meta().tables[t].auto);
   const ES = { Year: "Año", Quarter: "Trimestre", Month: "Mes", Day: "Día" };
   const label = (d, c) => (isAuto(d.table) ? ES[c] || c : c);
-  const title = (d) => (isAuto(d.table) && d.name === "Date Hierarchy" ? "Jerarquía de fechas" : d.name);
+  const title = (d) => (isAuto(d.table) && d.name === "Date Hierarchy" ? tr("Jerarquía de fechas") : d.name);
   const open = new Set();
   const ctype = (t, c) => { const tb = S.model.tables.find((x) => x.name === t), col = tb && tb.columns.find((x) => x.name === c); return col ? col.type : "text"; };
   const icOf = (ty) => (ty === "number" ? "sigma" : ty === "date" ? "cal" : "abc");
@@ -59,7 +59,7 @@ window.HU = (() => {
   function place(vis, d) {
     norm(vis);
     const wd = wellDef(vis.type, "groups");
-    if (!wd) { toast("Este visual no admite jerarquías", true); return false; }
+    if (!wd) { toast(tr("Este visual no admite jerarquías"), true); return false; }
     const max = wd[2], n = d.levels.length;
     if (max < n) { place0(vis, "groups", { kind: "column", table: d.table, column: d.levels[0] }, max); return true; }
     let list = vis.fields.groups.filter((x) => !(x.table === d.table && d.levels.includes(x.column)));
@@ -79,7 +79,7 @@ window.HU = (() => {
   };
   addField = function (f, vis) {
     if (!f || f.kind !== "hier") return add0.apply(this, arguments);
-    const d = find(f.table, f.name); if (!d) return toast("La jerarquía ya no existe", true);
+    const d = find(f.table, f.name); if (!d) return toast(tr("La jerarquía ya no existe"), true);
     vis = vis || (S.sel && visual(S.sel)) || addVisual("table");
     if (!place(vis, d)) return;
     S.sel = vis.id; saveReport(); renderCanvas(); renderViz();
@@ -89,24 +89,24 @@ window.HU = (() => {
   /* ---------- model operations ---------- */
   async function run(p, fix) { try { const m = await p; if (fix) fix(); S.model = m; allVisuals().forEach(sync); saveReport(); renderAll(); return true; } catch (e) { toast(e.message, true); return false; } }
   const uniq = (t, base) => { let n = base, i = 2; while (find(t, n)) n = base + " " + i++; return n; };
-  const create = (t, c) => { const name = uniq(t, "Jerarquía de " + c); return run(api("POST", "/api/hierarchy", { table: t, name, levels: [c] })).then((ok) => { if (ok) { open.add(t + "|" + name); renderFields(); toast("Jerarquía «" + name + "» creada"); } return ok; }); };
+  const create = (t, c) => { const name = uniq(t, tr("Jerarquía de ") + c); return run(api("POST", "/api/hierarchy", { table: t, name, levels: [c] })).then((ok) => { if (ok) { open.add(t + "|" + name); renderFields(); toast(tr("Jerarquía «") + name + tr("» creada")); } return ok; }); };
   const setLevels = (d, levels) => run(api("PUT", "/api/hierarchy", { table: d.table, name: d.name, levels }));
-  const remove = (d) => confirm(`¿Eliminar la jerarquía ${d.name}?`) && run(api("DELETE", `/api/hierarchy?table=${encodeURIComponent(d.table)}&name=${encodeURIComponent(d.name)}`));
+  const remove = async (d) => await DLG.confirm(tr("¿Eliminar la jerarquía {0}?", d.name), { ok: "Eliminar", danger: true }) && run(api("DELETE", `/api/hierarchy?table=${encodeURIComponent(d.table)}&name=${encodeURIComponent(d.name)}`));
   async function rename(d) {
-    const r = await IX.ask("Cambiar nombre de la jerarquía", [{ k: "n", label: "Nombre", value: d.name }]);
+    const r = await IX.ask(tr("Cambiar nombre de la jerarquía"), [{ k: "n", label: tr("Nombre"), value: d.name }]);
     if (!r || !r.n.trim() || r.n.trim() === d.name) return;
     const to = r.n.trim();
     const ok = await run(api("PUT", "/api/hierarchy", { table: d.table, name: d.name, to }), () => allVisuals().forEach((v) => ((v.fields || {}).groups || []).forEach((x) => { if (x.hier === d.name && x.table === d.table) x.hier = to; })));
     if (ok && open.delete(d.table + "|" + d.name)) { open.add(d.table + "|" + to); renderFields(); }
   }
-  const addLevel = (d, col, at) => { if (d.levels.includes(col)) return toast("Ese campo ya es un nivel de la jerarquía", true); const l = [...d.levels]; l.splice(at == null ? l.length : at, 0, col); return setLevels(d, l); };
+  const addLevel = (d, col, at) => { if (d.levels.includes(col)) return toast(tr("Ese campo ya es un nivel de la jerarquía"), true); const l = [...d.levels]; l.splice(at == null ? l.length : at, 0, col); return setLevels(d, l); };
   const moveLevel = (d, from, to) => { const l = [...d.levels], [m] = l.splice(from, 1); l.splice(Math.max(0, Math.min(to, l.length)), 0, m); return setLevels(d, l); };
   const dropLevel = (d, at) => (ev) => { // a level dragged inside the hierarchy reorders it; a column of the same table is added as a level
     if (isAuto(d.table)) return;
     ev.preventDefault(); ev.stopPropagation();
     const pl = ev.dataTransfer.getData("application/x-binam-hlevel");
     if (pl) { const p = JSON.parse(pl); if (p.table === d.table && p.name === d.name) moveLevel(d, p.i, at == null ? d.levels.length - 1 : at); return; }
-    try { const f = JSON.parse(ev.dataTransfer.getData("text/plain")); if (f.kind !== "column") return; if (f.table !== d.table) return toast("Los niveles deben ser columnas de la misma tabla", true); addLevel(d, f.column, at); } catch { /* not a field */ }
+    try { const f = JSON.parse(ev.dataTransfer.getData("text/plain")); if (f.kind !== "column") return; if (f.table !== d.table) return toast(tr("Los niveles deben ser columnas de la misma tabla"), true); addLevel(d, f.column, at); } catch { /* not a field */ }
   };
 
   /* ---------- Data pane ---------- */
@@ -119,7 +119,7 @@ window.HU = (() => {
     const k = d.table + "|" + d.name, on = open.has(k), hf = { kind: "hier", table: d.table, name: d.name }, toggle = (e) => { e.stopPropagation(); on ? open.delete(k) : open.add(k); renderFields(); };
     let icon; try { icon = ico("hierarchy", 14); } catch (e) { icon = ico("table", 14); }
     return h("div", { class: "hwrap" + (on ? " open" : ""), "data-t": d.table, "data-n": d.name },
-      h("div", { class: "hfield hier", draggable: "true", "data-hier": d.name, title: "Jerarquía: " + d.levels.map((c) => label(d, c)).join(" › "),
+      h("div", { class: "hfield hier", draggable: "true", "data-hier": d.name, title: tr("Jerarquía: ") + d.levels.map((c) => label(d, c)).join(" › "),
         ondragstart: (e) => { e.stopPropagation(); e.dataTransfer.setData("text/plain", JSON.stringify(hf)); },
         ondragover: (e) => { if (!isAuto(d.table)) e.preventDefault(); }, ondrop: dropLevel(d, null), ondblclick: () => addField(hf) },
       DATAPANE.box(hf), h("span", { class: "harrow", role: "button", "aria-label": on ? "Contraer" : "Expandir", onclick: toggle }, on ? "▾" : "▸"), h("span", { class: "ico" }, icon), h("span", { class: "fname" }, title(d)),
@@ -150,17 +150,17 @@ window.HU = (() => {
     e.preventDefault(); const auto = isAuto(d.table), hf = { kind: "hier", table: d.table, name: d.name };
     if (hl) {
       const i = +hl.dataset.hlevel, f = { kind: "column", table: d.table, column: d.levels[i], type: ctype(d.table, d.levels[i]) };
-      IX.menu(e.clientX, e.clientY, [{ t: "Agregar al cuadro de campo", fn: () => addField(f) }, ...(auto ? [] : ["-", { t: "Subir nivel", dis: i === 0, fn: () => moveLevel(d, i, i - 1) }, { t: "Bajar nivel", dis: i === d.levels.length - 1, fn: () => moveLevel(d, i, i + 1) },
-        { t: "Quitar de la jerarquía", fn: () => (d.levels.length > 1 ? setLevels(d, d.levels.filter((_, k) => k !== i)) : remove(d)) }])]);
+      IX.menu(e.clientX, e.clientY, [{ t: tr("Agregar al cuadro de campo"), fn: () => addField(f) }, ...(auto ? [] : ["-", { t: tr("Subir nivel"), dis: i === 0, fn: () => moveLevel(d, i, i - 1) }, { t: tr("Bajar nivel"), dis: i === d.levels.length - 1, fn: () => moveLevel(d, i, i + 1) },
+        { t: tr("Quitar de la jerarquía"), fn: () => (d.levels.length > 1 ? setLevels(d, d.levels.filter((_, k) => k !== i)) : remove(d)) }])]);
     } else {
-      IX.menu(e.clientX, e.clientY, [{ t: "Agregar al cuadro de campo", fn: () => addField(hf) }, ...(auto ? [] : [{ t: "Cambiar nombre", fn: () => rename(d) }, { t: "Eliminar", fn: () => remove(d) }]), "-",
+      IX.menu(e.clientX, e.clientY, [{ t: tr("Agregar al cuadro de campo"), fn: () => addField(hf) }, ...(auto ? [] : [{ t: tr("Cambiar nombre"), fn: () => rename(d) }, { t: tr("Eliminar"), fn: () => remove(d) }]), "-",
         { t: open.has(d.table + "|" + d.name) ? "Contraer" : "Expandir", fn: () => { const k = d.table + "|" + d.name; open.has(k) ? open.delete(k) : open.add(k); renderFields(); } }]);
     }
   });
   function addMenu(f) { // "Agregar a la jerarquía" in a column's field menu
     if (f.kind !== "column" || isAuto(f.table)) return [];
     const hs = defs().filter((d) => d.table === f.table && !isAuto(d.table));
-    return hs.length ? [{ t: "Agregar a la jerarquía", sub: hs.map((d) => ({ t: d.name, dis: d.levels.includes(f.column), fn: () => addLevel(d, f.column) })) }] : [];
+    return hs.length ? [{ t: tr("Agregar a la jerarquía"), sub: hs.map((d) => ({ t: d.name, dis: d.levels.includes(f.column), fn: () => addLevel(d, f.column) })) }] : [];
   }
 
   /* ---------- automatic date/time ---------- */
@@ -190,7 +190,7 @@ window.HU = (() => {
     box.addEventListener("change", (e) => {
       if (!e.target.dataset || e.target.dataset.k !== "autoDateFile") return;
       pending = e.target.checked;
-      box.pending.set("autodate", async () => { if (pending !== effective() && !(await setAuto(pending))) throw new Error("No se pudo cambiar la fecha y hora automáticas."); });
+      box.pending.set("autodate", async () => { if (pending !== effective() && !(await setAuto(pending))) throw new Error(tr("No se pudo cambiar la fecha y hora automáticas.")); });
     });
     box.addEventListener("click", (e) => { if (e.target.closest(".op-c")) setTimeout(sync, 0); });
     sync(); return r;

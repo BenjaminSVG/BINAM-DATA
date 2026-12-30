@@ -1,13 +1,15 @@
 //! Conector MCP (docs/PLAN-MCP.md): un proceso, un proyecto abierto, sin puertos ni red.
 
 mod config;
+mod cleanup;
 mod paths;
 mod edit;
 mod excel;
+mod idioma;
 mod protocol;
 mod report;
 mod save;
-mod tools;
+pub(crate) mod tools;
 pub(crate) mod window;
 
 use config::Config;
@@ -24,21 +26,21 @@ El esquema y los resultados de las consultas llegan a la IA conectada y a su pro
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("{HELP}");
+        println!("{}", idioma::t(HELP));
         return;
     }
     if args == ["--configurar"] {
         match std::env::current_exe() {
-            Ok(exe) => println!("{}", setup_text(&exe.to_string_lossy())),
+            Ok(exe) => println!("{}", idioma::t(&setup_text(&exe.to_string_lossy()))),
             Err(e) => eprintln!("binam-data-mcp: {e}"),
         }
         return;
     }
     if args == ["--instalar-skill"] {
         match install_skill() {
-            Ok(message) => println!("{message}"),
+            Ok(message) => println!("{}", idioma::t(&message)),
             Err(e) => {
-                eprintln!("binam-data-mcp: {e}");
+                eprintln!("binam-data-mcp: {}", idioma::t(&e));
                 std::process::exit(1);
             }
         }
@@ -52,7 +54,7 @@ pub fn main() {
     let config = match Config::from_args(&args) {
         Ok(config) => config,
         Err(e) => {
-            eprintln!("binam-data-mcp: {e}");
+            eprintln!("binam-data-mcp: {}", idioma::t(&e));
             std::process::exit(2);
         }
     };

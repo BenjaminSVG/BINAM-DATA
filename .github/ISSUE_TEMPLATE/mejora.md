@@ -1,10 +1,12 @@
 ---
-name: Proponer una mejora
-about: Sugiere una función o una mejora para Binam Data.
+name: Proponer una mejora / Request an enhancement
+about: Sugiere una función o mejora / Suggest a feature or improvement.
 ---
 
 **No adjuntes datos personales, credenciales ni informes reales.** Usa un ejemplo con datos ficticios.
 
-## Qué necesitas hacer
+**Use synthetic data** and leave out personal data, credentials, and real reports.
 
-## Qué cambio propones
+## Qué necesitas hacer / What are you trying to do?
+
+## Qué cambio propones / What change would help?

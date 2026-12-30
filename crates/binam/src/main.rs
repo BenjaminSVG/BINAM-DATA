@@ -42,6 +42,7 @@ Sin opciones carga el proyecto de ejemplo.\n\nAbre http://HOST:PORT en el navega
         }
     } else if !args.iter().any(|a| a == "--empty") {
         app.load_sample();
+        app.startup_sample = true;
     }
     let addr = format!("{host}:{port}");
     let handle = binam::serve(&addr, app).unwrap_or_else(|e| {

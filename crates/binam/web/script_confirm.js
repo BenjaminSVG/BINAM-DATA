@@ -8,9 +8,9 @@
    Único nombre global: ScriptConfirm { ensure(explicit), confirmed() } (explicit: acción del usuario, ignora el enfriamiento). */
 (() => {
   const CODE = "script_confirmation_required";
-  const CANCELLED = "Ejecución de scripts cancelada";
+  const CANCELLED = tr("Ejecución de scripts cancelada");
   const COOLDOWN_MS = 4000;
-  const FALLBACK = "Ejecutará código arbitrario con tus permisos. El script puede acceder a tus archivos y a la red, sin sandbox de red.";
+  const FALLBACK = tr("Ejecutará código arbitrario con tus permisos. El script puede acceder a tus archivos y a la red, sin sandbox de red.");
   const api0 = window.api;
   let confirmed = false, pending = null, coolUntil = 0;
 
@@ -32,11 +32,11 @@
     return new Promise((resolve) => {
       let done = false;
       const finish = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); dlg.remove(); resolve(v); };
-      const no = h("button", { type: "button", id: "sc-cancel", onclick: () => finish(false) }, "Cancelar");
+      const no = h("button", { type: "button", id: "sc-cancel", onclick: () => finish(false) }, tr("Cancelar"));
       const yes = h("button", { type: "button", class: "primary", id: "sc-confirm", onclick: () => finish(true) }, "Confirmar");
       const p = h("p", { id: "sc-warn", class: "md-err" }); p.textContent = warning;
-      const dlg = h("dialog", { id: "script-confirm", "aria-label": "Ejecutar scripts" }, h("h2", {}, "Ejecutar scripts"), p,
-        h("p", {}, "El script solo se envía al motor local de Binam Data. ¿Quieres ejecutarlo?"), h("div", { class: "md-f" }, no, yes));
+      const dlg = h("dialog", { id: "script-confirm", "aria-label": tr("Ejecutar scripts") }, h("h2", {}, tr("Ejecutar scripts")), p,
+        h("p", {}, tr("El script solo se envía al motor local de Binam Data. ¿Quieres ejecutarlo?")), h("div", { class: "md-f" }, no, yes));
       dlg.addEventListener("cancel", (e) => { e.preventDefault(); e.stopPropagation(); finish(false); }); // Escape cancela
       dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); finish(false); } });
       document.body.append(dlg);

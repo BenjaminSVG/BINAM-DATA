@@ -15,6 +15,7 @@ const errors = [];
 p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 p.on("pageerror", (e) => errors.push(String(e)));
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 let pass = 0, fail = 0;
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const settle = (ms = 700) => p.waitForTimeout(ms);
@@ -62,6 +63,14 @@ check(s1.y > s0.y && s1.x >= s0.x, `drag header moves visual (${s0.x},${s0.y}) -
 check(midGuides > 0, "alignment guides shown while dragging (" + midGuides + ")");
 await p.keyboard.press("Control+z"); await settle(600);
 check((await st(A)).y === s0.y, "Ctrl+Z undoes the move");
+
+await p.evaluate((id) => { const v = visual(id); delete v.format.title.text; renderCanvas(); }, A);
+const subtitle = vis(A).locator(".pbi-subtitle");
+await subtitle.waitFor();
+r = await bb(subtitle);
+await drag(r.x + 25, ctr(r)[1], r.x + 135, ctr(r)[1] + 75);
+check((await st(A)).y > s0.y && await p.evaluate(() => getSelection().toString()) === "", "Arrastrar el subtítulo mueve el visual sin seleccionar texto");
+await reset();
 
 /* ---- resize from 8 handles ---- */
 await vis(A).locator(".vh").click({ force: true }); await settle(200);

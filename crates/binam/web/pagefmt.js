@@ -13,7 +13,7 @@ const PGF = (() => {
     { k: "16:9", n: "16:9", def: [1920, 1080], s: [[1280, 720, "HD"], [1920, 1080, "Full HD"], [2560, 1440, "QHD"], [3840, 2160, "4K UHD"]] },
     { k: "4:3", n: "4:3", def: [960, 720], s: [[800, 600, "SVGA"], [960, 720, "Estándar"], [1024, 768, "XGA"], [1440, 1080, "HD"], [1600, 1200, "UXGA"], [2048, 1536, "QXGA"]] },
     { k: "letter", n: "Carta", def: [816, 1056], s: [[816, 1056, ""]] },
-    { k: "tooltip", n: "Información sobre herramientas", def: [400, 300], s: [[320, 240, "objeto visual único"], [400, 300, "varios objetos visuales"], [600, 450, "mini informe"]] },
+    { k: "tooltip", n: "Información sobre herramientas", def: [400, 300], s: [[320, 240, tr("objeto visual único")], [400, 300, "varios objetos visuales"], [600, 450, "mini informe"]] },
     { k: "custom", n: "Personalizado", s: [] },
   ];
   const FITS = [["fit", "Ajustar"], ["stretch", "Ampliar"], ["fill", "Rellenar"]];
@@ -122,6 +122,16 @@ const PGF = (() => {
     } else if (el) el.remove();
     const wt = Math.min(100, Math.max(0, +(wp.transp ?? baseWp?.transparency) || 0)), wc = HEX.test(wp.color) ? wp.color : HEX.test(wallpaperColor) ? wallpaperColor : "";
     wrap.style.backgroundColor = wt ? mix(wc || "var(--bg)", 100 - wt) : wc;
+    const guide = $("#emptypage");
+    if (guide) {
+      const rgb = (hex) => (HEX.test(hex) ? hex : "#ffffff").slice(1).match(/../g).map((channel) => parseInt(channel, 16) / 255);
+      const blend = (top, bottom, transparency) => top.map((channel, i) => channel * (1 - transparency / 100) + bottom[i] * transparency / 100);
+      const shellColor = getComputedStyle(wrap).getPropertyValue("--bg").trim();
+      const paper = blend(rgb(wc || shellColor), rgb(shellColor), wt);
+      const channels = blend(rgb(col), paper, tr).map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      guide.style.setProperty("--page-guide-ink", luminance > 0.179 ? "#000000" : "#ffffff");
+    }
     // Older conversions keep an unsupported cover shape as a raw PBIR object.
     // Paint full-page rectangles at the back, between the image and the visuals.
     cv.querySelector(":scope > .pgscrim")?.remove();
@@ -150,19 +160,19 @@ const PGF = (() => {
   }
 
   /* ---------- controles del panel Formato de página ---------- */
-  const lab = (t) => h("label", { class: "pl" }, t);
-  const rowSel = (l, fmt, opts, val, set, dis) => h("div", { class: "prow" }, lab(l), h("select", { class: "ps", "aria-label": l, "data-fmt": fmt, disabled: !!dis, onchange: (e) => set(e.target.value) }, opts.map(([k, n]) => h("option", { value: k, selected: String(k) === String(val) }, n))));
-  const rowNum = (l, fmt, val, set, min, max) => h("div", { class: "prow" }, lab(l), h("input", { type: "number", class: "pn", value: val, min, max, step: 1, "aria-label": l, "data-fmt": fmt, onchange: (e) => set(e.target.value) }));
-  const rowCol = (l, fmt, val, set) => h("div", { class: "prow" }, lab(l), h("input", { type: "color", class: "pc", value: HEX.test(val) ? val : "#000000", "aria-label": l, "data-fmt": fmt, onchange: (e) => set(e.target.value) }));
-  const rowTxt = (l, fmt, val, set) => h("div", { class: "prow wide" }, lab(l), h("input", { type: "text", class: "px", value: val ?? "", "aria-label": l, "data-fmt": fmt, onchange: (e) => set(e.target.value) }));
+  const lab = (t) => h("label", { class: "pl" }, tr(t));
+  const rowSel = (l, fmt, opts, val, set, dis) => h("div", { class: "prow" }, lab(l), h("select", { class: "ps", "aria-label": tr(l), "data-fmt": fmt, disabled: !!dis, onchange: (e) => set(e.target.value) }, opts.map(([k, n]) => h("option", { value: k, selected: String(k) === String(val) }, tr(n)))));
+  const rowNum = (l, fmt, val, set, min, max) => h("div", { class: "prow" }, lab(l), h("input", { type: "number", class: "pn", value: val, min, max, step: 1, "aria-label": tr(l), "data-fmt": fmt, onchange: (e) => set(e.target.value) }));
+  const rowCol = (l, fmt, val, set) => h("div", { class: "prow" }, lab(l), h("input", { type: "color", class: "pc", value: HEX.test(val) ? val : "#000000", "aria-label": tr(l), "data-fmt": fmt, onchange: (e) => set(e.target.value) }));
+  const rowTxt = (l, fmt, val, set) => h("div", { class: "prow wide" }, lab(l), h("input", { type: "text", class: "px", value: val ?? "", "aria-label": tr(l), "data-fmt": fmt, onchange: (e) => set(e.target.value) }));
   const note = (t) => h("p", { class: "muted", style: "font-size:11px;margin:2px 0 6px" }, t);
-  const nm = (t) => note(t + ": no medido");
+  const nm = (t) => note(t + tr(": no medido"));
   function pickImage(done) {
     const f = h("input", { type: "file", accept: "image/*", onchange: () => {
       const file = f.files[0]; if (!file) return;
-      if (file.size > MAXIMG) return toast("La imagen supera el máximo de 4 MB", true);
+      if (file.size > MAXIMG) return toast(tr("La imagen supera el máximo de 4 MB"), true);
       const r = new FileReader();
-      r.onload = () => { const u = String(r.result); if (!IMG.test(u)) return toast("Formato de imagen no admitido", true); done(u, file.name); };
+      r.onload = () => { const u = String(r.result); if (!IMG.test(u)) return toast(tr("Formato de imagen no admitido"), true); done(u, file.name); };
       r.readAsDataURL(file);
     } });
     f.click();
@@ -175,11 +185,11 @@ const PGF = (() => {
     return [
       rowCol("Color", `page.${key}.color`, o.color || defColor, (x) => up({ color: x })),
       h("div", { class: "prow" }, lab("Imagen"),
-        h("button", { class: "ps", "data-fmt": `page.${key}.img`, "aria-label": "Examinar", onclick: () => pickImage((u, n) => up({ img: u, name: n })) }, "Examinar…"),
-        o.img ? h("button", { class: "ps", "data-fmt": `page.${key}.clear`, "aria-label": "Quitar imagen", onclick: () => up({ img: null, name: null }) }, "Quitar") : null),
+        h("button", { class: "ps", "data-fmt": `page.${key}.img`, "aria-label": tr("Examinar"), onclick: () => pickImage((u, n) => up({ img: u, name: n })) }, tr("Examinar…")),
+        o.img ? h("button", { class: "ps", "data-fmt": `page.${key}.clear`, "aria-label": tr("Quitar imagen"), onclick: () => up({ img: null, name: null }) }, tr("Quitar")) : null),
       o.img ? note(o.name || "imagen") : null,
-      rowSel("Ajuste de imagen", `page.${key}.fit`, FITS, o.fit || "fit", (x) => up({ fit: x }), !o.img),
-      o.img && o.fit === "fill" ? nm("Geometría de «Rellenar»") : null,
+      rowSel(tr("Ajuste de imagen"), `page.${key}.fit`, FITS, o.fit || "fit", (x) => up({ fit: x }), !o.img),
+      o.img && o.fit === "fill" ? nm(tr("Geometría de «Rellenar»")) : null,
       rowNum("Transparencia (%)", `page.${key}.transp`, o.transp ?? BGDEF[key].transp, (x) => up({ transp: Math.min(100, Math.max(0, Math.round(+x) || 0)) }), 0, 100),
     ];
   }
@@ -189,21 +199,21 @@ const PGF = (() => {
       return [
         rowSel("Tipo", "page.size.type", TYPES.map((t) => [t.k, t.n]), s.type, (k) => { if (k === "custom") return setSize({ type: "custom" }); const t = TYPES.find((x) => x.k === k); setSize({ type: k, w: t.def[0], h: t.def[1] }); }),
         s.type === "custom"
-          ? [rowNum("Ancho (px)", "page.size.w", s.w, (x) => setSize({ type: "custom", w: clampW(x) }), 100, 9999), rowNum("Alto (px)", "page.size.h", s.h, (x) => setSize({ type: "custom", h: clampH(x) }), 1, 9999)]
+          ? [rowNum(tr("Ancho (px)"), "page.size.w", s.w, (x) => setSize({ type: "custom", w: clampW(x) }), 100, 9999), rowNum(tr("Alto (px)"), "page.size.h", s.h, (x) => setSize({ type: "custom", h: clampH(x) }), 1, 9999)]
           : rowSel("Tamaño", "page.size.size", (ty.s.some(([w, hh]) => w === s.w && hh === s.h) ? ty.s : [...ty.s, [s.w, s.h]]).map(([w, hh, n]) => [`${w}x${hh}`, `${w}x${hh}${n ? " (" + n + ")" : ""}`]), `${s.w}x${s.h}`, (v) => { const [w, hh] = v.split("x").map(Number); setSize({ w, h: hh }); }),
-        rowSel("Alineación vertical", "page.size.va", [["top", "Superior"], ["mid", "Medio"]], s.va, (v) => setSize({ va: v })),
-        h("button", { class: "ps", "data-fmt": "page.size.reset", onclick: () => setSize({ type: "16:9", w: 1920, h: 1080, va: "mid" }) }, "Restablecer valores predeterminados"),
+        rowSel(tr("Alineación vertical"), "page.size.va", [["top", tr("Superior")], ["mid", tr("Medio")]], s.va, (v) => setSize({ va: v })),
+        h("button", { class: "ps", "data-fmt": "page.size.reset", onclick: () => setSize({ type: "16:9", w: 1920, h: 1080, va: "mid" }) }, tr("Restablecer valores predeterminados")),
       ];
     } },
-    "Fondo del lienzo": { id: "bg", tip: "Área debajo de los objetos visuales", body: () => bgBody("bg", "#fafafa") },
-    "Papel tapiz": { id: "wp", tip: "Área detrás del lienzo", body: () => bgBody("wp", "#e6e6e6") },
+    "Fondo del lienzo": { id: "bg", tip: tr("Área debajo de los objetos visuales"), body: () => bgBody("bg", "#fafafa") },
+    "Papel tapiz": { id: "wp", tip: tr("Área detrás del lienzo"), body: () => bgBody("wp", "#e6e6e6") },
   };
   function section(name) {
     const sp = SECS[name], key = "page:" + name, open = S.fopen.has(key);
-    return h("div", { class: "fsec2", "data-q": name },
+    return h("div", { class: "fsec2", "data-q": tr(name) },
       h("div", { class: "fhead" + (open ? " open" : ""), role: "button", tabindex: 0, "aria-expanded": open ? "true" : "false", "data-sec": "page-" + sp.id, title: sp.tip || null,
         onclick: () => { open ? S.fopen.delete(key) : S.fopen.add(key); renderViz(); }, onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); } },
-      h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, name)),
+      h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, tr(name))),
       open ? h("div", { class: "fbody" }, sp.body().flat()) : null);
   }
   function openSec(name) { // botones de la cinta Diseño: abren esa sección del panel Formato de página
@@ -225,10 +235,10 @@ const PGF = (() => {
   const setUi = (k, v) => { const t = ensureCustom(); t.ui = { ...(t.ui || {}), [k]: v }; saveReport(); renderCanvas(); };
   const tsec = (name, body) => {
     const key = "theme:" + name, open = S.fopen.has(key);
-    return h("div", { class: "fsec2", "data-q": name },
+    return h("div", { class: "fsec2", "data-q": tr(name) },
       h("div", { class: "fhead" + (open ? " open" : ""), role: "button", tabindex: 0, "aria-expanded": open ? "true" : "false", "data-sec": "theme-" + name,
         onclick: () => { open ? S.fopen.delete(key) : S.fopen.add(key); renderViz(); }, onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); } },
-      h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, name)),
+      h("span", { class: "fch" }, ico("chevR", 11)), h("span", { class: "ft" }, tr(name))),
       open ? h("div", { class: "fbody" }, body().flat()) : null);
   };
   const uiTxt = (l, k, def) => rowTxt(l, "theme." + k, tui()[k] ?? def, (x) => setUi(k, x));
@@ -252,18 +262,18 @@ const PGF = (() => {
   function themePane(box) {
     const r = S.report, t = tcur(), all = t.all || t.c;
     box.append(h("div", { class: "fmt", "data-themepane": "1" },
-      tsec("Configuración del tema", () => [
-        rowTxt("Nombre del tema personalizado", "theme.name", t.n, (x) => { ensureCustom().n = x || "Personalizado"; saveReport(); }),
+      tsec(tr("Configuración del tema"), () => [
+        rowTxt(tr("Nombre del tema personalizado"), "theme.name", t.n, (x) => { ensureCustom().n = x || "Personalizado"; saveReport(); }),
         rowSel("Tema base", "theme.base", window.THEMES_UI.map((b, i) => [i, b.n]), r.themeCustom && r.themeCustom.base != null ? r.themeCustom.base : baseIdx(), (i) => { ACT.theme(i); renderViz(); }),
-        h("div", { class: "prow" }, lab("Guardar selección de tema base en tema personalizado"), h("label", { class: "sw" }, h("input", { type: "checkbox", checked: !!tui().saveBase, "data-fmt": "theme.saveBase", "aria-label": "Guardar selección de tema base en tema personalizado", onchange: (e) => setUi("saveBase", e.target.checked) }), h("span", { class: "sl" }), h("em", {}, tui().saveBase ? "Sí" : "No"))),
-        nm("Efecto del interruptor y aviso «Actualización del tema base»"),
+        h("div", { class: "prow" }, lab("Guardar selección de tema base en tema personalizado"), h("label", { class: "sw" }, h("input", { type: "checkbox", checked: !!tui().saveBase, "data-fmt": "theme.saveBase", "aria-label": tr("Guardar selección de tema base en tema personalizado"), onchange: (e) => setUi("saveBase", e.target.checked) }), h("span", { class: "sl" }), h("em", {}, tui().saveBase ? "Sí" : "No"))),
+        nm(tr("Efecto del interruptor y aviso «Actualización del tema base»")),
       ]),
       tsec("Colores", () => [
-        h("div", { class: "prow" }, lab("Paleta de colores"), h("span", { "data-fmt": "theme.palette" }, r.themeCustom ? "Personalizado" : t.n)),
-        h("div", { class: "ft2", style: "font-weight:600;margin:6px 0 2px" }, "Colores de datos"),
+        h("div", { class: "prow" }, lab(tr("Paleta de colores")), h("span", { "data-fmt": "theme.palette" }, r.themeCustom ? "Personalizado" : t.n)),
+        h("div", { class: "ft2", style: "font-weight:600;margin:6px 0 2px" }, tr("Colores de datos")),
         all.slice(0, 32).map((c, i) => rowCol("Color " + (i + 1), "theme.color" + (i + 1), c, (x) => { const tc = ensureCustom(), a = tc.all || tc.c; a[i] = x; tc.all = a; tc.c = a.slice(0, 5); saveReport(); renderCanvas(); })),
-        nm("Colores estructurales"), nm("Tendencia de las opiniones"), nm("Colores divergentes"),
-        h("button", { class: "ps", "data-fmt": "theme.reset", onclick: () => { ACT.theme(r.themeCustom && r.themeCustom.base != null ? r.themeCustom.base : baseIdx()); renderViz(); } }, "Restablecer al tema base"),
+        nm("Colores estructurales"), nm(tr("Tendencia de las opiniones")), nm("Colores divergentes"),
+        h("button", { class: "ps", "data-fmt": "theme.reset", onclick: () => { ACT.theme(r.themeCustom && r.themeCustom.base != null ? r.themeCustom.base : baseIdx()); renderViz(); } }, tr("Restablecer al tema base")),
       ]),
       tsec("Texto", () => [
         h("div", { class: "ft2", style: "font-weight:600;margin:2px 0" }, "General"),
@@ -273,18 +283,18 @@ const PGF = (() => {
       tsec("Propiedades visuales", () => [
         h("div", { class: "ft2", style: "font-weight:600;margin:2px 0" }, "Fondo"),
         uiCol("Color", "vbgColor", "#ffffff"), uiNum("Transparencia (%)", "vbgTransp", 0, 0, 100),
-        note("Se guarda en el tema; su aplicación a cada objeto visual: no medido"), nm("Resto de propiedades visuales"),
+        note("Se guarda en el tema; su aplicación a cada objeto visual: no medido"), nm(tr("Resto de propiedades visuales")),
       ]),
       tsec("Página", () => [
-        h("div", { class: "ft2", style: "font-weight:600;margin:2px 0" }, "Configuración del lienzo"),
-        uiNum("Ancho (px)", "pageW", 1920, 100, 9999), uiNum("Alto (px)", "pageH", 1080, 1, 9999),
-        note("Tamaño de las páginas nuevas (medido: 1920 px de ancho por defecto)"), nm("Resto de la sección Página"),
+        h("div", { class: "ft2", style: "font-weight:600;margin:2px 0" }, tr("Configuración del lienzo")),
+        uiNum(tr("Ancho (px)"), "pageW", 1920, 100, 9999), uiNum(tr("Alto (px)"), "pageH", 1080, 1, 9999),
+        note(tr("Tamaño de las páginas nuevas (medido: 1920 px de ancho por defecto)")), nm(tr("Resto de la sección Página")),
       ]),
       tsec("Panel de filtros", () => [
         h("div", { class: "ft2", style: "font-weight:600;margin:2px 0" }, "Texto"),
-        uiTxt("Fuente", "fpFont", "Segoe UI"), uiNum("Tamaño", "fpSize", 12, 1, 99), nm("Resto de la sección Panel de filtros"),
+        uiTxt("Fuente", "fpFont", "Segoe UI"), uiNum("Tamaño", "fpSize", 12, 1, 99), nm(tr("Resto de la sección Panel de filtros")),
       ]),
-      tsec("Tarjetas de filtro", () => [nm("Contenido de Tarjetas de filtro")]),
+      tsec("Tarjetas de filtro", () => [nm(tr("Contenido de Tarjetas de filtro"))]),
       h("div", { class: "prow" }, h("button", { class: "ps", "data-fmt": "theme.download", onclick: () => ACT.themesave() }, fileIcon("theme", 16, true), " Descargar tema"), h("button", { class: "ps", "data-fmt": "theme.import", onclick: () => ACT.themeload() }, fileIcon("theme", 16, true), " Importar tema")),
     ));
   }
@@ -302,12 +312,12 @@ const PGF = (() => {
       const f = h("input", { type: "file", accept: ".json", onchange: async () => {
         try {
           const j = JSON.parse(await f.files[0].text());
-          if (!Array.isArray(j.dataColors) || j.dataColors.length < 2) throw new Error("El tema no tiene dataColors.");
+          if (!Array.isArray(j.dataColors) || j.dataColors.length < 2) throw new Error(tr("El tema no tiene dataColors."));
           const c = j.dataColors.slice(0, 5); while (c.length < 5) c.push(c[0]);
           const tc = { n: j.name || "Personalizado", bg: HEX.test(j.background) ? j.background : "#fff", c, all: j.dataColors.filter((x) => HEX.test(x)), json: {} };
           if (tc.all.length < 2) delete tc.all;
           for (const k of PASS) if (j[k] !== undefined) tc.json[k] = j[k];
-          S.report.themeCustom = tc; saveReport(); renderCanvas(); renderViz(); toast("Tema importado");
+          S.report.themeCustom = tc; saveReport(); renderCanvas(); renderViz(); toast(tr("Tema importado"));
           document.querySelectorAll(".thm[data-i]").forEach((b) => b.classList.remove("on"));
         } catch (e) { toast(e.message, true); }
       } });

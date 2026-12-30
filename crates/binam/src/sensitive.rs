@@ -40,7 +40,7 @@ impl Sensitive {
                 found.extend(values.iter().filter_map(|v| match v {
                     dax_eval::Value::Str(s) => Some(s.trim().to_lowercase()),
                     dax_eval::Value::Int(n) => Some(n.to_string()),
-                    dax_eval::Value::Num(n) => Some(n.to_string()),
+                    dax_eval::Value::Num(n) | dax_eval::Value::Currency(n) => Some(n.to_string()),
                     _ => None,
                 }).filter(|s| s.chars().count() >= 2));
             }
@@ -79,6 +79,10 @@ pub(crate) fn keys(app: &App) -> Set {
 /// - las columnas nuevas que una consulta crea a partir de ellas (renombrar, duplicar, combinar, expandir),
 /// - las consultas que filtran, deduplican o unen por ellas, o hacen algo que no se puede seguir,
 /// - las medidas, columnas y tablas calculadas que dependen de todo lo anterior.
+pub(crate) fn for_chat(app: &App, allow_sensitive: bool) -> Sensitive {
+    if allow_sensitive { Sensitive::default() } else { analyze(app) }
+}
+
 pub(crate) fn analyze(app: &App) -> Sensitive {
     let mut found = Sensitive::default();
     let mut names = Set::new();

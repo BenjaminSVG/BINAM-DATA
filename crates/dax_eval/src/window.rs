@@ -141,7 +141,7 @@ impl Model {
 
     pub(crate) fn window_table(&self, f: &str, args: &[Expr], ctx: &Ctx, home: &str, vars: &HashMap<String, Value>) -> R<Option<Tbl>> {
         let ev = |i: usize| self.eval(&args[i], ctx, home, vars);
-        let num = |i: usize| -> R<i64> { match ev(i)? { Value::Num(n) => Ok(n as i64), Value::Int(n) => Ok(n), other => unsupported(format!("number expected, got {other:?}")) } };
+        let num = |i: usize| -> R<i64> { match ev(i)? { Value::Num(n) | Value::Currency(n) => Ok(n as i64), Value::Int(n) => Ok(n), other => unsupported(format!("number expected, got {other:?}")) } };
         let (relation_pos, rest_from) = match f {
             "WINDOW" => (4, 5),
             "OFFSET" | "INDEX" => (1, 2),

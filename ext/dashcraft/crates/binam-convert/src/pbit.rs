@@ -135,19 +135,29 @@ pub fn export_pbit(project: &Value, out: &Path, replace: bool) -> Res<Value> {
     let mut diags = Vec::new();
     let (name, parts) = build_parts(project, &mut diags)?;
     pbi_formats::validate::package_parts(&parts).map_err(ConvError::format)?;
-    write_zip(out, &parts, replace)?;
+    // "-": el paquete vuelve por la salida estándar en hexadecimal, sin tocar el disco
+    let hex = if out.as_os_str() == "-" {
+        Some(crate::container::zip_bytes(&parts)?.iter().map(|b| format!("{b:02x}")).collect::<String>())
+    } else {
+        write_zip(out, &parts, replace)?;
+        None
+    };
     let tables = project["tables"].as_object().map_or(0, |t| t.len());
     let pages = project["report"]["pages"].as_array().map_or(0, Vec::len);
     let visuals: usize = project["report"]["pages"].as_array().into_iter().flatten().map(|p| p["visuals"].as_array().map_or(0, Vec::len)).sum();
     diags.push(Diag::info("OBC430", "plantilla sin datos: las tablas se rellenan al actualizar al abrir el .pbit en la aplicación de escritorio de referencia"));
-    Ok(json!({
+    let mut result = json!({
         "ok": true,
         "pbit": out.to_string_lossy(),
         "name": name,
         "files": parts.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
         "summary": { "tables": tables, "queries": project["queries"].as_array().map_or(0, Vec::len), "pages": pages, "visuals": visuals },
         "diagnostics": list_json(&diags),
-    }))
+    });
+    if let Some(hex) = hex {
+        result["pbit_hex"] = hex.into();
+    }
+    Ok(result)
 }
 
 /// Entries of the package (for `inspect`).

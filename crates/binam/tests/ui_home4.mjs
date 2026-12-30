@@ -129,7 +129,7 @@ check((await menuItems()).join("|") === "Más…", "Orígenes recientes vacío: 
 await close();
 
 /* ---- Más objetos visuales ---- */
-await p.locator('.rbtn[data-act="na:Más objetos visuales"]').click();
+await p.locator('.rbtn[data-act="morevisuals"]').click();
 check((await menuItems()).join("|") === "De AppSource|De mis archivos", "Más objetos visuales ▾: De AppSource | De mis archivos");
 check(await p.locator(".mdl-menu button", { hasText: "De AppSource" }).isDisabled() && /Requiere una conexión a un servicio en la nube/.test(await p.locator(".mdl-menu button", { hasText: "De AppSource" }).getAttribute("title")), "De AppSource desactivado con aviso de nube");
 const [fcv] = await Promise.all([p.waitForEvent("filechooser"), p.locator(".mdl-menu button", { hasText: "De mis archivos" }).click()]);

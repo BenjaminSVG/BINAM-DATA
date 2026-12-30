@@ -65,6 +65,13 @@ foreach ($n in "header", "welcome", "unwelcome") {
     if (-not (Test-Path $Art[$n])) { throw "Falta $($Art[$n]) (ejecuta generate-installer-art.py o quita -SkipGraphics)" }
 }
 # --- Rust builds --------------------------------------------------------------
+# Los binarios no deben llevar rutas de quien compila: se sustituyen los prefijos y abajo se comprueba.
+$CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    "--remap-path-prefix=$CargoHome=cargo",
+    "--remap-path-prefix=$Root=binam",
+    "-Clink-arg=/PDBALTPATH:%_PDB%"
+) -join [string][char]0x1f
 # -p on purpose: the whole workspace would also build binam.exe next to BinamData.exe
 $OpcionesEscritorio = @("build", "--profile", "dist", "-p", "binam-desktop")
 $FuncionesEscritorio = @()
@@ -85,6 +92,7 @@ Push-Location (Join-Path $Root "ext\dashcraft")
 try { Run cargo @("build", "--release", "-p", "binam-convert") } finally { Pop-Location; $env:CARGO_TARGET_DIR = $SavedTarget }
 $Conv = Join-Path $ConvTarget "release\binam-data-convert.exe"
 
+Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
 $Exe = Join-Path $Target "dist\BinamData.exe"
 $Dll = Get-ChildItem (Join-Path $Target "dist\build") -Recurse -Filter WebView2Loader.dll |
     Where-Object { $_.FullName -match "webview2-com-sys" -and $_.FullName -match "out\\x64\\" } | Select-Object -First 1
@@ -94,6 +102,13 @@ if ($MarcaPrueba.Contains("ACTUALIZADOR-DE-PRUEBA")) { throw "El ejecutable cont
 Remove-Variable MarcaPrueba
 if (-not $Dll) { throw "WebView2Loader.dll (x64) not found under $Target\dist\build" }
 if (-not (Test-Path $Conv)) { throw "binam-data-convert.exe not found in $ConvTarget\release" }
+
+$Personal = "Users[\\/]+" + [regex]::Escape($env:USERNAME) + "\b"
+foreach ($f in $Exe, $Mcp, $Conv, $Dll.FullName) {
+    $texto = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($f))
+    if ([regex]::IsMatch($texto, $Personal, "IgnoreCase")) { throw "$(Split-Path $f -Leaf) contiene rutas del usuario que compila." }
+}
+Remove-Variable texto
 
 # --- Payload staging + input check (the installer must contain all of this) ---
 New-Item -ItemType Directory -Force $OutDir | Out-Null

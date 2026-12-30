@@ -139,6 +139,16 @@ const cases = {
       await p.unroute("**/api/project", route);
     }
   },
+  async M17() {
+    await draw(visual("line", {
+      pbi: { visualType: "lineChart" },
+      format: { title: { show: true } },
+      fields: { groups: [{ table: "Ventas", column: "Mes" }], values: [
+        { type: "agg", agg: "SUM", table: "Ventas", column: "Importe", pbi: { nativeQueryRef: "Suma de Importe" } },
+      ] },
+    }));
+    assert.equal(await p.locator(".visual .vh").innerText(), "Suma de Importe por Mes");
+  },
   async M11() {
     await draw(visual("column"));
     await p.evaluate(() => IX.select(["test"], "test"));
@@ -154,6 +164,125 @@ const cases = {
     assert.equal(await p.locator('#propbody [aria-label="Nombre de la columna"]').inputValue({ timeout: 2000 }), "Importe");
     await p.locator("#fieldtree .fname").getByText("VentasTotales", { exact: true }).click();
     assert.equal(await p.locator('#propbody [aria-label="Nombre de la medida"]').inputValue({ timeout: 2000 }), "VentasTotales");
+  },
+  async M12() {
+    await draw(visual("card", {
+      pbi: { visualType: "cardVisual", objects: { value: [{ properties: { show: { expr: { Literal: { Value: "true" } } } } }] } },
+      fields: { values: [{ type: "measure", name: "VentasTotales" }] },
+    }));
+    await p.evaluate(() => IX.select(["test"], "test"));
+    const value = p.locator(".card-val");
+    const tip = p.locator(".vtip");
+    const hover = async () => {
+      await value.hover();
+      assert.equal(await tip.isVisible(), true, "se muestra el tooltip de la tarjeta");
+    };
+    await hover();
+    assert.equal(await p.locator(".visual .vicons").isVisible(), true, "se muestra la barra al pasar sobre la tarjeta");
+    await p.locator("#menutabs").hover();
+    assert.equal(await tip.isVisible(), false, "se oculta al salir");
+    assert.equal(await p.locator(".visual .vicons").isVisible(), true, "el visual seleccionado conserva la barra al salir");
+    await hover();
+    await p.evaluate(() => redrawVisual(visual("test")));
+    assert.equal(await tip.isVisible(), false, "se oculta al redibujar la tarjeta");
+    await p.locator("#menutabs").hover();
+    await hover();
+    await p.evaluate(() => renderCanvas());
+    assert.equal(await tip.isVisible(), false, "se oculta al redibujar el lienzo");
+    const corner = p.locator('.visual .rh[data-h="se"]');
+    await corner.hover();
+    const grip = await corner.boundingBox();
+    const before = await p.evaluate(() => visual("test").w);
+    await p.mouse.down();
+    const card = await value.boundingBox();
+    await p.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+    assert.equal(await tip.isVisible(), false, "permanece oculto al pasar sobre la tarjeta mientras se redimensiona");
+    await p.mouse.move(grip.x + 45, grip.y + 40);
+    await p.mouse.up();
+    await p.locator("#menutabs").hover();
+    assert.ok(await p.evaluate(() => visual("test").w) > before);
+    assert.equal(await tip.isVisible(), false, "queda oculto después de soltar y salir");
+    const canvas = p.locator("#canvas"), { width, height } = await canvas.boundingBox();
+    await canvas.click({ position: { x: width - 20, y: height - 20 } });
+    assert.equal(await p.evaluate(() => S.sel), null, "un clic en el fondo deselecciona la tarjeta");
+    assert.equal(await p.locator(".visual .vicons").isVisible(), false, "la barra se oculta al deseleccionar");
+  },
+  async M13() {
+    await draw(visual("textbox", { html: "Texto de prueba", w: 4, h: 4 }));
+    const box = p.locator('.visual[data-id="test"]');
+    await box.getByRole("textbox").click();
+    assert.equal(await box.locator('.rh[data-h="se"]').isVisible(), true, "el cuadro de texto seleccionado muestra sus tiradores");
+    await p.locator("#canvas").click({ position: { x: 350, y: 200 } });
+    assert.equal(await box.locator('.rh[data-h="se"]').isVisible(), false, "un clic en el fondo quita los tiradores");
+    assert.equal(await p.evaluate(() => S.sel), null);
+  },
+  async M14() {
+    const card = visual("card", { fields: { values: [{ type: "measure", name: "VentasTotales" }] } });
+    await p.evaluate(async () => {
+      S.model = await api("POST", "/api/measures", { name: "VentasTotales", home: "Ventas", expression: "177809" });
+    });
+    await draw(card);
+    const val = p.locator(".card-val");
+    assert.equal(await val.innerText(), "178 mil");
+    await draw({ ...card, format: { numbers: { units: "none" } } });
+    assert.equal(await val.innerText(), "177.809");
+    await p.evaluate(async () => {
+      const meta = S.model.meta;
+      S.model = await api("PUT", "/api/meta", { ...meta, measures: { ...meta.measures, VentasTotales: { fmt: { s: "$#,##0.00" } } } });
+    });
+    await draw(card);
+    assert.equal(await val.innerText(), "$177,81 mil");
+    await draw({ ...card, format: { numbers: { units: "none" } } });
+    assert.equal(await val.innerText(), "$177.809,00");
+  },
+  async M15() {
+    await p.evaluate(async () => {
+      S.model = await api("POST", "/api/calc/column", { table: "Ventas", name: "Fecha", expression: "DATE(2026, 7, 21)" });
+      S.dataTable = "Ventas";
+      setView("data");
+      await renderData();
+    });
+    assert.equal(await p.locator("#datapreview").getByText("21/07/2026", { exact: true }).first().innerText(), "21/07/2026");
+    await p.evaluate(() => setView("report"));
+    const fields = { groups: [{ table: "Ventas", column: "Fecha" }], values: [{ type: "measure", name: "VentasTotales" }] };
+    await draw(visual("column", { fields }));
+    await p.locator(".visual svg").getByText("21/07/2026", { exact: true }).first().waitFor();
+    await draw(visual("table", { fields }));
+    assert.equal(await p.locator(".visual table").getByText("21/07/2026", { exact: true }).first().innerText(), "21/07/2026");
+    assert.equal(await p.evaluate(async () => (await api("GET", "/api/table?name=Ventas&limit=1")).rows[0].at(-1)), "2026-07-21");
+  },
+  async M16() {
+    await p.evaluate(async () => {
+      S.model = await api("POST", "/api/calc/column", { table: "Ventas", name: "Fecha", expression: "DATE(2026, 7, 21)" });
+      S.dataTable = "Ventas";
+      setView("data");
+      await renderData();
+    });
+    await p.locator("#datapreview th").getByText("Fecha", { exact: true }).click();
+    const format = p.getByRole("combobox", { name: "Formato de columna" });
+    await format.waitFor();
+    assert.equal(await p.getByRole("button", { name: "Moneda", exact: true }).isDisabled(), true);
+    const saveFormat = () => p.waitForResponse(r => r.url().endsWith("/api/meta") && r.request().method() === "PUT");
+    let save = saveFormat();
+    await format.selectOption("yyyy-mm-dd");
+    assert.equal((await (await save).json()).meta.cols["Ventas[Fecha]"].fmt.s, "yyyy-mm-dd");
+    await p.getByText("2026-07-21", { exact: true }).first().waitFor();
+    await p.locator("#datapreview th").getByText("Importe", { exact: true }).click();
+    save = saveFormat();
+    await p.getByRole("button", { name: "Porcentaje", exact: true }).click();
+    assert.match((await (await save).json()).meta.cols["Ventas[Importe]"].fmt.s, /%$/);
+    const decimals = p.getByRole("spinbutton", { name: "Posiciones decimales" });
+    save = saveFormat();
+    await decimals.press("Control+a");
+    await decimals.press("1");
+    await decimals.press("Tab");
+    const saved = (await (await save).json()).meta.cols["Ventas[Importe]"].fmt.s;
+    assert.ok(/0\.0%$/.test(saved), "Formato devuelto al guardar un decimal: " + saved);
+    await p.locator("#ribbon-cat").selectOption("Latitude");
+    await p.waitForFunction(() => S.model.meta.cols["Ventas[Importe]"].cat === "Latitude");
+    const project = await p.evaluate(() => api("GET", "/api/project"));
+    const stored = project.meta.cols["Ventas[Importe]"].fmt.s;
+    assert.ok(/0\.0%$/.test(stored), "Formato del proyecto después de elegir categoría: " + stored);
   },
 };
 try {

@@ -20,7 +20,7 @@ fn matches(got: &Result<Value, dax_eval::Unsupported>, case: &Json) -> bool {
         (Json::Bool(a), Value::Bool(b)) => a == b,
         (Json::Number(a), Value::Int(b)) if a.is_i64() => a.as_i64() == Some(*b),
         (Json::Number(a), Value::Int(b)) => a.as_f64() == Some(*b as f64),
-        (Json::Number(a), Value::Num(b)) => {
+        (Json::Number(a), Value::Num(b) | Value::Currency(b)) => {
             let a = a.as_f64().unwrap();
             (a - b).abs() <= 1e-9 * a.abs().max(1.0)
         }

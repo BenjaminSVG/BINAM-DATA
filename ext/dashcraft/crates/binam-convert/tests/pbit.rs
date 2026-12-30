@@ -281,9 +281,15 @@ fn pbit_preserves_native_format_metadata() {
     assert_eq!(column["annotations"], json!([{"name": "Format", "value": date}]));
 
     project["meta"]["measures"]["Share"]["fmt"]["s"] = json!("0.0%");
+    project["meta"]["cols"]["Time[Month]"]["fmt"]["s"] = json!("yyyy-mm-dd");
     let model = binam_convert::export::build_model(&project, "Time", &mut Vec::new());
     assert_eq!(model.tables[0].measures[0].format_string.as_deref(), Some("0.0%"));
     assert!(model.tables[0].measures[0].annotations.is_empty());
+    assert_eq!(model.tables[0].columns[0].format_string.as_deref(), Some("yyyy-mm-dd"));
+    let (_, parts) = binam_convert::pbit::build_parts(&project, &mut Vec::new()).unwrap();
+    let bytes = &parts.iter().find(|(name, _)| name == "DataModelSchema").unwrap().1;
+    let schema: Value = serde_json::from_str(&binam_convert::container::decode_text(bytes).unwrap()).unwrap();
+    assert_eq!(schema["model"]["tables"][0]["columns"][0]["formatString"], "yyyy-mm-dd");
 }
 
 fn fields(report: &Value) -> Vec<String> {

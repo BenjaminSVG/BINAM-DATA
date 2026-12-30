@@ -1,0 +1,16 @@
+{
+  "distinct": "Table.Distinct($0$1)",
+  "remove_blank": "Table.SelectRows($0, each $1 <> null and $1 <> \"\")",
+  "fill": "Table.Fill$1($0, $2)",
+  "type": "Table.TransformColumnTypes($0, $1$2)",
+  "rename": "Table.RenameColumns($0, {{$1, $2}})",
+  "remove": "Table.RemoveColumns($0, $1)",
+  "text": "Table.TransformColumns($0, $1)",
+  "text_column": "{$0, $1, type text}",
+  "replace": "Table.ReplaceValue($0, $1, $2, $3, $4)",
+  "filter": "Table.SelectRows($0, each $1)",
+  "compare": "$0 $1 $2",
+  "text_compare": "$0$1($2, $3)",
+  "split": "Table.SplitColumn($0, $1, $2, $3)",
+  "delimiter": "Splitter.SplitTextByDelimiter($0, QuoteStyle.Csv)"
+}

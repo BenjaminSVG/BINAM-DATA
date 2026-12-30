@@ -1,6 +1,6 @@
 # Guía del conector de Binam Data para tu IA
 
-Esta guía explica cómo conectar `binam-data-mcp.exe` a Claude Code o Claude Desktop para crear informes, consultar cifras y trabajar sobre tus archivos `.xlsx`, `.csv`, `.tsv`, `.binam`, `.pbix` y `.pbit` (además de proyectos `.openbi` anteriores, solo lectura) con lenguaje natural.
+Conecta `binam-data-mcp.exe` a Claude Code, Claude Desktop o Codex para crear informes, consultar cifras y trabajar sobre tus archivos `.xlsx`, `.csv`, `.tsv`, `.binam`, `.pbix` y `.pbit` (además de proyectos `.openbi` anteriores, solo lectura) con lenguaje natural.
 
 > **Aviso sobre el estado actual:** la versión 0.1.0 está en preparación (ver las descargas en el [README](../README.md)). El conector, incluido el modo en ventana abierta, tiene pruebas automáticas, pero **no se ha probado con un modelo real**. Consulta «Qué está sin probar» al final.
 
@@ -12,7 +12,7 @@ Esta guía explica cómo conectar `binam-data-mcp.exe` a Claude Code o Claude De
   - Instalación para todos los usuarios: `%ProgramFiles%\Binam Data\binam-data-mcp.exe` (normalmente `C:\Program Files\Binam Data`)
 - **No muevas** `binam-data-mcp.exe` de su carpeta: necesita `BinamData.exe` (para abrir informes) y `binam-data-convert.exe` (para abrir o guardar `.pbix` y `.pbit`) a su lado.
 
-## 2. Instalar en Claude Code y Claude Desktop
+## 2. Instalar en Claude Code, Claude Desktop o Codex
 
 El propio conector te muestra los textos exactos con tu ruta real, sin modificar nada en tu equipo. Abre PowerShell y ejecuta:
 
@@ -48,9 +48,18 @@ El conector también abre proyectos `.openbi`. Si tenías el conector anterior, 
 
 3. Guarda el archivo y **reinicia Claude Desktop**.
 
-### Opciones adicionales (opcional)
+### Codex
 
-Puedes añadir estas opciones al final del comando de Claude Code o dentro de `"args"` en Claude Desktop (por ejemplo, `["--solo-esquema"]`):
+Registra el conector en PowerShell con la ruta de tu instalación. Comprueba que `binam-data` aparezca en la lista y abre una nueva sesión de Codex. [Documentación de MCP en Codex](https://developers.openai.com/codex/mcp/)
+
+```powershell
+codex mcp add binam-data -- "$env:LOCALAPPDATA\Programs\Binam Data\binam-data-mcp.exe"
+codex mcp list
+```
+
+### Opciones adicionales
+
+Puedes añadir estas opciones al final del comando de Claude Code o Codex, o como cadenas separadas en `"args"` de Claude Desktop.
 
 | Opción | Qué hace |
 |---|---|
@@ -58,7 +67,7 @@ Puedes añadir estas opciones al final del comando de Claude Code o dentro de `"
 | `--solo-esquema` | Impide que la IA consulte cifras (`run_dax`) o reciba recuentos de filas, valores de ejemplo y vacíos. Solo ve la estructura. |
 | `--ocultar "Tabla[Columna]"` | Oculta una columna como sensible en archivos que no llevan marca (como CSV o Excel). Puede repetirse. No se aplica en la ventana abierta. |
 
-### Skill opcional para Claude Code
+### Skill opcional para Claude Code y Codex
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Binam Data\binam-data-mcp.exe" --instalar-skill
@@ -66,7 +75,14 @@ Puedes añadir estas opciones al final del comando de Claude Code o dentro de `"
 
 Sustituye la ruta por la de `%ProgramFiles%` si instalaste para todos los usuarios. El comando copia la versión de la skill incluida en el ejecutable a `$CLAUDE_CONFIG_DIR\skills\binam-data\SKILL.md` o, si esa variable no está definida, a `~\.claude\skills\binam-data\SKILL.md`. Claude Code puede usarla cuando le pidas consultar cifras o crear informes con el conector.
 
-Si quieres usar la versión más reciente del repositorio con un ejecutable anterior, copia [`SKILL.md`](../skills/binam-data/SKILL.md) a esa ubicación. Si ya tienes una versión distinta, el instalador la conserva. Revisa las diferencias antes de actualizarla a mano. Claude Desktop puede usar el conector con su configuración MCP. Este comando instala la skill en la ruta de Claude Code.
+Para instalarla manualmente, elige [español](../skills/binam-data/SKILL.md) o [inglés](../skills/binam-data/SKILL.en.md) y guarda la versión elegida con el nombre `SKILL.md` en una de estas rutas. Revisa las diferencias antes de reemplazar una copia existente.
+
+| Cliente | Ruta de la skill |
+|---|---|
+| Claude Code | `$CLAUDE_CONFIG_DIR\skills\binam-data\SKILL.md` o `~\.claude\skills\binam-data\SKILL.md` |
+| Codex | `~\.agents\skills\binam-data\SKILL.md` para tu usuario o `.agents\skills\binam-data\SKILL.md` en el repositorio |
+
+Prueba con «Abre este CSV y verifica el total de ventas por región». En Codex puedes invocar la skill explícitamente con `$binam-data`. Claude Desktop puede usar el conector con su configuración MCP.
 
 ## 3. Carpetas permitidas (y OneDrive)
 

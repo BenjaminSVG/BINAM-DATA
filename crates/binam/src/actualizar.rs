@@ -175,6 +175,9 @@ pub fn actualizar(ruta: &Path, o: &Opciones, antes_de_publicar: &dyn Fn()) -> Re
     let _bloqueo = bloquear(o.datos, ruta)?;
     let original = leer(ruta)?;
     let documento: Json = serde_json::from_slice(&original).map_err(|_| fallo(ARCHIVO, "El archivo no es un proyecto .binam válido."))?;
+    if crate::proteccion::es_protegido(&documento) {
+        return Err(fallo(ARCHIVO, crate::proteccion::PROTEGIDO));
+    }
     (o.validar)(&documento)?;
     let mut app = App::new();
     app.local = true;

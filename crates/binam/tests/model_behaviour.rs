@@ -16,6 +16,43 @@ fn scalar(a: &mut App, expr: &str) -> Value {
 }
 
 #[test]
+fn rename_table_with_brackets_preserves_metadata() {
+    let mut app = App::new();
+    assert_eq!(csv(&mut app, "Old", "Units\n2\n").0, 200);
+    assert_eq!(csv(&mut app, "Old%5B2026%5D", "Units\n1\n").0, 200);
+    assert_eq!(call(&mut app, "PUT", "/api/meta", json!({
+        "tables": {"Old[2026]": {"description": "sales"}},
+        "cols": {"Old[2026][Units]": {"description": "units"}},
+        "roles": [{"name": "R", "filters": {"Old[2026]": "[Units] > 0"}}]
+    })).0, 200);
+    let (status, model) = call(&mut app, "POST", "/api/tables/rename", json!({
+        "from": "Old[2026]", "to": "New"
+    }));
+    assert_eq!(status, 200, "{model}");
+    assert_eq!(model["meta"]["tables"], json!({"New": {"description": "sales"}}));
+    assert_eq!(model["meta"]["cols"], json!({"New[Units]": {"description": "units"}}));
+    assert_eq!(model["meta"]["roles"][0]["filters"], json!({"New": "[Units] > 0"}));
+}
+
+#[test]
+fn renaming_a_table_keeps_metadata_of_a_table_with_the_same_prefix() {
+    let mut app = App::new();
+    assert_eq!(csv(&mut app, "Old", "Units\n2\n").0, 200);
+    assert_eq!(csv(&mut app, "Old%5B2026%5D", "Units\n1\n").0, 200);
+    let other = json!({"description": "keep"});
+    assert_eq!(call(&mut app, "PUT", "/api/meta", json!({
+        "tables": {"Old": {"description": "sales"}, "Old[2026]": other},
+        "cols": {"Old[Units]": {"description": "units"}, "Old[2026][Units]": other}
+    })).0, 200);
+    let (status, model) = call(&mut app, "POST", "/api/tables/rename", json!({
+        "from": "Old", "to": "New"
+    }));
+    assert_eq!(status, 200, "{model}");
+    assert_eq!(model["meta"]["tables"], json!({"New": {"description": "sales"}, "Old[2026]": other}));
+    assert_eq!(model["meta"]["cols"], json!({"New[Units]": {"description": "units"}, "Old[2026][Units]": other}));
+}
+
+#[test]
 fn calculated_column_and_table_recalculate_when_data_changes() {
     let mut a = App::new();
     csv(&mut a, "T", "a;b\n1;10\n2;20\n");

@@ -127,10 +127,13 @@ impl Session {
                 match server.call(name, &args, cancelled) {
                     None => return Some(error(id, -32602, "Herramienta desconocida.", None)),
                     Some(outcome) => {
-                        let (value, failed) = match outcome {
+                        let (mut value, failed) = match outcome {
                             Ok(value) => (value, false),
                             Err(value) => (value, true),
                         };
+                        if super::idioma::english() {
+                            super::idioma::traducir(&mut value);
+                        }
                         json!({"content": [{"type": "text", "text": value.to_string()}],
                             "structuredContent": value, "isError": failed})
                     }
@@ -206,7 +209,7 @@ pub(crate) fn run(server: &mut dyn Server, input: impl BufRead + Send + 'static,
         queued.fetch_sub(size, Ordering::SeqCst);
         let reply = match line {
             Line::Close => {
-                eprintln!("binam-data-mcp: demasiadas peticiones pendientes; se cierra la sesión.");
+                eprintln!("{}", super::idioma::t("binam-data-mcp: demasiadas peticiones pendientes; se cierra la sesión."));
                 break;
             }
             Line::Bad(why) => Some(error(&Value::Null, -32700, why, None)),
@@ -223,7 +226,10 @@ pub(crate) fn run(server: &mut dyn Server, input: impl BufRead + Send + 'static,
                 }
             }
         };
-        if let Some(reply) = reply {
+        if let Some(mut reply) = reply {
+            if super::idioma::english() {
+                super::idioma::traducir(&mut reply);
+            }
             if writeln!(output, "{reply}").and_then(|()| output.flush()).is_err() {
                 break;
             }

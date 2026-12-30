@@ -5,24 +5,24 @@ const DAX_KW = new Set("DEFINE EVALUATE ORDER BY START AT VAR RETURN MEASURE COL
 
 /* signature: [parameters, description] */
 const DAX_SIG = {
-  SUM: ["column", "Suma todos los números de una columna."], AVERAGE: ["column", "Media aritmética de una columna."], MIN: ["column | scalar1, scalar2", "Valor mínimo de una columna o de dos valores."], MAX: ["column | scalar1, scalar2", "Valor máximo de una columna o de dos valores."],
-  COUNT: ["column", "Cuenta las celdas numéricas de una columna."], COUNTA: ["column", "Cuenta las celdas no vacías."], COUNTROWS: ["table", "Número de filas de una tabla."], DISTINCTCOUNT: ["column", "Número de valores distintos."], COUNTBLANK: ["column", "Cuenta las celdas vacías."],
-  SUMX: ["table, expression", "Suma una expresión evaluada fila a fila."], AVERAGEX: ["table, expression", "Media de una expresión evaluada fila a fila."], MAXX: ["table, expression", "Máximo de una expresión por fila."], MINX: ["table, expression", "Mínimo de una expresión por fila."], COUNTX: ["table, expression", "Cuenta valores no vacíos de una expresión por fila."],
-  CALCULATE: ["expression, [filter1], [filter2], …", "Evalúa una expresión en un contexto de filtro modificado."], CALCULATETABLE: ["table, [filter1], …", "Evalúa una tabla en un contexto de filtro modificado."],
-  FILTER: ["table, filterExpression", "Filas de la tabla que cumplen la condición."], ALL: ["tableOrColumn, [column2], …", "Quita filtros de una tabla o columnas."], ALLEXCEPT: ["table, column1, [column2], …", "Quita todos los filtros salvo los de las columnas indicadas."], ALLSELECTED: ["[tableOrColumn]", "Quita filtros de contexto manteniendo los externos."], REMOVEFILTERS: ["[tableOrColumn], …", "Quita filtros (solo dentro de CALCULATE)."], KEEPFILTERS: ["expression", "Añade el filtro sin reemplazar los existentes."],
-  VALUES: ["tableOrColumn", "Valores distintos de una columna en el contexto actual."], DISTINCT: ["tableOrColumn", "Valores distintos de una columna."], SELECTEDVALUE: ["column, [alternateResult]", "Valor único seleccionado o el alternativo."], HASONEVALUE: ["column", "TRUE si el contexto tiene un solo valor."], ISBLANK: ["value", "TRUE si el valor está en blanco."], ISFILTERED: ["tableOrColumn", "TRUE si la columna está filtrada directamente."], ISINSCOPE: ["column", "TRUE si la columna es un nivel de agrupación."],
-  RELATED: ["column", "Valor de una columna en la tabla del lado «uno»."], RELATEDTABLE: ["table", "Filas relacionadas del lado «varios»."], USERELATIONSHIP: ["column1, column2", "Activa una relación inactiva en CALCULATE."], CROSSFILTER: ["column1, column2, direction", "Cambia la dirección del filtro cruzado."], TREATAS: ["table, column1, [column2], …", "Aplica una tabla como filtro a otras columnas."],
-  ADDCOLUMNS: ["table, name, expression, …", "Añade columnas calculadas a una tabla."], SELECTCOLUMNS: ["table, name, expression, …", "Devuelve columnas calculadas."], SUMMARIZE: ["table, groupBy_column, …, [name, expression]", "Resume una tabla agrupando por columnas."], SUMMARIZECOLUMNS: ["groupBy_column, …, [filterTable], …, name, expression, …", "Agrupa y calcula medidas (como un visual)."], GROUPBY: ["table, groupBy_column, …, [name, expression]", "Agrupa con iteradores sobre CURRENTGROUP."],
-  TOPN: ["n, table, orderBy_expression, [order], …", "Las N primeras filas por una expresión."], GENERATESERIES: ["start, end, [increment]", "Tabla de una columna con una serie numérica."], CALENDAR: ["startDate, endDate", "Tabla de fechas contiguas."], CALENDARAUTO: ["[fiscalYearEndMonth]", "Calendario según las fechas del modelo."], DATATABLE: ["name, type, …, data", "Tabla literal."], ROW: ["name, expression, …", "Tabla de una fila."], UNION: ["table1, table2, …", "Unión de tablas."], INTERSECT: ["table1, table2", "Filas comunes."], EXCEPT: ["table1, table2", "Filas de la primera ausentes en la segunda."], CROSSJOIN: ["table1, table2, …", "Producto cartesiano."], GENERATE: ["table1, table2", "Producto cruzado con tabla evaluada por fila."], NATURALINNERJOIN: ["left, right", "Combinación interna natural."], LOOKUPVALUE: ["result_column, search_column, search_value, …", "Busca un valor por coincidencia."],
-  IF: ["logical_test, value_if_true, [value_if_false]", "Devuelve un valor según una condición."], SWITCH: ["expression, value, result, …, [else]", "Evalúa una expresión frente a una lista de valores."], IFERROR: ["value, value_if_error", "Valor alternativo si hay error."], COALESCE: ["expression, expression, …", "Primer valor que no está en blanco."], DIVIDE: ["numerator, denominator, [alternateResult]", "División segura (blanco si divide por 0)."], AND: ["logical1, logical2", "Y lógico."], OR: ["logical1, logical2", "O lógico."], NOT: ["logical", "Negación lógica."], BLANK: ["", "Devuelve un blanco."],
-  DATE: ["year, month, day", "Fecha a partir de año, mes y día."], YEAR: ["date", "Año de una fecha."], MONTH: ["date", "Mes de una fecha."], DAY: ["date", "Día de una fecha."], TODAY: ["", "Fecha actual."], NOW: ["", "Fecha y hora actuales."], DATEADD: ["dates, number_of_intervals, interval", "Desplaza fechas por intervalos."], DATEDIFF: ["start, end, interval", "Diferencia entre dos fechas."], EOMONTH: ["start_date, months", "Último día del mes."], EDATE: ["start_date, months", "Fecha desplazada n meses."], SAMEPERIODLASTYEAR: ["dates", "Mismo periodo del año anterior."], DATESYTD: ["dates, [year_end_date]", "Fechas del año hasta hoy."], DATESMTD: ["dates", "Fechas del mes hasta hoy."], DATESINPERIOD: ["dates, start_date, number_of_intervals, interval", "Fechas de un periodo."], DATESBETWEEN: ["dates, start_date, end_date", "Fechas entre dos fechas."], TOTALYTD: ["expression, dates, [filter], [year_end_date]", "Acumulado anual."], TOTALMTD: ["expression, dates, [filter]", "Acumulado mensual."], PARALLELPERIOD: ["dates, number_of_intervals, interval", "Periodo paralelo."], PREVIOUSMONTH: ["dates", "Mes anterior."], PREVIOUSYEAR: ["dates", "Año anterior."], FIRSTDATE: ["dates", "Primera fecha."], LASTDATE: ["dates", "Última fecha."],
-  FORMAT: ["value, format_string", "Convierte un valor a texto con formato."], CONCATENATE: ["text1, text2", "Une dos textos."], CONCATENATEX: ["table, expression, [delimiter], [orderBy], …", "Concatena una expresión por fila."], LEFT: ["text, [num_chars]", "Caracteres iniciales."], RIGHT: ["text, [num_chars]", "Caracteres finales."], MID: ["text, start, num_chars", "Subcadena."], LEN: ["text", "Longitud de un texto."], UPPER: ["text", "A mayúsculas."], LOWER: ["text", "A minúsculas."], TRIM: ["text", "Quita espacios sobrantes."], SUBSTITUTE: ["text, old_text, new_text, [instance]", "Reemplaza texto."], SEARCH: ["find, within, [start], [notFound]", "Posición de un texto (sin distinguir mayúsculas)."], FIND: ["find, within, [start], [notFound]", "Posición de un texto."], CONTAINSSTRING: ["within, find", "TRUE si el texto contiene la cadena."],
-  ROUND: ["number, num_digits", "Redondea."], ROUNDUP: ["number, num_digits", "Redondea hacia arriba."], ROUNDDOWN: ["number, num_digits", "Redondea hacia abajo."], INT: ["number", "Parte entera."], ABS: ["number", "Valor absoluto."], POWER: ["number, power", "Potencia."], SQRT: ["number", "Raíz cuadrada."], MOD: ["number, divisor", "Resto."], FLOOR: ["number, significance", "Redondea hacia abajo al múltiplo."], CEILING: ["number, significance", "Redondea hacia arriba al múltiplo."],
-  RANKX: ["table, expression, [value], [order], [ties]", "Posición de un valor en una tabla."], WINDOW: ["from, from_type, to, to_type, [relation], [orderBy], [blanks], [partitionBy]", "Ventana de filas de una partición."], OFFSET: ["delta, [relation], [orderBy], …", "Fila desplazada."], INDEX: ["position, [relation], [orderBy], …", "Fila por posición."], ORDERBY: ["expression, [order], …", "Orden para funciones de ventana."], PARTITIONBY: ["column, …", "Particiones para funciones de ventana."], MOVINGAVERAGE: ["expression, window, …", "Media móvil."], RUNNINGSUM: ["expression, …", "Suma acumulada."], EARLIER: ["column, [number]", "Valor de un contexto de fila anterior."],
+  SUM: ["column", tr("Suma todos los números de una columna.")], AVERAGE: ["column", tr("Media aritmética de una columna.")], MIN: ["column | scalar1, scalar2", tr("Valor mínimo de una columna o de dos valores.")], MAX: ["column | scalar1, scalar2", tr("Valor máximo de una columna o de dos valores.")],
+  COUNT: ["column", tr("Cuenta las celdas numéricas de una columna.")], COUNTA: ["column", tr("Cuenta las celdas no vacías.")], COUNTROWS: ["table", tr("Número de filas de una tabla.")], DISTINCTCOUNT: ["column", tr("Número de valores distintos.")], COUNTBLANK: ["column", tr("Cuenta las celdas vacías.")],
+  SUMX: ["table, expression", tr("Suma una expresión evaluada fila a fila.")], AVERAGEX: ["table, expression", tr("Media de una expresión evaluada fila a fila.")], MAXX: ["table, expression", tr("Máximo de una expresión por fila.")], MINX: ["table, expression", tr("Mínimo de una expresión por fila.")], COUNTX: ["table, expression", tr("Cuenta valores no vacíos de una expresión por fila.")],
+  CALCULATE: ["expression, [filter1], [filter2], …", tr("Evalúa una expresión en un contexto de filtro modificado.")], CALCULATETABLE: ["table, [filter1], …", tr("Evalúa una tabla en un contexto de filtro modificado.")],
+  FILTER: ["table, filterExpression", tr("Filas de la tabla que cumplen la condición.")], ALL: ["tableOrColumn, [column2], …", tr("Quita filtros de una tabla o columnas.")], ALLEXCEPT: ["table, column1, [column2], …", tr("Quita todos los filtros salvo los de las columnas indicadas.")], ALLSELECTED: ["[tableOrColumn]", tr("Quita filtros de contexto manteniendo los externos.")], REMOVEFILTERS: ["[tableOrColumn], …", tr("Quita filtros (solo dentro de CALCULATE).")], KEEPFILTERS: ["expression", tr("Añade el filtro sin reemplazar los existentes.")],
+  VALUES: ["tableOrColumn", tr("Valores distintos de una columna en el contexto actual.")], DISTINCT: ["tableOrColumn", tr("Valores distintos de una columna.")], SELECTEDVALUE: ["column, [alternateResult]", tr("Valor único seleccionado o el alternativo.")], HASONEVALUE: ["column", tr("TRUE si el contexto tiene un solo valor.")], ISBLANK: ["value", tr("TRUE si el valor está en blanco.")], ISFILTERED: ["tableOrColumn", tr("TRUE si la columna está filtrada directamente.")], ISINSCOPE: ["column", tr("TRUE si la columna es un nivel de agrupación.")],
+  RELATED: ["column", tr("Valor de una columna en la tabla del lado «uno».")], RELATEDTABLE: ["table", tr("Filas relacionadas del lado «varios».")], USERELATIONSHIP: ["column1, column2", tr("Activa una relación inactiva en CALCULATE.")], CROSSFILTER: ["column1, column2, direction", tr("Cambia la dirección del filtro cruzado.")], TREATAS: ["table, column1, [column2], …", tr("Aplica una tabla como filtro a otras columnas.")],
+  ADDCOLUMNS: ["table, name, expression, …", tr("Añade columnas calculadas a una tabla.")], SELECTCOLUMNS: ["table, name, expression, …", tr("Devuelve columnas calculadas.")], SUMMARIZE: ["table, groupBy_column, …, [name, expression]", tr("Resume una tabla agrupando por columnas.")], SUMMARIZECOLUMNS: ["groupBy_column, …, [filterTable], …, name, expression, …", tr("Agrupa y calcula medidas (como un visual).")], GROUPBY: ["table, groupBy_column, …, [name, expression]", tr("Agrupa con iteradores sobre CURRENTGROUP.")],
+  TOPN: ["n, table, orderBy_expression, [order], …", tr("Las N primeras filas por una expresión.")], GENERATESERIES: ["start, end, [increment]", tr("Tabla de una columna con una serie numérica.")], CALENDAR: ["startDate, endDate", tr("Tabla de fechas contiguas.")], CALENDARAUTO: ["[fiscalYearEndMonth]", tr("Calendario según las fechas del modelo.")], DATATABLE: ["name, type, …, data", tr("Tabla literal.")], ROW: ["name, expression, …", tr("Tabla de una fila.")], UNION: ["table1, table2, …", tr("Unión de tablas.")], INTERSECT: ["table1, table2", tr("Filas comunes.")], EXCEPT: ["table1, table2", tr("Filas de la primera ausentes en la segunda.")], CROSSJOIN: ["table1, table2, …", tr("Producto cartesiano.")], GENERATE: ["table1, table2", tr("Producto cruzado con tabla evaluada por fila.")], NATURALINNERJOIN: ["left, right", tr("Combinación interna natural.")], LOOKUPVALUE: ["result_column, search_column, search_value, …", tr("Busca un valor por coincidencia.")],
+  IF: ["logical_test, value_if_true, [value_if_false]", tr("Devuelve un valor según una condición.")], SWITCH: ["expression, value, result, …, [else]", tr("Evalúa una expresión frente a una lista de valores.")], IFERROR: ["value, value_if_error", tr("Valor alternativo si hay error.")], COALESCE: ["expression, expression, …", tr("Primer valor que no está en blanco.")], DIVIDE: ["numerator, denominator, [alternateResult]", tr("División segura (blanco si divide por 0).")], AND: ["logical1, logical2", tr("Y lógico.")], OR: ["logical1, logical2", tr("O lógico.")], NOT: ["logical", tr("Negación lógica.")], BLANK: ["", tr("Devuelve un blanco.")],
+  DATE: ["year, month, day", tr("Fecha a partir de año, mes y día.")], YEAR: ["date", tr("Año de una fecha.")], MONTH: ["date", tr("Mes de una fecha.")], DAY: ["date", tr("Día de una fecha.")], TODAY: ["", tr("Fecha actual.")], NOW: ["", tr("Fecha y hora actuales.")], DATEADD: ["dates, number_of_intervals, interval", tr("Desplaza fechas por intervalos.")], DATEDIFF: ["start, end, interval", tr("Diferencia entre dos fechas.")], EOMONTH: ["start_date, months", tr("Último día del mes.")], EDATE: ["start_date, months", tr("Fecha desplazada n meses.")], SAMEPERIODLASTYEAR: ["dates", tr("Mismo periodo del año anterior.")], DATESYTD: ["dates, [year_end_date]", tr("Fechas del año hasta hoy.")], DATESMTD: ["dates", tr("Fechas del mes hasta hoy.")], DATESINPERIOD: ["dates, start_date, number_of_intervals, interval", tr("Fechas de un periodo.")], DATESBETWEEN: ["dates, start_date, end_date", tr("Fechas entre dos fechas.")], TOTALYTD: ["expression, dates, [filter], [year_end_date]", tr("Acumulado anual.")], TOTALMTD: ["expression, dates, [filter]", tr("Acumulado mensual.")], PARALLELPERIOD: ["dates, number_of_intervals, interval", tr("Periodo paralelo.")], PREVIOUSMONTH: ["dates", tr("Mes anterior.")], PREVIOUSYEAR: ["dates", tr("Año anterior.")], FIRSTDATE: ["dates", tr("Primera fecha.")], LASTDATE: ["dates", tr("Última fecha.")],
+  FORMAT: ["value, format_string", tr("Convierte un valor a texto con formato.")], CONCATENATE: ["text1, text2", tr("Une dos textos.")], CONCATENATEX: ["table, expression, [delimiter], [orderBy], …", tr("Concatena una expresión por fila.")], LEFT: ["text, [num_chars]", tr("Caracteres iniciales.")], RIGHT: ["text, [num_chars]", tr("Caracteres finales.")], MID: ["text, start, num_chars", tr("Subcadena.")], LEN: ["text", tr("Longitud de un texto.")], UPPER: ["text", tr("A mayúsculas.")], LOWER: ["text", tr("A minúsculas.")], TRIM: ["text", tr("Quita espacios sobrantes.")], SUBSTITUTE: ["text, old_text, new_text, [instance]", tr("Reemplaza texto.")], SEARCH: ["find, within, [start], [notFound]", tr("Posición de un texto (sin distinguir mayúsculas).")], FIND: ["find, within, [start], [notFound]", tr("Posición de un texto.")], CONTAINSSTRING: ["within, find", tr("TRUE si el texto contiene la cadena.")],
+  ROUND: ["number, num_digits", tr("Redondea.")], ROUNDUP: ["number, num_digits", tr("Redondea hacia arriba.")], ROUNDDOWN: ["number, num_digits", tr("Redondea hacia abajo.")], INT: ["number", tr("Parte entera.")], ABS: ["number", tr("Valor absoluto.")], POWER: ["number, power", tr("Potencia.")], SQRT: ["number", tr("Raíz cuadrada.")], MOD: ["number, divisor", tr("Resto.")], FLOOR: ["number, significance", tr("Redondea hacia abajo al múltiplo.")], CEILING: ["number, significance", tr("Redondea hacia arriba al múltiplo.")],
+  RANKX: ["table, expression, [value], [order], [ties]", tr("Posición de un valor en una tabla.")], WINDOW: ["from, from_type, to, to_type, [relation], [orderBy], [blanks], [partitionBy]", tr("Ventana de filas de una partición.")], OFFSET: ["delta, [relation], [orderBy], …", tr("Fila desplazada.")], INDEX: ["position, [relation], [orderBy], …", tr("Fila por posición.")], ORDERBY: ["expression, [order], …", tr("Orden para funciones de ventana.")], PARTITIONBY: ["column, …", tr("Particiones para funciones de ventana.")], MOVINGAVERAGE: ["expression, window, …", tr("Media móvil.")], RUNNINGSUM: ["expression, …", tr("Suma acumulada.")], EARLIER: ["column, [number]", tr("Valor de un contexto de fila anterior.")],
 };
 
 for (const l of DAX_MORE.split("\n")) { const [n, ps, d] = l.split("|"); DAX_SIG[n] = [ps, d]; }
-for (const n of DAX_INFO) DAX_SIG["INFO." + n] = ["[restriction_name, restriction_value], …", "Metadatos del modelo: " + n.toLowerCase() + "."];
+for (const n of DAX_INFO) DAX_SIG["INFO." + n] = ["[restriction_name, restriction_value], …", tr("Metadatos del modelo: {0}.", n.toLowerCase())];
 const DAX_FN = Object.keys(DAX_SIG).sort(), DAX_FNSET = new Set(DAX_FN);
 const daxParams = (fn) => DAX_SIG[fn][0].split(/,\s*(?![^\[]*\])/).filter(Boolean);
 /* option words an argument accepts: function -> { argument index: words } */
@@ -234,7 +234,7 @@ function daxContext(v, p, force, o) {
     const to = closeAt((n) => M.measures.some((x) => eq(x.name, n)) || M.tables.some((t) => t.columns.some((c) => eq(c.name, n))));
     const col = (t, c, bare) => ({ l: c.name, k: "col", d: t.name, ins: bare ? br(c.name) : ref(t.name, c.name), from: bare || !T ? cur.s : T.s });
     const items = tb ? [...tb.columns.map((c) => col(tb, c, true)), ...M.measures.filter((x) => x.home && eq(x.home, tb.name)).map(meas)]
-      : [...M.measures.map(meas), ...localCols().map((n) => ({ l: n, k: "col", d: "Columna de la expresión", ins: br(n) })), ...[...M.tables].sort((a, b) => (b.name === home) - (a.name === home)).flatMap((t) => t.columns.map((c) => col(t, c, t.name === home)))];
+      : [...M.measures.map(meas), ...localCols().map((n) => ({ l: n, k: "col", d: tr("Columna de la expresión"), ins: br(n) })), ...[...M.tables].sort((a, b) => (b.name === home) - (a.name === home)).flatMap((t) => t.columns.map((c) => col(t, c, t.name === home)))];
     return { from: cur.s, items: AC.rank(items, q).map((it) => ({ ...it, to })) };
   }
   if (inside && cur.t === "tbl" && !word) {
@@ -258,13 +258,13 @@ function daxContext(v, p, force, o) {
   if (fn) { const ps = daxParams(fn), rep = ps.findIndex((x) => x.includes("…")); prm = ps[call.a] && (rep < 0 || call.a < rep) ? ps[call.a] : rep > 0 ? ps[rep - 1] : ""; }
   const wantT = /table|left|right/i.test(prm) || /^(EVALUATE|IN|MEASURE|COLUMN|TABLE)$/.test(up), wantC = /column|dates/i.test(prm) && !/^table$/i.test(prm);
 
-  const kw = (k) => ({ l: k, k: "kw", d: "Palabra clave", ins: k + (/^(ASC|DESC|TRUE|FALSE)$/.test(k) ? "" : " "), more: true });
-  const opts = (fn ? DAX_OPT(fn, call.a) : []).map((k) => ({ l: k, k: "kw", d: "Opción de " + fn, ins: k }));
+  const kw = (k) => ({ l: k, k: "kw", d: tr("Palabra clave"), ins: k + (/^(ASC|DESC|TRUE|FALSE)$/.test(k) ? "" : " "), more: true });
+  const opts = (fn ? DAX_OPT(fn, call.a) : []).map((k) => ({ l: k, k: "kw", d: tr("Opción de {0}", fn), ins: k }));
   const vars = [...new Set(toks.filter((t) => t.t !== "ws" && t.t !== "cm").flatMap((t, i, a) => (i && a[i - 1].v.toUpperCase() === "VAR" && /^(id|fn|kw)$/.test(t.t) && t.e <= from ? [t.v] : [])))].map((n) => ({ l: n, k: "var", d: "Variable", ins: n }));
   const fns = DAX_FN.filter((f) => f !== "TRUE" && f !== "FALSE").map((f) => ({ l: f, k: "fn", d: DAX_SIG[f][1], tip: f + "(" + DAX_SIG[f][0] + ")\n" + DAX_SIG[f][1], ins: f, call: true }));
   const tabs = M.tables.map((t) => ({ l: t.name, k: "tbl", d: "Tabla", ins: DaxEd.quote(t.name) })), ms = M.measures.map(meas);
   const cols = M.tables.flatMap((t) => t.columns.map((c) => ({ l: t.name + "[" + c.name + "]", m: [c.name, t.name + "[" + c.name + "]"], k: "col", d: "Columna", ins: ref(t.name, c.name) })));
-  const loc = localCols().map((n) => ({ l: n, k: "col", d: "Columna de la expresión", ins: br(n) }));
+  const loc = localCols().map((n) => ({ l: n, k: "col", d: tr("Columna de la expresión"), ins: br(n) }));
   const kws = [...(o.words || []), ...(o.kind === "query" ? ["DEFINE", "EVALUATE", "MEASURE", "COLUMN", "TABLE", "ORDER BY", "START AT"] : []), "VAR", "RETURN", "IN", "TRUE", "FALSE", "ASC", "DESC"].map(kw);
   const data = wantT ? [tabs, cols, ms] : wantC ? [cols, tabs, ms] : [ms, cols, tabs];
   let all = [...opts, ...vars, ...(up === "DEFINE" || !last ? kws : []), ...(q && !wantT && !wantC ? [fns, ms, loc, tabs, cols] : [...data, loc, fns]).flat(), ...(up === "DEFINE" || !last ? [] : kws)];
@@ -320,17 +320,18 @@ const DaxEd = {
       wrap.classList.toggle("has-err", !!(err && err[2]));
     }
     /* the engine has the last word: a syntax check still on its way must not wipe its error */
-    function setError(text) { clearTimeout(timer); seq++; err = text ? [...daxErrRange(ta.value, text), text] : null; refresh(); }
+    function setError(text, detail = text) { clearTimeout(timer); seq++; err = text ? [...daxErrRange(ta.value, detail), text] : null; refresh(); }
     async function check() {
-      const mine = ++seq, src = ta.value;
+      const mine = ++seq, input = ta.value, src = o.expression?.(input) ?? input;
+      const offset = input.length - src.length;
       if (!src.trim()) { err = null; refresh(); return; }
       let r;
       try { r = await api("POST", "/api/dax/check", { query: src, kind }); } catch { return; }
       if (mine !== seq) return;
-      if (!r.ok) err = [...daxErrRange(src, r.error), r.error];
+      if (!r.ok) err = [...daxErrRange(src, r.engineError || r.error).map(n => n + offset), r.error];
       else {
         const bad = daxTok(src).find((t) => t.t === "fn" && !DAX_FNSET.has(t.v.toUpperCase()) && !/^(INFO|ISO|IF)\./i.test(t.v) && !/^(MEASURE|COLUMN|TABLE|VAR|RETURN|DEFINE|EVALUATE|ASC|DESC|IN)$/i.test(t.v));
-        err = bad ? [bad.s, bad.e, `La función ${bad.v.toUpperCase()} no está disponible en el motor DAX de Binam Data`] : null;
+        err = bad ? [bad.s + offset, bad.e + offset, tr("La función {0} no está disponible en el motor DAX de Binam Data", bad.v.toUpperCase())] : null;
       }
       refresh();
     }
@@ -366,20 +367,27 @@ function fbClose() { $("main").classList.remove("fb"); const b = $("#formulabar"
 function fbOpen(spec) { // spec: { kind: "measure"|"column"|"table", name, table, expr, isNew }
   const bar = $("#formulabar"); if (!bar) return;
   FB.cur = spec;
-  const nm = h("input", { id: "fb-name", class: "fb-name", value: spec.name, "aria-label": "Nombre", spellcheck: false });
-  const ta = h("textarea", { id: "fb-expr", "aria-label": "Fórmula DAX", rows: 1 }); ta.value = spec.expr || "";
+  const nm = h("input", { id: "fb-name", class: "fb-name", value: spec.name, "aria-label": tr("Nombre"), spellcheck: false });
+  const ta = h("textarea", { id: "fb-expr", "aria-label": tr("Fórmula DAX"), rows: 1 }); ta.value = spec.expr || "";
+  const assignment = (s) => {
+    const match = /^\s*([\p{L}_][\p{L}\p{M}\p{N}_ .]*?)\s*=(?![=])\s*(\S[\s\S]*)$/u.exec(s);
+    return match && !/^(?:(?:VAR|RETURN|DEFINE|EVALUATE)\b|(?:TRUE|FALSE)$)/i.test(match[1]) ? match : null;
+  };
   const grow = () => { ed.el.style.height = Math.min(12, ta.value.split("\n").length) * 20 + 8 + "px"; const m = $("main"); m.classList.add("fb"); m.style.setProperty("--fbh", $("#formulabar").offsetHeight + "px"); };
-  const ed = DaxEd.build(ta, { kind: "expr", class: "fb-ed", home: () => (spec.kind === "column" && tsel ? tsel.value : null), onChange: grow, onMsg: (t) => { const m = $("#fb-msg"); if (m) { m.textContent = t; m.title = t; } } });
+  const ed = DaxEd.build(ta, { kind: "expr", class: "fb-ed", expression: spec.isNew ? (s) => assignment(s)?.[2] : undefined, home: () => (spec.kind === "column" && tsel ? tsel.value : null), onChange: grow, onMsg: (t) => { const m = $("#fb-msg"); if (m) { m.textContent = t; m.title = t; } } });
   FB.ed = ed;
-  const tsel = spec.kind === "table" ? null : h("select", { id: "fb-home", "aria-label": spec.kind === "column" ? "Tabla de la columna" : "Tabla principal" }, S.model.tables.map((t) => h("option", { value: t.name, selected: t.name === spec.table }, t.name)));
+  const tsel = spec.kind === "table" ? null : h("select", { id: "fb-home", "aria-label": spec.kind === "column" ? tr("Tabla de la columna") : tr("Tabla principal") }, S.model.tables.map((t) => h("option", { value: t.name, selected: t.name === spec.table }, t.name)));
   const msg = h("span", { class: "fb-msg", id: "fb-msg" });
   const save = async () => {
-    const name = nm.value.trim(), expression = ta.value;
-    if (!name) { msg.textContent = "Escribe un nombre."; return; }
+    const match = spec.isNew && assignment(ta.value);
+    const name = (match ? match[1] : nm.value).trim(), expression = match ? match[2] : ta.value;
+    if (!name) { msg.textContent = tr("Escribe un nombre."); return; }
     try {
+      // como Desktop, una medida con referencias rotas se guarda y la barra queda abierta con el error
+      const broken = spec.kind === "measure" && await measureError(tsel.value, expression);
       if (spec.kind === "measure") {
+        if (!spec.isNew && spec.name !== name) await renameMeasure(spec.name, name);
         S.model = await api("POST", "/api/measures", { name, home: tsel.value, expression });
-        if (!spec.isNew && spec.name !== name) { S.model = await api("DELETE", "/api/measures?name=" + encodeURIComponent(spec.name)); if (typeof MDL !== "undefined") MDL.renameMeta("measures", spec.name, name); }
       } else if (spec.kind === "column") {
         S.model = await api("POST", "/api/calc/column", { table: tsel.value, name, expression });
         if (typeof MDL !== "undefined") MDL.setMeta("cols", tsel.value + "[" + name + "]", { expr: expression });
@@ -387,18 +395,21 @@ function fbOpen(spec) { // spec: { kind: "measure"|"column"|"table", name, table
         S.model = await api("POST", "/api/calc/table", { name, expression });
         if (typeof MDL !== "undefined") MDL.setMeta("tables", name, { expr: expression });
       }
-      fbClose(); renderAll(); toast({ measure: "Medida guardada", column: "Columna calculada creada", table: "Tabla calculada creada" }[spec.kind]);
-    } catch (e) { msg.textContent = e.message; ed.setError(e.message); }
+      if (!broken) fbClose();
+      renderAll(); toast({ measure: "Medida guardada", column: "Columna calculada creada", table: "Tabla calculada creada" }[spec.kind]);
+      if (!broken) return;
+      Object.assign(spec, { name, table: tsel.value, isNew: false });
+      nm.value = name; ta.value = expression; msg.textContent = msg.title = broken.text; ed.setError(broken.text, broken.detail); grow();
+    } catch (e) { msg.textContent = e.message; ed.setError(e.message, e.engineError); }
   };
   bar.replaceChildren(h("div", { class: "fb-row" },
-    h("button", { class: "fb-b", id: "fb-cancel", title: "Cancelar (Esc)", "aria-label": "Cancelar", onclick: fbClose }, ico("xmark", 13)),
-    h("button", { class: "fb-b ok", id: "fb-ok", title: "Confirmar (Ctrl+Intro)", "aria-label": "Confirmar", onclick: save }, ico("chk", 13)),
+    h("button", { class: "fb-b", id: "fb-cancel", title: tr("Cancelar (Esc)"), "aria-label": tr("Cancelar"), onclick: fbClose }, ico("xmark", 13)),
+    h("button", { class: "fb-b ok", id: "fb-ok", title: tr("Confirmar (Ctrl+Intro)"), "aria-label": tr("Confirmar"), onclick: save }, ico("chk", 13)),
     h("span", { class: "fb-kind" }, { measure: "Medida", column: "Columna", table: "Tabla" }[spec.kind]), nm, h("span", { class: "fb-eq" }, "="), ed.el, tsel, msg));
   bar.hidden = false; grow();
-  const assignment = (s) => /^([^=<>\[\]\r\n]+?)\s*=\s*([\s\S]+)$/.exec(s);
   const splitFormula = (s) => {
-    const match = assignment(s), open = match && match[1].split("(").length - match[1].split(")").length;
-    if (!match || open || /[",;]|^(?:VAR|RETURN|DEFINE|EVALUATE)\b/i.test(match[1])) return false; // un trozo de DAX, no «Nombre = fórmula»
+    const match = assignment(s);
+    if (!match) return false;
     nm.value = match[1].trim();
     ta.value = match[2];
     ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -425,11 +436,128 @@ function fbOpen(spec) { // spec: { kind: "measure"|"column"|"table", name, table
 }
 function newCalc(kind) {
   const names = { measure: S.model.measures.map((m) => m.name), column: [], table: S.model.tables.map((t) => t.name) }[kind];
-  const base = { measure: "Medida", column: "Columna", table: "Tabla" }[kind];
+  const base = tr({ measure: "Medida", column: "Columna", table: "Tabla" }[kind]);
   let i = 1, nm = base; while (names.includes(nm)) nm = base + " " + ++i;
   const cur = S.view === "data" ? S.dataTable : S.mdlSel || S.fieldSel;
   fbOpen({ kind, name: nm, table: S.model.tables.find((t) => t.name === cur)?.name || S.model.tables[0]?.name || "", expr: "", isNew: true });
 }
+/* el servidor reescribe modelo, cálculos y metadatos; el informe de la ventana (y su historial de deshacer) se reescribe aquí */
+async function renameMeasure(from, to) {
+  S.model = await api("POST", "/api/measures/rename", { from, to });
+  const is = (n) => typeof n === "string" && n.toLowerCase() === from.toLowerCase();
+  const walk = (o) => {
+    if (!o || typeof o !== "object") return;
+    if (o.type === "measure" && is(o.name)) o.name = to;
+    if (o.by && is(o.by.name)) o.by.name = to;
+    Object.values(o).forEach(walk);
+  };
+  walk(S.report);
+  M5.rewrite(walk);
+  saveReport();
+}
+/* ---------- columnas y «Eliminar del modelo» ---------- */
+/* paso de Power Query para que «Actualizar» conserve el cambio; null si la columna es calculada o la tabla no sale de una consulta */
+function columnStep(table, column, base, make) {
+  const q = (S.model.queries || []).find((x) => x.name.toLowerCase() === table.toLowerCase());
+  if (!q || q.storage || isParam(q.m) || tableOf(table)?.columns.find((c) => c.name === column)?.calc) return null;
+  return (m) => {
+    const p = wrapped({ m }), name = uniqName(tr(base), p.steps.map((s) => s.name));
+    return buildLet([...p.steps, { name, expr: make(p.result) }], mId(name));
+  };
+}
+/* el editor de Power Query guarda su copia de las consultas: si tiene cambios sin aplicar, se conserva y solo se le añade el paso */
+function syncQueries(table, step) {
+  if (!PQ.dirty) return loadFromModel(true);
+  const q = step && PQ.list.find((x) => x.name.toLowerCase() === table.toLowerCase());
+  if (q) q.m = step(q.m);
+}
+const colFixed = (table) => { const t = tableOf(table); return !t || !!t.calc || (S.model.calcgroups || []).some((g) => g.table === table); };
+async function renameColumn(table, from, to) {
+  const step = columnStep(table, from, "Columnas con nombre cambiado", (p) => `Table.RenameColumns(${p}, {{${mStr(from)}, ${mStr(to)}}})`);
+  const q = (S.model.queries || []).find((x) => x.name.toLowerCase() === table.toLowerCase());
+  S.model = await api("POST", "/api/columns/rename", { table, from, to, m: step ? step(q.m) : undefined });
+  const is = (a, b) => typeof a === "string" && a.toLowerCase() === b.toLowerCase();
+  const auto = `LocalDateTable_${table}_`;
+  const walk = (o) => {
+    if (!o || typeof o !== "object") return;
+    if (is(o.table, table) && is(o.column, from)) o.column = to;
+    for (const [k, v] of Object.entries(o)) {
+      if (v === auto + from) o[k] = auto + to;
+      else walk(v);
+    }
+  };
+  walk(S.report);
+  S.report.hiddenFields = (S.report.hiddenFields || []).map((k) => (is(k, `${table}.${from}`) ? `${table}.${to}` : k));
+  M5.rewrite(walk);
+  S.cross = null;
+  syncQueries(table, step);
+  saveReport(); renderAll();
+}
+async function deleteColumn(table, column) {
+  const step = columnStep(table, column, "Columnas quitadas", (p) => `Table.RemoveColumns(${p}, {${mStr(column)}})`);
+  const q = (S.model.queries || []).find((x) => x.name.toLowerCase() === table.toLowerCase());
+  const body = { table, column, m: step ? step(q.m) : undefined };
+  const run = async (url, payload, s) => { S.model = await api("POST", url, payload); syncQueries(table, s); renderAll(); };
+  await run("/api/columns/delete", body, step);
+  window.pushModelUndo(() => run("/api/undo_delete", undefined, null), () => run("/api/columns/delete", body, step));
+}
+/* diálogo de «Cambiar nombre» de una columna o medida */
+/* medidas de un bloque DEFINE que no están igual en el modelo: [{name, home, expression}] */
+function daxDefineChanges(text) {
+  // comentarios y cadenas se tapan con la misma longitud para buscar las palabras clave sin engaños
+  const clean = text.replace(/(\/\/|--)[^\n]*|\/\*[\s\S]*?\*\//g, (s) => " ".repeat(s.length));
+  const mask = clean.replace(/"(?:[^"]|"")*"/g, (s) => '"' + " ".repeat(s.length - 2) + '"');
+  const end = /\b(?:MEASURE|EVALUATE)\b|^[ \t]*(?:COLUMN|TABLE|VAR(?=[^\n]*\bEVALUATE\b))\b/gim;
+  const head = /\bMEASURE\s+('(?:[^']|'')*'|[\w.]+)\s*\[((?:[^\]]|\]\])+)\]\s*=/gi;
+  const out = [], have = (S.model && S.model.measures) || [];
+  for (let m; (m = head.exec(mask));) {
+    end.lastIndex = head.lastIndex;
+    const stop = end.exec(mask)?.index ?? mask.length;
+    const home = m[1].replace(/^'|'$/g, "").replace(/''/g, "'"), name = clean.slice(m.index, head.lastIndex).match(/\[((?:[^\]]|\]\])+)\]/)[1].replace(/\]\]/g, "]");
+    const expression = clean.slice(head.lastIndex, stop).trim(), old = have.find((x) => x.name === name);
+    if (expression && (!old || old.expression.trim() !== expression || old.home !== home)) out.push({ name, home, expression });
+  }
+  return out;
+}
+async function askRename(f) {
+  const old = f.kind === "measure" ? f.name : f.column;
+  const r = await IX.ask(tr("Cambiar nombre"), [{ k: "n", label: tr("Nombre"), value: old }]);
+  const to = r?.n.trim();
+  if (!to || to === old) return;
+  try {
+    if (f.kind === "measure") { await renameMeasure(old, to); renderAll(); } else await renameColumn(f.table, old, to);
+  } catch (e) { toast(e.message, true); }
+}
+// como Desktop (medido, notes/08): «Eliminar del modelo» pide confirmación
+async function removeFromModel(name, run) {
+  if (!(await confirmDlg(tr("Eliminar del modelo"), tr("¿Está seguro de que quiere eliminar «{0}»?", name), tr("Sí")))) return;
+  try { await run(); } catch (e) { toast(e.message, true); }
+}
+/* menú del encabezado de una tabla: el servidor renombra modelo, DAX, consultas e informe */
+async function renameTable(from, to) {
+  if (PQ.dirty) return toast(tr("Aplica o descarta antes los cambios de Binam Queries."), true);
+  await flushReport();
+  S.model = await api("POST", "/api/tables/rename", { from, to });
+  S.report = await api("GET", "/api/report");
+  const low = from.toLowerCase();
+  S.report.hiddenFields = (S.report.hiddenFields || []).map((k) => (k.toLowerCase().startsWith(low + ".") ? to + k.slice(from.length) : k));
+  M5.rewrite((o) => { const w = (x) => { if (!x || typeof x !== "object") return; if (typeof x.table === "string" && x.table.toLowerCase() === low) x.table = to; Object.values(x).forEach(w); }; w(o); });
+  if (S.dataTable === from) S.dataTable = to;
+  S.cross = null;
+  await loadFromModel(true);
+  saveReport(); renderAll();
+}
+async function askRenameTable(table) {
+  const r = await IX.ask(tr("Cambiar nombre"), [{ k: "n", label: tr("Nombre"), value: table }]);
+  const to = r?.n.trim();
+  if (!to || to === table) return;
+  try { await renameTable(table, to); } catch (e) { toast(e.message, true); }
+}
+/* menú contextual de una columna en la vista de tabla y en la de modelo */
+const columnItems = (table, column) => [
+  { t: tr("Cambiar nombre"), dis: colFixed(table), fn: () => askRename({ kind: "column", table, column }) },
+  { t: tr("Eliminar del modelo"), dis: colFixed(table), fn: () => removeFromModel(column, () => deleteColumn(table, column)) },
+];
 function editMeasure(name) { const m = S.model.measures.find((x) => x.name === name); if (m) fbOpen({ kind: "measure", name: m.name, table: m.home, expr: m.expression, isNew: false }); }
 
 Object.assign(ACT, {
@@ -448,7 +576,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const view = $("#view-dax");
   if (!view) return;
   // las consultas pertenecen al documento (como en Desktop), no al navegador
-  const blank = () => ({ tabs: [{ name: "Consulta 1", text: "" }], cur: 0 });
+  const blank = () => ({ tabs: [{ name: tr("Consulta {0}", 1), text: "" }], cur: 0 });
   // las escrituras van en cadena: `flush` espera la que esté en curso, repite la que falló y propaga el error a quien guarda
   let st = blank(), timer = null, pending = false, chain = Promise.resolve(), doc = 0;
   const send = () => {
@@ -460,69 +588,76 @@ document.addEventListener("DOMContentLoaded", () => {
   const persist = () => { if (typeof GDX !== "undefined") GDX.dirty.on = true; later(); };
   DAXV.flush = () => (pending ? send() : chain);
   DAXV.load = async () => { doc++; clearTimeout(timer); timer = null; pending = false; await chain.catch(() => {}); chain = Promise.resolve(); const j = await api("GET", "/api/dax/queries"); st = j && j.tabs && j.tabs.length ? j : blank(); show(); };
-  const ta = h("textarea", { id: "dax-editor", "aria-label": "Consulta DAX" });
+  const ta = h("textarea", { id: "dax-editor", "aria-label": tr("Consulta DAX") });
   const ed = DaxEd.build(ta, { kind: "query", gutter: true, class: "dax-ed", onChange: (v) => { st.tabs[st.cur].text = v; persist(); },
     onKey: (e) => { if (((e.ctrlKey || e.metaKey) && e.key === "Enter") || e.key === "F5") { e.preventDefault(); run(); } } });
   DAXV.cur = () => ed;
   const out = h("div", { class: "dax-out" });
-  const empty = () => out.replaceChildren(h("div", { class: "empty" }, h("div", { class: "empty-ic" }), h("p", {}, "Los resultados de la consulta se mostrarán aquí")));
+  const empty = () => out.replaceChildren(h("div", { class: "empty" }, h("div", { class: "empty-ic" }), h("p", {}, tr("Los resultados de la consulta se mostrarán aquí"))));
   const status = h("span", { class: "muted", id: "dax-status" });
   let results = [], cur = 0;
   // medido con un modelo en-US (R83): «6/13/2025 12:00:00 AM»; se usa la cultura del modelo
   const dateText = (x) => { const d = new Date(x.length === 10 ? x + "T00:00:00" : x), c = S.model?.meta?.culture || "en-US"; if (isNaN(d)) return x; try { return d.toLocaleDateString(c) + " " + d.toLocaleTimeString(c); } catch { return d.toLocaleDateString("en-US") + " " + d.toLocaleTimeString("en-US"); } };
   const cellText = (t, x, k) => (x === null ? "" : typeof x === "string" && t.dates.includes(k) ? dateText(x) : String(x));
-  const pick = h("select", { id: "dax-pick", "aria-label": "Resultado", onchange: () => { cur = pick.selectedIndex; draw(); } });
-  const copy = h("button", { id: "dax-copy", title: "Copiar el resultado con encabezados", onclick: async () => {
+  const pick = h("select", { id: "dax-pick", "aria-label": tr("Resultado"), onchange: () => { cur = pick.selectedIndex; draw(); } });
+  const copy = h("button", { id: "dax-copy", title: tr("Copiar el resultado con encabezados"), onclick: async () => {
     const t = results[cur], clean = (x) => x.replace(/[\t\r\n]+/g, " ");
-    try { await navigator.clipboard.writeText([t.columns, ...t.rows.map((r) => r.map((x, k) => cellText(t, x, k)))].map((r) => r.map(clean).join("\t")).join("\r\n")); toast(t.total > t.rows.length ? `Copiadas las primeras ${nloc(t.rows.length)} filas de ${nloc(t.total)}` : "Resultado copiado"); }
-    catch { toast("No se pudo copiar el resultado", true); }
-  } }, ico("copy", 14), "Copia");
+    try { await navigator.clipboard.writeText([t.columns, ...t.rows.map((r) => r.map((x, k) => cellText(t, x, k)))].map((r) => r.map(clean).join("\t")).join("\r\n")); toast(t.total > t.rows.length ? tr("Copiadas las primeras {0} filas de {1}", nloc(t.rows.length), nloc(t.total)) : tr("Resultado copiado")); }
+    catch { toast(tr("No se pudo copiar el resultado"), true); }
+  } }, ico("copy", 14), tr("Copia"));
   const tools = h("span", { class: "dax-tools", hidden: true }, pick, copy);
   function draw() {
     const t = results[cur];
     tools.hidden = !t; if (!t) return;
     const num = (k) => t.dates.includes(k) || t.rows.some((r) => typeof r[k] === "number");
     out.replaceChildren(h("div", { class: "dax-res" },
-      t.total > t.rows.length ? h("div", { class: "muted" }, `Se muestran ${nloc(t.rows.length)} de ${nloc(t.total)} filas`) : null,
-      h("div", { class: "dax-scroll" }, h("table", { class: "grid dax-grid" }, h("thead", {}, h("tr", {}, h("th", { class: "rn", "aria-label": "Número de fila" }, ico("table", 14)), t.columns.map((c, k) => h("th", { class: num(k) ? "num" : "", title: c }, c)))),
+      t.total > t.rows.length ? h("div", { class: "muted" }, tr("Se muestran {0} de {1} filas", nloc(t.rows.length), nloc(t.total))) : null,
+      h("div", { class: "dax-scroll" }, h("table", { class: "grid dax-grid" }, h("thead", {}, h("tr", {}, h("th", { class: "rn", "aria-label": tr("Número de fila") }, ico("table", 14)), t.columns.map((c, k) => h("th", { class: num(k) ? "num" : "", title: c }, c)))),
         h("tbody", {}, t.rows.map((row, i) => h("tr", {}, h("td", { class: "rn" }, String(i + 1)), row.map((x, k) => h("td", { class: num(k) ? "num" : "" }, cellText(t, x, k))))))))));
   }
   const tabsEl = h("div", { class: "pg-wrap" });
-  const stLeft = () => { if (S.view === "dax") $("#st-left").textContent = `${st.tabs.length} consulta${st.tabs.length === 1 ? "" : "s"} de ${st.tabs.length}`; };
+  const stLeft = () => { if (S.view === "dax") $("#st-left").textContent = st.tabs.length === 1 ? tr("{0} consulta de {1}", st.tabs.length, st.tabs.length) : tr("{0} consultas de {1}", st.tabs.length, st.tabs.length); };
 
   async function run() {
-    status.textContent = "Ejecutando…";
+    status.textContent = tr("Ejecutando…");
     const t0 = performance.now();
     try {
       const r = await api("POST", "/api/dax", { query: ta.value, limit: 1000 });
       ed.setError(null);
-      status.textContent = `${r.results.length} resultado(s) en ${Math.round(performance.now() - t0)} ms`;
+      status.textContent = tr("{0} resultado(s) en {1} ms", r.results.length, Math.round(performance.now() - t0));
       results = r.results; cur = 0;
-      pick.replaceChildren(...results.map((_, k) => h("option", {}, `Resultado ${k + 1} de ${results.length}`)));
+      pick.replaceChildren(...results.map((_, k) => h("option", {}, tr("Resultado {0} de {1}", k + 1, results.length))));
       draw();
     } catch (e) {
       status.textContent = "Error"; results = []; draw();
-      ed.setError(e.message);
+      ed.setError(e.message, e.engineError);
       out.replaceChildren(h("div", { class: "err dax-err" }, e.message));
     }
   }
   function show() {
     ta.value = st.tabs[st.cur].text; ed.refresh(); ed.check();
-    tabsEl.replaceChildren(...st.tabs.map((t, i) => h("button", { class: "pg" + (i === st.cur ? " on" : ""), title: "Doble clic para renombrar",
+    tabsEl.replaceChildren(...st.tabs.map((t, i) => h("button", { class: "pg" + (i === st.cur ? " on" : ""), title: tr("Doble clic para renombrar"),
       onclick: () => { st.tabs[st.cur].text = ta.value; st.cur = i; if (st.tabs.length > 1) later(); show(); },
-      ondblclick: () => { const nm = prompt("Nombre de la consulta", t.name); if (nm) { t.name = nm; persist(); show(); } } }, t.name,
-    i === st.cur && st.tabs.length > 1 ? h("span", { class: "pg-del", role: "button", title: "Cerrar consulta", "aria-label": "Cerrar consulta", onclick: (e) => { e.stopPropagation(); st.tabs.splice(i, 1); st.cur = Math.max(0, i - 1); persist(); show(); } }, ico("xmark", 11)) : null)));
-    results = []; draw(); empty(); status.textContent = ""; stLeft();
+      ondblclick: async () => { const nm = await DLG.prompt(tr("Nombre de la consulta"), t.name); if (nm) { t.name = nm; persist(); show(); } } }, t.name,
+    i === st.cur && st.tabs.length > 1 ? h("span", { class: "pg-del", role: "button", title: tr("Cerrar consulta"), "aria-label": tr("Cerrar consulta"), onclick: (e) => { e.stopPropagation(); st.tabs.splice(i, 1); st.cur = Math.max(0, i - 1); persist(); show(); } }, ico("xmark", 11)) : null)));
+    results = []; draw(); empty(); status.textContent = ""; stLeft(); syncUpd();
   }
   document.addEventListener("binam:view", stLeft);
   let hideBn = false; try { hideBn = localStorage.getItem("binam.dax.banner") === "0"; } catch { /* ignore */ }
-  const banner = h("div", { class: "dax-info", hidden: hideBn }, ico("info", 16), h("span", {}, h("b", {}, "Las consultas DAX se guardarán en el modelo"), "  No serán visibles cuando se publiquen en un servicio de informes en la nube. ", h("a", { href: "https://learn.microsoft.com/es-es/power-bi/transform-model/dax-query-view", target: "_blank", rel: "noopener" }, "Más información")),
-    h("button", { class: "dax-x", "aria-label": "Cerrar", title: "Cerrar", onclick: () => { banner.hidden = true; try { localStorage.setItem("binam.dax.banner", "0"); } catch { /* ignore */ } } }, ico("xmark", 14)));
-  const resChev = h("button", { class: "dax-collapse", "aria-label": "Contraer resultados", title: "Contraer resultados", onclick: () => { out.hidden = !out.hidden; } }, ico("caretUp", 18));
+  const banner = h("div", { class: "dax-info", hidden: hideBn }, ico("info", 16), h("span", {}, h("b", {}, tr("Las consultas DAX se guardarán en el modelo")), tr("  No serán visibles cuando se publiquen en un servicio de informes en la nube. "), h("a", { href: "https://learn.microsoft.com/es-es/power-bi/transform-model/dax-query-view", target: "_blank", rel: "noopener" }, tr("Más información"))),
+    h("button", { class: "dax-x", "aria-label": tr("Cerrar"), title: tr("Cerrar"), onclick: () => { banner.hidden = true; try { localStorage.setItem("binam.dax.banner", "0"); } catch { /* ignore */ } } }, ico("xmark", 14)));
+  const resChev = h("button", { class: "dax-collapse", "aria-label": tr("Contraer resultados"), title: tr("Contraer resultados"), onclick: () => { out.hidden = !out.hidden; } }, ico("caretUp", 18));
+  // «Actualizar modelo con cambios»: las medidas de DEFINE nuevas o distintas de las del modelo
+  const updBtn = h("button", { class: "dax-upd", onclick: async () => {
+    try { for (const m of daxDefineChanges(ta.value)) S.model = await api("POST", "/api/measures", m); renderAll(); toast(tr("Modelo actualizado")); } catch (e) { toast(e.message, true); }
+    syncUpd();
+  } });
+  const syncUpd = () => { const n = daxDefineChanges(ta.value).length; updBtn.disabled = !n; updBtn.title = n ? tr("Guardar en el modelo las medidas de DEFINE") : tr("El modelo no tiene cambios pendientes"); updBtn.replaceChildren(ico("upload", 14), tr("Actualizar modelo con cambios ({0})", n)); };
+  ta.addEventListener("input", syncUpd); document.addEventListener("binam:view", () => S.model && syncUpd());
   view.append(h("div", { class: "dax-wrap" }, banner,
-    h("div", { class: "dax-bar" }, h("button", { class: "run", id: "dax-run", onclick: run }, h("span", { class: "tri" }), "Ejecutar"),
-      h("button", { class: "dax-upd", disabled: true, title: "El modelo no tiene cambios pendientes" }, ico("upload", 14), "Actualizar modelo con cambios (0)"), status),
-    ed.el, h("div", { class: "dax-res-h" }, h("b", {}, "Resultados"), tools, resChev), out,
-    h("div", { class: "pagebar" }, tabsEl, h("button", { class: "pg-add", title: "Nueva consulta", "aria-label": "Nueva consulta", onclick: () => { st.tabs[st.cur].text = ta.value; let n = 1; while (st.tabs.some((t) => t.name === "Consulta " + n)) n++; st.tabs.push({ name: "Consulta " + n, text: "" }); st.cur = st.tabs.length - 1; persist(); show(); } }, ico("plus", 20)))));
+    h("div", { class: "dax-bar" }, h("button", { class: "run", id: "dax-run", onclick: run }, h("span", { class: "tri" }), tr("Ejecutar")),
+      updBtn, status),
+    ed.el, h("div", { class: "dax-res-h" }, h("b", {}, tr("Resultados")), tools, resChev), out,
+    h("div", { class: "pagebar" }, tabsEl, h("button", { class: "pg-add", title: tr("Nueva consulta"), "aria-label": tr("Nueva consulta"), onclick: () => { st.tabs[st.cur].text = ta.value; let n = 1; while (st.tabs.some((t) => t.name === tr("Consulta {0}", n))) n++; st.tabs.push({ name: tr("Consulta {0}", n), text: "" }); st.cur = st.tabs.length - 1; persist(); show(); } }, ico("plus", 20)))));
   show();
 });

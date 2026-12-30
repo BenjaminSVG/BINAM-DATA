@@ -186,6 +186,7 @@ check((await p.locator(".visual").count()) >= 8, "switching back to page 1 resto
 
 // model view: Desktop-like canvas (cards, lines with cardinality / arrows, drag, zoom, dialog, properties, layouts, hidden, date table)
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 const mj = (path) => p.evaluate(async (u) => (await fetch(u)).json(), path);
 await goView("model");
 check(JSON.stringify(await tabs("#menutabs")) === JSON.stringify(["Archivo", "Inicio", "Ayuda"]), "model view menu: Archivo, Inicio, Ayuda");

@@ -18,18 +18,20 @@ const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "
 const DAYS_EN: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 thread_local! {
-    /// (fixed offset in minutes, America/Asuncion rules) of the machine's time zone; the host sets what the engine takes from the machine.
-    static LOCAL: std::cell::Cell<(i32, bool)> = const { std::cell::Cell::new((0, false)) };
+    /// (fixed offset in minutes, America/Asuncion rules) set by a host or a test; None = the zone of Windows.
+    static LOCAL: std::cell::Cell<Option<(i32, bool)>> = const { std::cell::Cell::new(None) };
 }
 
 /// Time zone used by `DateTimeZone.From(datetime)`, `ToLocal` and `FromFileTime`.
 pub fn set_local_zone(minutes: i32, asuncion: bool) {
-    LOCAL.with(|l| l.set((minutes, asuncion)));
+    LOCAL.with(|l| l.set(Some((minutes, asuncion))));
 }
 
 /// Offset in minutes of the local zone at a UTC instant (ticks since the epoch).
 fn local_at(utc: i64) -> i32 {
-    let (fixed, asu) = LOCAL.with(|l| l.get());
+    let Some((fixed, asu)) = LOCAL.with(|l| l.get()) else {
+        return ((crate::lib_conn::local_wall(utc) - utc) / TMIN) as i32;
+    };
     if !asu {
         return fixed;
     }
@@ -1071,4 +1073,16 @@ pub fn iso_duration(s: f64) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod zona_tests {
+    use super::*;
+
+    #[test]
+    fn local_now_usa_la_zona_de_windows() {
+        pin_clock_utc(2026, 1, 15, 12);
+        let Some(Value::DateTime(wall)) = clock("DateTime", "LocalNow") else { panic!("LocalNow") };
+        assert_eq!(wall, crate::lib_conn::local_wall(days_from_civil(2026, 1, 15) * TDAY + 12 * 36_000_000_000));
+    }
 }

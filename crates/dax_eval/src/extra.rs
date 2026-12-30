@@ -82,7 +82,7 @@ impl Model {
                 let (a, b) = (a.div_euclid(86400), b.div_euclid(86400));
                 // weekend: code 1..7 (two days), 11..17 (one day) or a 7 character 0/1 string starting on Monday
                 let weekend: [bool; 7] = match if args.len() > 2 { ev(2)? } else { Value::Num(1.0) } {
-                    Value::Num(c) => {
+                    Value::Num(c) | Value::Currency(c) => {
                         let mut w = [false; 7];
                         let c = c as i64;
                         match c {
@@ -162,7 +162,7 @@ impl Model {
                 let cell = |v: &Value, quote: bool| match v {
                     Value::Blank => String::new(),
                     Value::Str(s) if quote => serde_json::to_string(s).unwrap_or_default(),
-                    Value::Num(_) | Value::Int(_) => crate::scalar::text(v),
+                    Value::Num(_) | Value::Currency(_) | Value::Int(_) => crate::scalar::text(v),
                     other => crate::api::value_json(other).to_string().trim_matches('"').to_string(),
                 };
                 if f == "TOCSV" {
@@ -170,7 +170,7 @@ impl Model {
                     lines.extend(rows.iter().map(|r| r.iter().map(|v| cell(v, false)).collect::<Vec<_>>().join(",")));
                     Value::Str(lines.join("\n"))
                 } else {
-                    let data: Vec<String> = rows.iter().map(|r| format!("\t\t[{}]", r.iter().map(|v| if *v == Value::Blank { "null".to_string() } else { match v { Value::Str(_) => cell(v, true), Value::Num(_) | Value::Int(_) => crate::scalar::text(v), _ => crate::api::value_json(v).to_string() } }).collect::<Vec<_>>().join(", "))).collect();
+                    let data: Vec<String> = rows.iter().map(|r| format!("\t\t[{}]", r.iter().map(|v| if *v == Value::Blank { "null".to_string() } else { match v { Value::Str(_) => cell(v, true), Value::Num(_) | Value::Currency(_) | Value::Int(_) => crate::scalar::text(v), _ => crate::api::value_json(v).to_string() } }).collect::<Vec<_>>().join(", "))).collect();
                     Value::Str(format!("{{\n\t\"header\": [{}],\n\t\"rowCount\": {},\n\t\"data\": [\n{}\n\t]\n}}", names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", "), rows.len(), data.join(",\n")))
                 }
             }
@@ -231,7 +231,7 @@ impl Model {
                 Tbl::Virt { cols: vec![(c, Some(key))], rows }
             }
             "CALENDARAUTO" => {
-                let fy = if args.is_empty() { 12 } else { match self.eval(&args[0], ctx, home, vars)? { Value::Num(n) => n as i64, Value::Int(n) => n, _ => 12 } };
+                let fy = if args.is_empty() { 12 } else { match self.eval(&args[0], ctx, home, vars)? { Value::Num(n) | Value::Currency(n) => n as i64, Value::Int(n) => n, _ => 12 } };
                 let (mut lo, mut hi) = (i64::MAX, i64::MIN);
                 for t in &self.tables {
                     for (_, vals) in &t.cols {
@@ -315,6 +315,7 @@ impl Model {
         let mut plain: Vec<(String, String)> = vec![];
         let mut rolled: Vec<(String, String)> = vec![];
         let mut units: Vec<(usize, usize)> = vec![]; // ROLLUPADDISSUBTOTAL items: independent roll-up dimensions
+        let mut prefix_levels = vec![];
         let mut flags: Vec<(usize, String)> = vec![]; // (index into rolled, flag column name)
         for g in group_args {
             match g {
@@ -334,6 +335,7 @@ impl Model {
                                 if up == "ROLLUPADDISSUBTOTAL" {
                                     units.push((last_start, rolled.len()));
                                 }
+                                prefix_levels.push(last_start);
                             }
                             // one flag per ROLLUPADDISSUBTOTAL item (a ROLLUPGROUP gets a single flag)
                             Expr::Str(n) => {
@@ -389,7 +391,8 @@ impl Model {
         let levels: Vec<Vec<bool>> = if !summarize && !units.is_empty() {
             (0..1usize << units.len()).map(|m| (0..rolled.len()).map(|j| units.iter().enumerate().any(|(u, &(a, b))| m >> u & 1 == 1 && (a..b).contains(&j))).collect()).collect()
         } else {
-            (0..=rolled.len()).rev().map(|keep| (0..rolled.len()).map(|j| j >= keep).collect()).collect()
+            std::iter::once(rolled.len()).chain(prefix_levels.into_iter().rev())
+                .map(|keep| (0..rolled.len()).map(|j| j >= keep).collect()).collect()
         };
         for away in levels {
             let kept_idx: Vec<usize> = (0..rolled.len()).filter(|&j| !away[j]).collect();

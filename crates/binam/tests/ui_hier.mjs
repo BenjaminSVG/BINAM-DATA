@@ -16,6 +16,7 @@ p.on("response", async (r) => { if (r.status() >= 400) console.log("HTTP " + r.s
 p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 p.on("pageerror", (e) => errors.push(String(e)));
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 let pass = 0, fail = 0;
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const settle = (ms = 700) => p.waitForTimeout(ms);

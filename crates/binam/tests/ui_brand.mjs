@@ -40,8 +40,19 @@ try {
     passed++;
   };
 
+  // Con las animaciones de Windows desactivadas la barra de carga también se mueve.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/startup.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.goto(url);
+  const bar = await page.locator(".startup-progress").evaluate((el) => getComputedStyle(el, "::before").animationName);
+  assert.equal(bar, "startup-progress");
+  await page.unroute("**/startup.js");
+  await page.emulateMedia({ reducedMotion: null });
+
+  const index = await page.goto(url);
+  assert.match(await index.text(), /<body[^>]*>\s*<div id="startup-splash" role="status">/);
   await page.locator("#menutabs .mt").first().waitFor();
+  await page.locator("#startup-splash").waitFor({ state: "detached", timeout: 5000 });
   for (const name of await page.locator("#menutabs .mt").allInnerTexts()) {
     await tab(name).click();
     await check("Cinta: " + name);

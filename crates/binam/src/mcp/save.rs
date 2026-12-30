@@ -1,7 +1,7 @@
 //! `save`: `.binam` o `.pbix`, sin sobrescribir por accidente.
 
 use super::paths::{self, Refused};
-use super::tools::{Fail, Outcome, Project};
+use super::tools::{arg, Fail, Outcome, Project};
 use serde_json::{json, Value as Json};
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
@@ -50,7 +50,18 @@ fn stamp(path: &Path) -> Option<Stamp> {
     stamp_of(&mut File::open(path).ok()?)
 }
 
-fn file_stem(name: &str) -> String {
+pub(super) type FileVersion = ((u64, u64), u64, std::time::SystemTime);
+
+fn version(file: &File) -> Option<FileVersion> {
+    let meta = file.metadata().ok()?;
+    Some((identity(file)?, meta.len(), meta.modified().ok()?))
+}
+
+pub(super) fn file_version(path: &Path) -> Option<FileVersion> {
+    version(&paths::hold(path).ok()?)
+}
+
+pub(super) fn file_stem(name: &str) -> String {
     let clean: String = name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
     let clean = clean.trim().trim_end_matches('.').trim();
     if clean.is_empty() { "informe".into() } else { clean.chars().take(80).collect() }
@@ -66,10 +77,11 @@ fn open_window(path: &Path) -> bool {
 }
 
 impl Project {
-    fn target(&self, args: &Json) -> Result<PathBuf, Fail> {
-        let text = match args["path"].as_str() {
-            Some(p) => p.to_string(),
-            None => self.config.work.join(format!("{}.binam", file_stem(&self.app.name))).to_string_lossy().into_owned(),
+    pub(super) fn target(&self, args: &Json) -> Result<PathBuf, Fail> {
+        let text = if args.is_object() && args.get("path").is_none() {
+            self.config.work.join(format!("{}.binam", file_stem(&self.app.name))).to_string_lossy().into_owned()
+        } else {
+            arg(args, "path")?.to_string()
         };
         paths::writable(&text, &self.config.write, Some(&self.config.work)).map_err(|refused| match refused {
             Refused::Invalid(why) => Fail::new(why, "Guarda como .binam o .pbix con ruta absoluta."),
@@ -87,20 +99,30 @@ impl Project {
             return Err(Fail::new("Para reemplazar hay que indicar el archivo.", "Envía path junto con replace, o quita replace."));
         }
         // sin ruta nunca se pisa nada: se usa un nombre libre
-        if args["path"].is_null() && path.exists() {
+        if args.get("path").is_none() && path.exists() {
             path = paths::free_name(&path);
         }
         let shown = path.to_string_lossy().into_owned();
         let exists = path.exists();
         let pbix = paths::extension(&path) == "pbix";
+        if pbix && self.app.proteccion.is_some() {
+            return Err(Fail::new("El informe está protegido con contraseña y un .pbix saldría sin cifrar.", "Guarda como .binam."));
+        }
         // la carpeta validada queda sujeta hasta terminar; se vuelve a validar ya con ella abierta
         let _folder = path.parent().and_then(|d| paths::hold(d).ok())
             .filter(|_| paths::writable(&shown, &self.config.write, None).ok().as_deref() == Some(path.as_path()))
             .ok_or_else(|| Fail::new("La carpeta de destino ha cambiado o está en uso.", "Vuelve a intentarlo o usa otra carpeta."))?;
+        let confirmed = self.chat_replace.is_some() && self.chat_replace == file_version(&path);
+        if self.chat_file && (exists != self.chat_replace.is_some() || (exists && !confirmed)) {
+            return Err(Fail::new("El informe o el archivo cambió desde la propuesta.", "Pide una nueva propuesta."));
+        }
         let before = if exists { stamp(&path) } else { None };
+        if confirmed && self.chat_replace != file_version(&path) {
+            return Err(Fail::new("El informe o el archivo cambió desde la propuesta.", "Pide una nueva propuesta."));
+        }
         let own = before.is_some() && self.created.iter().any(|(p, s)| *p == path && *s == before);
         // `replace` lo escribe la IA y no basta: un archivo ajeno solo con el permiso que el usuario da en Binam Data
-        if exists && !(replace && (own || (!pbix && crate::network::NetworkSettings::mcp_replace_files()))) {
+        if exists && !(replace && (confirmed || own || (!pbix && crate::network::NetworkSettings::mcp_replace_files()))) {
             let (why, fix) = if !replace {
                 ("El archivo ya existe.", "Guarda con este otro nombre.")
             } else if pbix {
@@ -116,7 +138,7 @@ impl Project {
         // el archivo se guarda entero: si hay columnas sensibles, hace falta pedirlo a propósito
         let sensitive = !self.sensitive_columns().is_empty();
         // el permiso lo da el usuario en Binam Data; `include_sensitive` solo lo pide la IA y no basta
-        if sensitive && !crate::network::NetworkSettings::mcp_save_sensitive() {
+        if sensitive && !self.chat_sensitive && !crate::network::NetworkSettings::mcp_save_sensitive() {
             return Err(Fail::new(
                 "No se guarda: el archivo incluiría datos marcados como sensibles y el usuario no lo ha permitido.",
                 "Pide al usuario que, si quiere, active en Binam Data Archivo > Opciones > Seguridad > «Permitir que el conector MCP guarde datos sensibles». No puedes activarlo tú.",
@@ -127,8 +149,16 @@ impl Project {
         }
         let mut published = None;
         if pbix {
-            self.app.export_pbix(&shown, exists, "")
-                .map_err(|_| Fail::new("No se pudo guardar como .pbix.", "Guarda como .binam, que conserva todo."))?;
+            let still_confirmed = || {
+                paths::writable(&shown, &self.config.write, None).ok().as_deref() == Some(path.as_path())
+                    && if exists { stamp(&path) == before } else { !path.exists() }
+            };
+            self.app.export_pbix_checked(&shown, exists, "", self.chat_file.then_some(&still_confirmed as &dyn Fn() -> bool))
+                .map_err(|(status, _)| if self.chat_file && status == 409 {
+                    Fail::new("El informe o el archivo cambió desde la propuesta.", "Pide una nueva propuesta.")
+                } else {
+                    Fail::new("No se pudo guardar como .pbix.", "Guarda como .binam, que conserva todo.")
+                })?;
             published = stamp(&path);
         } else {
             let fail = |e: String| Fail::new(e, "Cierra el archivo o usa otro nombre.");

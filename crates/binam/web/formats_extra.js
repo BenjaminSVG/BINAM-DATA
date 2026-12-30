@@ -25,23 +25,23 @@ const XF = (() => {
   const pbidsParse = (text) => {
     const out = { ok: false, version: null, connections: [], errors: [], warnings: [] };
     let j;
-    try { j = JSON.parse(strip(text)); } catch (e) { out.errors.push("El archivo .pbids no es un JSON válido: " + e.message); return out; }
-    if (!isObj(j)) { out.errors.push("El archivo .pbids debe ser un objeto JSON con «version» y «connections»."); return out; }
-    if (typeof j.version !== "string") out.errors.push("Falta «version» (texto, por ejemplo \"0.1\").");
-    else { out.version = j.version; if (!/^0\.\d+$/.test(j.version)) out.warnings.push("Versión de .pbids no conocida: «" + j.version + "» (se esperaba 0.1)."); }
-    if (!Array.isArray(j.connections) || !j.connections.length) out.errors.push("Falta «connections» con al menos una conexión.");
+    try { j = JSON.parse(strip(text)); } catch (e) { out.errors.push(tr("El archivo .pbids no es un JSON válido: ") + e.message); return out; }
+    if (!isObj(j)) { out.errors.push(tr("El archivo .pbids debe ser un objeto JSON con «version» y «connections».")); return out; }
+    if (typeof j.version !== "string") out.errors.push(tr("Falta «version» (texto, por ejemplo \"0.1\")."));
+    else { out.version = j.version; if (!/^0\.\d+$/.test(j.version)) out.warnings.push(tr("Versión de .pbids no conocida: «") + j.version + tr("» (se esperaba 0.1).")); }
+    if (!Array.isArray(j.connections) || !j.connections.length) out.errors.push(tr("Falta «connections» con al menos una conexión."));
     else {
-      if (j.connections.length > 1) out.warnings.push("El archivo trae " + j.connections.length + " conexiones; Binam Data importa solo la primera.");
+      if (j.connections.length > 1) out.warnings.push(tr("El archivo trae ") + j.connections.length + " conexiones; Binam Data importa solo la primera.");
       j.connections.forEach((c, i) => {
         const d = isObj(c) ? c.details : null;
-        if (!isObj(d) || typeof d.protocol !== "string") { out.errors.push("Conexión " + (i + 1) + ": falta «details.protocol»."); return; }
-        if (!isObj(d.address)) { out.errors.push("Conexión " + (i + 1) + ": falta «details.address»."); return; }
-        if (c.mode != null && !["Import", "DirectQuery"].includes(c.mode)) out.warnings.push("Conexión " + (i + 1) + ": «mode» desconocido («" + c.mode + "»); se usa Import.");
+        if (!isObj(d) || typeof d.protocol !== "string") { out.errors.push(tr("Conexión ") + (i + 1) + tr(": falta «details.protocol».")); return; }
+        if (!isObj(d.address)) { out.errors.push(tr("Conexión ") + (i + 1) + tr(": falta «details.address».")); return; }
+        if (c.mode != null && !["Import", "DirectQuery"].includes(c.mode)) out.warnings.push(tr("Conexión ") + (i + 1) + tr(": «mode» desconocido («") + c.mode + "»); se usa Import.");
         out.connections.push({ protocol: d.protocol.toLowerCase(), address: d.address, mode: c.mode === "DirectQuery" ? "DirectQuery" : "Import", authentication: d.authentication != null ? d.authentication : (c.authentication === undefined ? null : c.authentication), query: d.query === undefined ? null : d.query, options: isObj(c.options) ? c.options : undefined, kind: typeof d.kind === "string" ? d.kind : undefined });
       });
     }
     if (out.connections.some((c) => isObj(c.authentication) && Object.keys(c.authentication).some((k) => /pass|secret|token|key/i.test(k))))
-      out.warnings.push("El archivo trae credenciales: Binam Data no las lee ni las guarda.");
+      out.warnings.push(tr("El archivo trae credenciales: Binam Data no las lee ni las guarda."));
     out.ok = !out.errors.length && out.connections.length > 0;
     return out;
   };
@@ -56,20 +56,20 @@ const XF = (() => {
   /* conexión -> {supported, m, name, format, path, reason}. m es null cuando el formato se carga por FMT.importSource (Excel, Parquet, XML, HTML) */
   const pbidsToM = (c) => {
     const p = PROTO[c.protocol];
-    if (!p) return { supported: false, reason: "Protocolo «" + c.protocol + "» desconocido." };
+    if (!p) return { supported: false, reason: tr("Protocolo «") + c.protocol + tr("» desconocido.") };
     if (c.protocol === "file" || c.protocol === "folder") {
       const path = c.address && c.address.path;
-      if (typeof path !== "string" || !path) return { supported: false, reason: "La dirección no trae «path»." };
-      if (/^[a-z]+:\/\//i.test(path) || /^[\\/]{2}/.test(path)) return { supported: false, reason: "Binam Data no abre rutas de red o URL (sin red saliente): " + path };
+      if (typeof path !== "string" || !path) return { supported: false, reason: tr("La dirección no trae «path».") };
+      if (/^[a-z]+:\/\//i.test(path) || /^[\\/]{2}/.test(path)) return { supported: false, reason: tr("Binam Data no abre rutas de red o URL (sin red saliente): ") + path };
       if (c.protocol === "folder") return { supported: true, format: "folder", name: base(path) || "Carpeta", m: "let\n    Origen = Folder.Files(" + mq(path) + ")\nin\n    Origen", path };
       const fmt = FILE_FORMATS[ext(path)] || FILE_FORMATS[String(c.kind || (c.options && c.options.format) || "").toLowerCase()];
-      if (!fmt) return { supported: false, reason: "Formato de archivo no reconocido: " + base(path) };
+      if (!fmt) return { supported: false, reason: tr("Formato de archivo no reconocido: ") + base(path) };
       const b = "File.Contents(" + mq(path) + ")";
       const m = fmt === "csv" ? "let\n    Origen = Csv.Document(" + b + ", [Delimiter=" + mq(ext(path) === "tsv" ? "\t" : ",") + ", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),\n    #\"Encabezados promovidos\" = Table.PromoteHeaders(Origen, [PromoteAllScalars=true])\nin\n    #\"Encabezados promovidos\""
         : fmt === "json" ? "let\n    Origen = Json.Document(" + b + ")\nin\n    Origen" : null;
       return { supported: true, format: fmt, name: stem(path) || "Datos", m, path };
     }
-    return { supported: false, reason: p[1] + " requiere una conexión remota: Binam Data no tiene red saliente ni almacén de credenciales. No se ha usado ningún dato de la conexión." };
+    return { supported: false, reason: p[1] + tr(" requiere una conexión remota: Binam Data no tiene red saliente ni almacén de credenciales. No se ha usado ningún dato de la conexión.") };
   };
   /* consulta M -> conexión .pbids (solo orígenes que el .pbids sabe describir) o null */
   const pbidsFromM = (m) => {
@@ -95,9 +95,9 @@ const XF = (() => {
     res.imported = x.name; res.ok = true; return res;
   }
   const pbidsReport = (r, name) => {
-    if (r.ok) { say("Fuente de datos importada desde " + (name || ".pbids") + (r.warnings.length ? " (" + r.warnings.length + " aviso(s))" : ""), false); return; }
+    if (r.ok) { say(tr("Fuente de datos importada desde ") + (name || ".pbids") + (r.warnings.length ? " (" + r.warnings.length + " aviso(s))" : ""), false); return; }
     const msg = r.unsupported || r.errors.join(" ");
-    try { ACT.notice("Archivo de origen de datos (.pbids)", msg, ...r.warnings); } catch (e) { say(msg, true); }
+    try { ACT.notice(tr("Archivo de origen de datos (.pbids)"), msg, ...r.warnings); } catch (e) { say(msg, true); }
   };
 
   /* ======================= tema del informe ======================= */
@@ -109,8 +109,8 @@ const XF = (() => {
   const themeParse = (text) => {
     const out = { ok: false, theme: null, errors: [], warnings: [] };
     let j;
-    try { j = JSON.parse(strip(text)); } catch (e) { out.errors.push("El tema no es un JSON válido: " + e.message); return out; }
-    if (!isObj(j)) { out.errors.push("El tema debe ser un objeto JSON."); return out; }
+    try { j = JSON.parse(strip(text)); } catch (e) { out.errors.push(tr("El tema no es un JSON válido: ") + e.message); return out; }
+    if (!isObj(j)) { out.errors.push(tr("El tema debe ser un objeto JSON.")); return out; }
     if (j.name !== undefined && typeof j.name !== "string") out.warnings.push("«name» debe ser texto; se usa «Personalizado».");
     const tb = (window.THEMES_UI || [])[0] || { n: "Predeterminado", bg: "#fff", c: ["#118DFF", "#12239E", "#E66C37", "#6B007B", "#E044A7"] };
     let all = (tb.all || tb.c).slice();
@@ -118,7 +118,7 @@ const XF = (() => {
       if (!Array.isArray(j.dataColors)) out.warnings.push("«dataColors» debe ser una lista de colores #RRGGBB; se ignora.");
       else {
         const ok = j.dataColors.filter((x) => typeof x === "string" && HEX.test(x)), bad = j.dataColors.length - ok.length;
-        if (bad) out.warnings.push("«dataColors» trae " + bad + " color(es) no válido(s); se ignoran.");
+        if (bad) out.warnings.push(tr("«dataColors» trae ") + bad + " color(es) no válido(s); se ignoran.");
         if (ok.length) all = ok; else if (j.dataColors.length) out.warnings.push("«dataColors» sin ningún color válido; se conserva la paleta base.");
       }
     }
@@ -127,14 +127,14 @@ const XF = (() => {
       if (k === "name" || k === "dataColors") continue;
       const v = j[k];
       if (T_COLORS.includes(k)) {
-        if (typeof v === "string") { json[k] = v; if (!HEX.test(v)) out.warnings.push("«" + k + "»: color no válido («" + v + "»); se conserva tal cual."); }
+        if (typeof v === "string") { json[k] = v; if (!HEX.test(v)) out.warnings.push("«" + k + tr("»: color no válido («") + v + "»); se conserva tal cual."); }
         else out.warnings.push("«" + k + "»: debe ser un color #RRGGBB; se ignora.");
       } else if (T_OBJECTS.includes(k)) {
         if (isObj(v)) json[k] = v; else out.warnings.push("«" + k + "» debe ser un objeto; se ignora.");
-      } else { json[k] = v; out.warnings.push("Clave no reconocida «" + k + "»: se conserva y se vuelve a exportar sin cambios."); }
+      } else { json[k] = v; out.warnings.push(tr("Clave no reconocida «") + k + tr("»: se conserva y se vuelve a exportar sin cambios.")); }
     }
     if (isObj(json.textClasses)) for (const [cn, c] of Object.entries(json.textClasses)) {
-      if (!isObj(c)) { out.warnings.push("textClasses." + cn + " debe ser un objeto."); continue; }
+      if (!isObj(c)) { out.warnings.push("textClasses." + cn + tr(" debe ser un objeto.")); continue; }
       if (c.color !== undefined && !(typeof c.color === "string" && HEX.test(c.color))) out.warnings.push("textClasses." + cn + ".color no es un color válido.");
       if (c.fontSize !== undefined && !(typeof c.fontSize === "number" && c.fontSize > 0)) out.warnings.push("textClasses." + cn + ".fontSize debe ser un número positivo.");
     }
@@ -160,7 +160,7 @@ const XF = (() => {
         if (!r.ok) throw new Error(r.errors.join(" "));
         themeApply(r);
         XF.lastThemeWarnings = r.warnings;
-        say(r.warnings.length ? "Tema importado con " + r.warnings.length + " aviso(s): " + r.warnings[0] : "Tema importado", !!r.warnings.length);
+        say(r.warnings.length ? tr("Tema importado con ") + r.warnings.length + " aviso(s): " + r.warnings[0] : "Tema importado", !!r.warnings.length);
       } catch (e) { say(e.message, true); }
     } });
     f.click();
@@ -191,7 +191,7 @@ const XF = (() => {
       const { done, value } = await rd.read();
       if (done) break;
       n += value.length;
-      if (n > max) { try { await rd.cancel(); } catch (e) { /* ya cerrado */ } throw new Error("package.json expande más de " + max + " bytes: se rechaza"); }
+      if (n > max) { try { await rd.cancel(); } catch (e) { /* ya cerrado */ } throw new Error(tr("package.json expande más de ") + max + tr(" bytes: se rechaza")); }
       parts.push(value);
     }
     const out = new Uint8Array(n); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
@@ -207,7 +207,7 @@ const XF = (() => {
       r.names = ents.map((x) => x.name);
       r.isPbiviz = r.names.includes("package.json") && r.names.some((n) => /^resources\//i.test(n));
       const pj = ents.find((x) => x.name === "package.json");
-      if (r.isPbiviz && pj && (pj.usize > PKG_MAX || pj.csize > PKG_MAX)) r.error = "package.json demasiado grande: se rechaza";
+      if (r.isPbiviz && pj && (pj.usize > PKG_MAX || pj.csize > PKG_MAX)) r.error = tr("package.json demasiado grande: se rechaza");
       else if (r.isPbiviz && pj) {
         const lh = new Uint8Array(await file.slice(pj.off, pj.off + 30).arrayBuffer());
         const at = pj.off + 30 + u16(lh, 26) + u16(lh, 28);
@@ -221,14 +221,14 @@ const XF = (() => {
     } catch (e) { r.error = String(e.message || e); }
     return r;
   }
-  const PBIVIZ_MSG = "Binam Data no ejecuta objetos visuales personalizados. Un archivo .pbiviz contiene código de terceros (JavaScript) que Binam Data no carga: es una decisión de seguridad del proyecto.";
+  const PBIVIZ_MSG = tr("Binam Data no ejecuta objetos visuales personalizados. Un archivo .pbiviz contiene código de terceros (JavaScript) que Binam Data no carga: es una decisión de seguridad del proyecto.");
   async function pbivizNotice(file) {
     const r = file && file.slice && file.size ? await pbivizInspect(file) : { isPbiviz: false, names: [], meta: null };
     const lines = [PBIVIZ_MSG];
-    if (r.meta && (r.meta.name || r.meta.version)) lines.push("Archivo reconocido como visual: «" + (r.meta.name || file.name) + "»" + (r.meta.version ? ", versión " + r.meta.version : "") + (r.meta.author ? ", de " + r.meta.author : "") + ". No se ha cargado.");
-    else if (file && file.size && !r.isPbiviz) lines.push("Aviso: «" + file.name + "» no tiene la estructura de un .pbiviz (falta package.json o resources/).");
-    lines.push("Usa los objetos visuales incluidos en Binam Data.");
-    try { ACT.notice("Importar un objeto visual", ...lines); } catch (e) { say(PBIVIZ_MSG, true); }
+    if (r.meta && (r.meta.name || r.meta.version)) lines.push(tr("Archivo reconocido como visual: «") + (r.meta.name || file.name) + "»" + (r.meta.version ? tr(", versión ") + r.meta.version : "") + (r.meta.author ? tr(", de ") + r.meta.author : "") + ". No se ha cargado.");
+    else if (file && file.size && !r.isPbiviz) lines.push(tr("Aviso: «") + file.name + tr("» no tiene la estructura de un .pbiviz (falta package.json o resources/)."));
+    lines.push(tr("Usa los objetos visuales incluidos en Binam Data."));
+    try { ACT.notice(tr("Importar un objeto visual"), ...lines); } catch (e) { say(PBIVIZ_MSG, true); }
     return { ...r, message: lines.join(" ") };
   }
   const pbivizPick = () => CustomVisual.pick();
@@ -240,7 +240,7 @@ const XF = (() => {
     A.pbidsopen = () => { const f = h("input", { type: "file", accept: ".pbids", onchange: async () => { const x = f.files[0]; if (!x) return; try { pbidsReport(await pbidsImport(await x.text()), x.name); } catch (e) { say(e.message, true); } } }); f.click(); };
     A.pbidssave = async () => {
       const q = typeof PQ !== "undefined" && PQ.list ? (PQ.list.find((x) => x.name === PQ.cur) || PQ.list[0]) : null, c = q && pbidsFromM(q.m);
-      if (!c) { say("La consulta actual no usa un origen que un .pbids pueda describir (archivo, carpeta, SQL Server o Analysis Services).", true); return false; }
+      if (!c) { say(tr("La consulta actual no usa un origen que un .pbids pueda describir (archivo, carpeta, SQL Server o Analysis Services)."), true); return false; }
       return saveFile(stem(q.name) + ".pbids", "application/json", pbidsBuild(c));
     };
     A.pbiviz = pbivizPick;
@@ -253,8 +253,8 @@ const XF = (() => {
     return oft(name, text);
   };
   if (window.PBFILE && PBFILE.addOpen) {
-    PBFILE.addOpen({ label: "Archivos de origen de datos (*.pbids)", exts: ["pbids"] });
-    PBFILE.addOpen({ label: "Objetos visuales (*.pbiviz): solo aviso", exts: ["pbiviz"] });
+    PBFILE.addOpen({ label: tr("Archivos de origen de datos (*.pbids)"), exts: ["pbids"] });
+    PBFILE.addOpen({ label: tr("Objetos visuales (*.pbiviz): solo aviso"), exts: ["pbiviz"] });
   }
   return { pbids: { parse: pbidsParse, build: pbidsBuild, toM: pbidsToM, fromM: pbidsFromM, importText: pbidsImport }, theme: { parse: themeParse, toJson: themeToJson, apply: themeApply, KNOWN: T_KNOWN },
     pbiviz: { inspect: pbivizInspect, notice: pbivizNotice, zipList, inflateRaw, MSG: PBIVIZ_MSG }, lastThemeWarnings: [] };

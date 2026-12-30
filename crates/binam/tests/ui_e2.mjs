@@ -10,6 +10,7 @@ await ctx.addInitScript(() => { try { localStorage.setItem("binam.privacy.accept
 const p = await ctx.newPage();
 p.on("pageerror", (e) => console.log("PAGEERR", String(e)));
 p.on("dialog", (d) => d.accept());
+await (await import("./aceptar.mjs")).aceptar(p);
 let pass = 0, fail = 0;
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); ok ? pass++ : fail++; if (!ok) process.exitCode = 1; };
 const wait = (ms = 400) => p.waitForTimeout(ms);

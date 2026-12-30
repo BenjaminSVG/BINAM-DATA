@@ -295,6 +295,64 @@ pub fn base64(b: &[u8]) -> String {
     s
 }
 
+/// JSON -> M keeping the object keys in document order (a record is ordered; `serde_json::Value` sorts them).
+struct Ordered(Value);
+
+impl<'de> serde::Deserialize<'de> for Ordered {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(OrderedVisitor).map(Ordered)
+    }
+}
+
+struct OrderedVisitor;
+
+impl<'de> serde::de::Visitor<'de> for OrderedVisitor {
+    type Value = Value;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+    fn visit_bool<E>(self, b: bool) -> Result<Value, E> {
+        Ok(Value::Bool(b))
+    }
+    fn visit_i64<E>(self, n: i64) -> Result<Value, E> {
+        Ok(Value::Num(n as f64))
+    }
+    fn visit_u64<E>(self, n: u64) -> Result<Value, E> {
+        Ok(Value::Num(n as f64))
+    }
+    fn visit_f64<E>(self, n: f64) -> Result<Value, E> {
+        Ok(Value::Num(n))
+    }
+    fn visit_str<E>(self, s: &str) -> Result<Value, E> {
+        Ok(Value::text(s))
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
+        let mut out = vec![];
+        while let Some(Ordered(v)) = a.next_element()? {
+            out.push(v);
+        }
+        Ok(Value::list(out))
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
+        let mut out: Vec<(String, Value)> = vec![];
+        let mut at = std::collections::HashMap::<String, usize>::new();
+        while let Some((k, Ordered(v))) = a.next_entry::<String, Ordered>()? {
+            // a repeated key keeps its first position and its last value
+            match at.get(&k) {
+                Some(&i) => out[i].1 = v,
+                None => {
+                    at.insert(k.clone(), out.len());
+                    out.push((k, v));
+                }
+            }
+        }
+        Ok(Value::record(out))
+    }
+}
+
 pub fn from_json(j: &serde_json::Value) -> Value {
     match j {
         serde_json::Value::Null => Value::Null,
@@ -415,11 +473,12 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
         }
         "Text.FromBinary" => Ok(Value::text(decode(&bytes_of(v)?, a.get(1))?)),
         "File.Contents" => {
+            let p = v.as_text()?;
             if !files_allowed() {
                 return err("Expression.Error", "Local file access is disabled in this session.");
             }
-            let p = v.as_text()?;
-            read_file(p).map(|b| Value::Binary(Rc::new(b)))
+            let bytes = read_file(p)?;
+            Ok(Value::Binary(Rc::new(bytes)))
         }
         "Lines.FromText" => {
             let s = v.as_text()?;
@@ -447,9 +506,9 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
                 o => decode(&bytes_of(o)?, a.get(1))?,
             };
             // the engine's reader tolerates trailing commas
-            serde_json::from_str::<serde_json::Value>(&text)
-                .or_else(|e| serde_json::from_str::<serde_json::Value>(&drop_trailing_commas(&text)).map_err(|_| e))
-                .map(|j| from_json(&j))
+            serde_json::from_str::<Ordered>(&text)
+                .or_else(|e| serde_json::from_str::<Ordered>(&drop_trailing_commas(&text)).map_err(|_| e))
+                .map(|j| j.0)
                 .map_err(|e| MError::new("DataFormat.Error", format!("We found extra characters at the end of JSON input. ({e})")))
         }
         "Json.FromValue" => Ok(Value::Binary(Rc::new(to_json(v)?.to_string().into_bytes()))),
@@ -585,4 +644,19 @@ fn automatic_project_reads_stay_under_the_local_root() {
         let outside = root.parent().unwrap();
         assert!(local_path(outside.to_str().unwrap()).is_err());
     });
+}
+
+
+#[test]
+fn fill_down_replaces_null_but_keeps_an_empty_csv_field() {
+    let (value, _) = crate::eval_queries(
+        r#"let
+            Csv = Csv.Document(Text.ToBinary("City,Id#(lf)Quito,1#(lf),2")),
+            WithNull = Table.InsertRows(Table.PromoteHeaders(Csv), 1, {[City = null, Id = "3"]})
+        in Table.FillDown(WithNull, {"City"})"#,
+        &[], None,
+    ).unwrap();
+    let table = value.as_table().unwrap();
+    assert_eq!(table.rows.iter().map(|row| row[0].as_text().unwrap()).collect::<Vec<_>>(),
+        vec!["Quito", "Quito", ""]);
 }

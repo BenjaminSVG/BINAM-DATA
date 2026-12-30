@@ -158,6 +158,46 @@ try {
   check(fills.filter((f) => f === "#ff0000").length === 1 && fills.length === 4, "pbix: solo la categoría Sur en rojo", fills);
   check((await vis(pb).textContent()).match(/5[.,]000|5 mil/) !== null, "pbix: se dibuja la línea constante", await vis(pb).textContent());
 
+  // unidades como Desktop 2.161: eje de mil en mil en «mil»; medidor con la unidad propia de cada cifra
+  await fresh();
+  await load("Uni", "Cat,Valor\nA,2800\nB,900");
+  await fresh();
+  const [ue, ug, um] = await p.evaluate(async () => [
+    await put("column", { groups: [C("Uni", "Cat")], values: [AG("Uni", "Valor")] }, { yAxis: { start: 0, end: 3000 } }),
+    await put("gauge", { values: [AG("Uni", "Valor")] }, { gauge: { min: 0, max: 20000, target: 8000 } }, 10),
+    await put("gauge", { values: [AG("Uni", "Valor")] }, { gauge: { min: 0, max: 500000000 } }, 20)]);
+  const txt = async (id) => (await vis(id).locator("svg text").allTextContents()).join("|");
+  check(/1 mil\|2 mil\|3 mil/.test(await txt(ue)), "eje de mil en mil: en miles", await txt(ue));
+  const g = await txt(ug);
+  check(/0[.,]00 mil\|20[.,]00 mil\|3[.,]?700\|8[.,]?000/.test(g), "medidor: extremos en miles, valor y objetivo sin unidad", g);
+  check(/\|3[.,]?700$/.test(await txt(um)), "medidor de cientos de millones: el valor pequeño no se escribe en millones", await txt(um));
+
+  // informes con tema base Fluent2: ejes, leyenda, etiquetas, tabla y segmentación de botones como el PDF de Desktop
+  await load("Flu", "Cat,Valor,Otro\nA,712000,10\nB,551000,143\nC,661000,-87");
+  await load("Peq", "Cat,Valor\nA,20700\nB,200");
+  await fresh();
+  const flu = await p.evaluate(async () => {
+    S.report.pbi = { ...S.report.pbi, baseTheme: { name: "Fluent2-CY26SU08" } };
+    const pbi = async (type, fields, visualType, format, y) => { const id = await put(type, fields, format, y); visual(id).pbi = { visualType }; redrawVisual(visual(id)); await settle(); return id; };
+    const g = { groups: [C("Flu", "Cat")], values: [AG("Flu", "Valor")] };
+    return {
+      line: await pbi("line", g, "lineChart", {}, 0), donut: await pbi("donut", g, "donutChart", { labels: { show: true } }, 9),
+      table: await pbi("table", g, "tableEx", {}, 18), bar: await pbi("bar", { groups: [C("Peq", "Cat")], values: [AG("Peq", "Valor")] }, "barChart", { labels: { show: true } }, 27),
+      slicer: await pbi("slicer", { groups: [C("Flu", "Cat")] }, "advancedSlicerVisual", { title: { show: false }, slicer: { style: "tiles" } }, 36),
+    };
+  });
+  const texts = async (id) => (await vis(id).locator("svg text").allTextContents()).join("|");
+  const ys = await vis(flu.line).evaluate((e) => { const d = [...e.querySelectorAll("svg path, svg polyline")].map((x) => x.getBBox()).sort((a, b) => b.height - a.height)[0]; return [d.height, e.querySelector("svg").getBBox().height]; });
+  check(!/800 mil|0[.,]8 mill/.test(await texts(flu.line)), "línea importada: el eje acaba en el dato", await texts(flu.line));
+  check(ys[0] > ys[1] * 0.5, "línea importada: el trazo ocupa el área", ys);
+  check(/712([.,]0)? ?(mil |mil\b|K)/.test(await texts(flu.donut)), "anillo Fluent2: miles, no millones", await texts(flu.donut));
+  check((await vis(flu.donut).locator(".vlegend .lt").count()) === 0, "anillo Fluent2: leyenda sin título");
+  const tw = await vis(flu.table).evaluate((e) => e.querySelector("table").getBoundingClientRect().width / e.getBoundingClientRect().width);
+  check(tw > 0.9, "tabla Fluent2: las columnas llenan el ancho", tw);
+  check(/20[.,]7 mil|20[.,]7K/.test(await texts(flu.bar)), "etiquetas Fluent2: un decimal con dos cifras enteras", await texts(flu.bar));
+  check((await vis(flu.slicer).locator(".pbi-slicer-header").count()) === 0, "segmentación de botones sin título: sin encabezado");
+  await p.evaluate(() => { delete S.report.pbi.baseTheme; });
+
   check(errors.length === 0, "sin errores de página", errors.slice(0, 5));
 } finally { await b.close(); }
 console.log(`${pass} passed, ${fail} failed`);

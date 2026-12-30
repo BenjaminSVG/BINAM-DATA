@@ -4,7 +4,6 @@ use super::{m_columns, value_json, App};
 use serde_json::{json, Value as Json};
 
 type M = pq_m::Value;
-
 pub(super) struct Context {
     culture: Option<String>,
     queries: Vec<(String, String)>,
@@ -26,6 +25,32 @@ impl Context {
 }
 
 pub(super) fn evaluate(ctx: &Context, m: &str, queries: &[(String, String)], step: Option<&str>) -> Result<(M, Vec<String>), pq_m::MError> {
+    // lo que el aviso de confianza no vio tampoco se ejecuta: al abrir, al actualizar, en vista previa y en la tarea programada
+    in_culture(ctx, || pq_m::with_source_grant(crate::trust::source_grant(m, queries), || pq_m::eval_queries(m, queries, step)))
+}
+
+pub(super) fn evaluate_offline(ctx: &mut Context, index: usize, m: &str) -> Result<(M, Vec<String>), pq_m::MError> {
+    ctx.queries.remove(index);
+    offline(ctx, || pq_m::eval_queries(m, &ctx.queries, None))
+}
+
+/// Evalúa `expression` con la tabla ya cargada bajo el nombre `name`.
+pub(super) fn eval_loaded(ctx: &Context, expression: &str, name: &str, table: M) -> Result<M, pq_m::MError> {
+    offline(ctx, || pq_m::eval_with(expression, vec![(name.to_owned(), table)]))
+}
+
+/// Sin red, scripts ni archivos, y con la referencia cultural del modelo.
+fn offline<T>(ctx: &Context, run: impl FnOnce() -> T) -> T {
+    in_culture(ctx, || pq_m::without_local_access(|| {
+        pq_m::with_network_policy(&pq_m::NetworkPolicy::default(), || {
+            pq_m::lib_script::with_script_policy(&pq_m::lib_script::ScriptPolicy::default(), || {
+                pq_m::with_source_grant(Some(Default::default()), run)
+            })
+        })
+    }))
+}
+
+fn in_culture<T>(ctx: &Context, run: impl FnOnce() -> T) -> T {
     struct Restore(String);
     impl Drop for Restore {
         fn drop(&mut self) { pq_m::culture::set_default(&self.0); }
@@ -35,8 +60,7 @@ pub(super) fn evaluate(ctx: &Context, m: &str, queries: &[(String, String)], ste
         pq_m::culture::set_default(culture);
         previous
     });
-    // lo que el aviso de confianza no vio tampoco se ejecuta: al abrir, al actualizar, en vista previa y en la tarea programada
-    pq_m::with_source_grant(crate::trust::source_grant(m, queries), || pq_m::eval_queries(m, queries, step))
+    run()
 }
 
 #[test]
@@ -47,7 +71,7 @@ fn model_culture_applies_to_calendar_preview_and_refresh_only() {
     app.meta = json!({"culture":"es-MX", "sourceQueryCulture":"en-US"});
     let m = r#"#table({"Day", "Month"}, {{Date.DayOfWeekName(#date(2024,1,1)), Date.MonthName(#date(2024,1,1))}})"#;
     assert_eq!(run(&Context::new(&app), &json!({"m":m})).unwrap()["rows"][0], json!(["Monday", "January"]));
-    let columns = evaluate_table(&Context::for_load(&app), m).unwrap();
+    let (columns, _) = evaluate_table(&Context::for_load(&app), m).unwrap();
     assert_eq!(columns[0].1[0], dax_eval::Value::Str("Monday".into()));
     assert_eq!(columns[1].1[0], dax_eval::Value::Str("January".into()));
     assert_eq!(pq_m::culture::default_name(), "es-MX");
@@ -78,15 +102,49 @@ fn scope<'a>(ctx: &'a Context, j: &Json) -> std::borrow::Cow<'a, [(String, Strin
     }
 }
 
-pub(super) type TableResult = Result<Vec<(String, Vec<dax_eval::Value>)>, String>;
+/// Columnas listas para el modelo y el número de celdas que quedaron en blanco por un error de conversión.
+pub(super) type TableResult = Result<(Vec<(String, Vec<dax_eval::Value>)>, usize), String>;
+
+pub(super) const NO_COLUMNS: &str = "la consulta no devuelve ninguna columna; se conservan los datos cargados";
 
 pub(super) fn evaluate_table(ctx: &Context, m: &str) -> TableResult {
     let (value, _) = evaluate(ctx, m, &ctx.queries, None).map_err(|e| e.to_string())?;
-    let columns = m_columns(&value)?;
-    if columns.is_empty() {
-        return Err("la consulta no devuelve ninguna columna; se conservan los datos cargados".to_string());
+    let mut columns = m_columns(&value)?;
+    let mut errors = 0;
+    if let M::Table(t) = &value {
+        errors = t.rows.iter().flatten().filter(|v| matches!(v.strip(), M::Err(_))).count();
+        // como Desktop, una columna anidada sin expandir (tabla, lista o registro) no llega al modelo
+        let structured = |i: usize| {
+            let mut cells = t.rows.iter().map(|r| r[i].strip()).filter(|v| !matches!(v, M::Null | M::Err(_))).peekable();
+            cells.peek().is_some() && cells.all(|v| matches!(v, M::Table(_) | M::List(_) | M::Record(_)))
+        };
+        let mut i = 0;
+        columns.retain(|_| {
+            i += 1;
+            !structured(i - 1)
+        });
     }
-    Ok(columns)
+    if columns.is_empty() {
+        return Err(NO_COLUMNS.to_string());
+    }
+    unique_names(&mut columns);
+    Ok((columns, errors))
+}
+
+/// El modelo no distingue mayúsculas en los nombres: «Total» y «total» pasan a «Total» y «total_1», y un nombre vacío a «ColumnN».
+fn unique_names(columns: &mut [(String, Vec<dax_eval::Value>)]) {
+    let mut taken = std::collections::HashSet::new();
+    for (i, (name, _)) in columns.iter_mut().enumerate() {
+        if name.is_empty() {
+            *name = format!("Column{}", i + 1);
+        }
+        let base = name.clone();
+        let mut k = 0;
+        while !taken.insert(name.to_lowercase()) {
+            k += 1;
+            *name = format!("{base}_{k}");
+        }
+    }
 }
 
 #[test]
@@ -139,7 +197,7 @@ fn with_hint(e: &pq_m::MError) -> String {
     }
 }
 
-fn cell(v: &M) -> Json {
+pub(super) fn cell(v: &M) -> Json {
     match v.strip() {
         M::Null => Json::Null,
         M::Bool(b) => json!(b),

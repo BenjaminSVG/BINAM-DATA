@@ -98,12 +98,48 @@ fn visual_query_orders_accented_categories() {
     );
 }
 
+#[test]
+fn visual_sum_groups_sparse_fact_rows_when_dimension_product_exceeds_limit() {
+    let mut model = Model::empty();
+    let keys: Vec<_> = (1..=1500).map(Value::Int).collect();
+    for name in ["Clientes", "Productos"] {
+        model.tables.push(Table { name: name.into(), cols: vec![("ID".into(), keys.clone())] });
+    }
+    model.tables.push(Table {
+        name: "Ventas".into(),
+        cols: vec![
+            ("Cliente".into(), vec![Value::Int(1), Value::Int(1), Value::Int(2)]),
+            ("Producto".into(), vec![Value::Int(5), Value::Int(5), Value::Int(9)]),
+            ("Importe".into(), vec![Value::Int(10), Value::Int(20), Value::Int(40)]),
+        ],
+    });
+    for (fk, table) in [("Cliente", "Clientes"), ("Producto", "Productos")] {
+        model.add_relationship(("Ventas".into(), fk.into()), (table.into(), "ID".into())).unwrap();
+    }
+    model.set_measure("Total", "Ventas", "SUM(Ventas[Importe])");
+    let mut q = Query {
+        groups: vec![("Clientes".into(), "ID".into()), ("Productos".into(), "ID".into())],
+        measures: vec![("Total".into(), "[Total]".into(), "Ventas".into())],
+        ..Query::default()
+    };
+    let expected = vec![
+        vec![Value::Int(1), Value::Int(5), Value::Int(30)],
+        vec![Value::Int(2), Value::Int(9), Value::Int(40)],
+    ];
+    assert_eq!(model.query(&q).unwrap().rows, expected);
+    q.filters = vec![("Ventas".into(), "Importe".into(), vec![Value::Int(40)])];
+    assert_eq!(model.query(&q).unwrap().rows, expected[1..]);
+    q.filters.clear();
+    q.measures.push(("Literal".into(), "1".into(), "Ventas".into()));
+    assert!(model.query(&q).unwrap_err().0.contains("Demasiadas combinaciones"));
+}
+
 fn same(v: &Value, j: &Json) -> bool {
     match (v, j) {
         (Value::Blank, Json::Null) => true,
         (Value::Int(a), Json::Number(b)) if b.is_i64() => b.as_i64() == Some(*a),
         (Value::Int(a), Json::Number(b)) => b.as_f64() == Some(*a as f64),
-        (Value::Num(a), Json::Number(b)) => {
+        (Value::Num(a) | Value::Currency(a), Json::Number(b)) => {
             let b = b.as_f64().unwrap();
             (a - b).abs() <= 1e-9 * b.abs().max(1.0)
         }

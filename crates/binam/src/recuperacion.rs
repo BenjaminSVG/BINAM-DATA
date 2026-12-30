@@ -1,4 +1,4 @@
-use crate::{pbix::OriginalPackage, App};
+use crate::{pbix::OriginalPackage, proteccion::es_protegido, App};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -14,6 +14,9 @@ struct Estado {
     original: bool,
     lecturas: Option<Lecturas>,
     archivo: Option<Archivo>,
+    /// Informe protegido: la interfaz (que lleva consultas) viaja cifrada y `interfaz` queda vacía.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cifrada: Option<Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,13 +85,13 @@ fn leer_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<T> {
     ))?)
 }
 
-fn leer(ruta: &Path) -> io::Result<(Estado, Value, Option<Original>)> {
+fn leer(ruta: &Path) -> io::Result<(Estado, Value, Option<Value>)> {
     let estado: Estado = leer_json(&ruta.join("estado.json"))?;
     if estado.esquema != 1 || !estado.interfaz.is_object() {
         return Err(io::Error::other("Formato de recuperación inválido."));
     }
     let proyecto: Value = leer_json(&ruta.join("proyecto.binam"))?;
-    if !proyecto["tables"].is_object() || !proyecto["report"].is_object() {
+    if !es_protegido(&proyecto) && (!proyecto["tables"].is_object() || !proyecto["report"].is_object()) {
         return Err(io::Error::other("Proyecto de recuperación inválido."));
     }
     let original = estado
@@ -114,20 +117,29 @@ fn guardar_en(base: &Path, app: &mut App, mut interfaz: Value, archivo: Option<A
     let id = format!("{:032x}", u128::from_be_bytes(nonce));
     let temporal = base.join(format!("{id}.tmp"));
     fs::create_dir(&temporal)?;
+    let proteccion = app.proteccion.clone();
+    // informe protegido: cada parte se sella antes de tocar el disco
+    let sellar = |valor: Value| -> io::Result<Value> {
+        match &proteccion {
+            Some(p) => Ok(serde_json::from_str(&p.sellar(&valor).map_err(io::Error::other)?)?),
+            None => Ok(valor),
+        }
+    };
     let resultado = (|| {
-        guardar_json(&temporal.join("proyecto.binam"), &app.project_json())?;
+        guardar_json(&temporal.join("proyecto.binam"), &sellar(app.project_json())?)?;
         let huella = app.model_fingerprint();
         let original = app.original_pbix.as_ref();
         if let Some(original) = original {
             guardar_json(
                 &temporal.join("original.json"),
-                &serde_json::json!({
+                &sellar(serde_json::json!({
                     "report": original.report, "layout_parts": original.layout_parts,
                     "connections": original.connections, "zip": original.zip,
                     "modelo_coincidia": original.model_fp == huella,
-                }),
+                }))?,
             )?;
         }
+        let cifrada = proteccion.is_some().then(|| sellar(std::mem::replace(&mut interfaz, serde_json::json!({})))).transpose()?;
         guardar_json(
             &temporal.join("estado.json"),
             &Estado {
@@ -135,6 +147,7 @@ fn guardar_en(base: &Path, app: &mut App, mut interfaz: Value, archivo: Option<A
                 interfaz,
                 original: original.is_some(),
                 archivo,
+                cifrada,
                 lecturas: Some(Lecturas { pendientes: app.pending_reads.clone() }),
             },
         )?;
@@ -147,12 +160,24 @@ fn guardar_en(base: &Path, app: &mut App, mut interfaz: Value, archivo: Option<A
     resultado.map(|()| id)
 }
 
-pub fn restaurar(app: &mut App, id: &str) -> io::Result<Value> {
-    restaurar_de(app, &carpeta(id)?)
+/// Con un informe protegido y sin contraseña devuelve `{status: "pending_password"}` y no cambia nada.
+pub fn restaurar(app: &mut App, id: &str, password: Option<&str>) -> io::Result<Value> {
+    restaurar_de(app, &carpeta(id)?, password)
 }
 
-fn restaurar_de(app: &mut App, ruta: &Path) -> io::Result<Value> {
-    let (estado, proyecto, original) = leer(ruta)?;
+fn restaurar_de(app: &mut App, ruta: &Path, password: Option<&str>) -> io::Result<Value> {
+    let (mut estado, mut proyecto, mut original) = leer(ruta)?;
+    let mut proteccion = None;
+    if es_protegido(&proyecto) {
+        let Some(password) = password else { return Ok(serde_json::json!({ "status": "pending_password" })) };
+        let descifrar = |v: &Value| crate::proteccion::abrir(v, password).map_err(io::Error::other);
+        let (claro, p) = descifrar(&proyecto)?;
+        proyecto = claro;
+        original = original.map(|v| descifrar(&v).map(|r| r.0)).transpose()?;
+        estado.interfaz = descifrar(estado.cifrada.as_ref().unwrap_or(&Value::Null))?.0;
+        proteccion = Some(std::sync::Arc::new(p));
+    }
+    let original: Option<Original> = original.map(serde_json::from_value).transpose()?;
     let mut restaurada = App::new();
     restaurada.local = app.local;
     restaurada.dq.set_ttl(crate::dq::load_ttl());
@@ -160,6 +185,7 @@ fn restaurar_de(app: &mut App, ruta: &Path) -> io::Result<Value> {
     restaurada
         .open_project(&proyecto)
         .map_err(io::Error::other)?;
+    restaurada.proteccion = proteccion;
     restaurada.pending_reads = match estado.lecturas {
         Some(lecturas) => lecturas.pendientes,
         None => {
@@ -293,7 +319,7 @@ fn copia_ediciones_y_partes_sin_escribir_el_documento() {
     })).unwrap();
     let ruta = base.join(id);
     let mut nueva = App::new();
-    assert_eq!(restaurar_de(&mut nueva, &ruta).unwrap(), interfaz);
+    assert_eq!(restaurar_de(&mut nueva, &ruta, None).unwrap(), interfaz);
     assert_eq!(
         nueva.project_json()["report"]["pages"][0]["visuals"][0]["x"],
         96
@@ -307,14 +333,52 @@ fn copia_ediciones_y_partes_sin_escribir_el_documento() {
     assert_eq!(fs::read(&documento).unwrap(), original);
     let id_sin_archivo = guardar_en(&base, &mut App::new(), json!({"file": documento, "seen": "huella de la página"}), None).unwrap();
     assert_eq!(
-        restaurar_de(&mut nueva, &base.join(id_sin_archivo)).unwrap()["file"],
+        restaurar_de(&mut nueva, &base.join(id_sin_archivo), None).unwrap()["file"],
         Value::Null
     );
     fs::write(ruta.join("estado.json"), "dañado").unwrap();
     let antes = nueva.project_json();
-    assert!(restaurar_de(&mut nueva, &ruta).is_err());
+    assert!(restaurar_de(&mut nueva, &ruta, None).is_err());
     assert_eq!(nueva.project_json(), antes);
     assert!(ruta.exists());
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn informe_protegido_no_deja_texto_en_claro_y_pide_la_contrasena() {
+    use serde_json::json;
+    let base = std::env::temp_dir().join(format!("binam-recuperacion-cifrada-{}", crate::pbip::temp_stamp()));
+    let mut app = App::new();
+    app.local = true;
+    app.load_sample();
+    let clave = "contraseña de recuperación";
+    let home = app.model.tables[0].name.clone();
+    app.model.set_measure("SECRETOMEDIDA", &home, "123");
+    app.original_pbix = Some(OriginalPackage {
+        report: json!({ "nota": "SECRETOORIGINAL" }),
+        layout_parts: vec![("SECRETOPARTE".into(), vec![1])],
+        connections: None,
+        zip: Default::default(),
+        model_fp: app.model_fingerprint(),
+    });
+    let cuerpo = json!({ "contrasena": clave }).to_string();
+    assert_eq!(app.handle("POST", "/api/proteccion", cuerpo.as_bytes()).status, 200);
+    let interfaz = json!({ "pq": { "list": [{ "m": "SECRETOCONSULTA" }] } });
+    let ruta = base.join(guardar_en(&base, &mut app, interfaz.clone(), None).unwrap());
+    let mut archivos = 0;
+    for entrada in fs::read_dir(&ruta).unwrap() {
+        let texto = fs::read_to_string(entrada.unwrap().path()).unwrap();
+        assert!(!texto.contains("SECRETO") && !texto.contains(clave), "{texto:.200}");
+        archivos += 1;
+    }
+    assert_eq!(archivos, 3, "sin temporales sueltos");
+
+    let mut nueva = App::new();
+    assert_eq!(restaurar_de(&mut nueva, &ruta, None).unwrap()["status"], "pending_password");
+    assert!(restaurar_de(&mut nueva, &ruta, Some("otra contraseña larga")).is_err());
+    assert!(nueva.proteccion.is_none() && !nueva.project_json()["measures"]["SECRETOMEDIDA"].is_object());
+    assert_eq!(restaurar_de(&mut nueva, &ruta, Some(clave)).unwrap()["pq"], interfaz["pq"]);
+    assert!(nueva.proteccion.is_some() && nueva.project_json()["measures"]["SECRETOMEDIDA"].is_object());
     fs::remove_dir_all(base).unwrap();
 }
 
@@ -337,7 +401,7 @@ fn restaurar_conserva_el_permiso_pendiente_de_refresh() {
     let id = guardar_en(&base, &mut app, serde_json::json!({}), None).unwrap();
     let ruta = base.join(id);
     let mut restaurada = App::new();
-    restaurar_de(&mut restaurada, &ruta).unwrap();
+    restaurar_de(&mut restaurada, &ruta, None).unwrap();
     assert_eq!(restaurada.pending_reads, Some(pendientes));
     assert_eq!(restaurada.handle("POST", "/api/refresh", b"{}").status, 409);
 
@@ -345,12 +409,12 @@ fn restaurar_conserva_el_permiso_pendiente_de_refresh() {
     let mut antiguo: Value = leer_json(&estado).unwrap();
     antiguo.as_object_mut().unwrap().remove("lecturas");
     fs::write(estado, antiguo.to_string()).unwrap();
-    restaurar_de(&mut restaurada, &ruta).unwrap();
+    restaurar_de(&mut restaurada, &ruta, None).unwrap();
     assert_eq!(restaurada.handle("POST", "/api/refresh", b"{}").status, 409);
 
     app.pending_reads = None;
     let id = guardar_en(&base, &mut app, serde_json::json!({}), None).unwrap();
-    restaurar_de(&mut restaurada, &base.join(id)).unwrap();
+    restaurar_de(&mut restaurada, &base.join(id), None).unwrap();
     assert!(restaurada.pending_reads.is_none());
     fs::remove_dir_all(base).unwrap();
 }

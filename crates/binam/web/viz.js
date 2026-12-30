@@ -30,35 +30,63 @@ const VZ = {
 const fin = (x, d = 0) => (Number.isFinite(x) ? x : d);
 const tx = (x, y, s, o = {}) => svg("text", { x: fin(x), y: fin(y), "text-anchor": o.a || "start", "font-size": o.fs || 11, fill: o.c || INK, ...(o.family ? { "font-family": o.family } : {}), ...(o.w ? { "font-weight": o.w } : {}), ...(o.r ? { transform: `rotate(${o.r} ${fin(x)} ${fin(y)})` } : {}), ...(o.cls ? { class: o.cls } : {}) }, s);
 const dimmed = (v, c) => S.cross?.vid === v.id && !S.cross.values.includes(c);
-const noData = (body) => body.append(h("p", { class: "muted" }, "Sin datos para mostrar."));
+const noData = (body) => body.append(h("p", { class: "muted" }, tr("Sin datos para mostrar.")));
 const num0 = (x) => { const y = parseFloat(x); return Number.isFinite(y) ? y : null; };
 const DASH = { solid: "", dashed: "6 4", dotted: "2 3" };
 
 /* ---------- tooltip ---------- */
 const TIP = {
   el: null,
+  pointer: null,
+  blocked: null,
+  canShow(e) {
+    if (e.buttons || (this.blocked?.[0] === e.clientX && this.blocked?.[1] === e.clientY)) return false;
+    this.blocked = null;
+    return true;
+  },
   // rows: [nombre, valor, color, esCategoria]; el encabezado sobra solo si la fila de la categoría ya lo dice
   show(e, head, rows, drill) {
+    if (!this.canShow(e)) return;
     if (!this.el) { this.el = h("div", { class: "vtip", role: "tooltip" }); document.body.append(this.el); }
     this.el.replaceChildren(...[head && !rows.some(([, val, , cat]) => cat && String(val) === String(head)) ? h("div", { class: "th" }, head) : null, ...rows.map(([n, val, c]) => h("div", { class: "tr" }, c ? h("i", { style: `background:${c}` }) : null, h("span", {}, n), h("b", {}, val))), drill ? h("div", { class: "tf" }, h("i", {}, "↓"), "Explorar en profundidad") : null].filter(Boolean)); // pie medido en Desktop (tip_bar.png)
     this.el.style.display = "block"; this.move(e);
   },
   move(e) {
-    if (!this.el) return;
+    if (!this.el || this.el.style.display === "none") return;
     const w = this.el.offsetWidth, hh = this.el.offsetHeight;
     this.el.style.left = Math.max(4, Math.min(e.clientX + 13, innerWidth - w - 6)) + "px";
     this.el.style.top = Math.max(4, Math.min(e.clientY - 16, innerHeight - hh - 6)) + "px";
   },
   showNode(e, node) {
+    if (!this.canShow(e)) return;
     if (!this.el) { this.el = h("div", { class: "vtip", role: "tooltip" }); document.body.append(this.el); }
     this.el.replaceChildren(node); this.el.style.display = "block"; this.move(e);
   },
   hide() { if (this.el) this.el.style.display = "none"; },
+  redraw() {
+    // El nodo nuevo puede recibir mouseenter aunque el puntero siga en el mismo sitio.
+    this.blocked = this.pointer;
+    this.hide();
+  },
 };
+addEventListener("mousemove", (e) => {
+  if (TIP.pointer?.[0] === e.clientX && TIP.pointer?.[1] === e.clientY) return;
+  TIP.pointer = [e.clientX, e.clientY];
+  TIP.blocked = null;
+}, true);
 function tip(v, node, fn) {
   if (!fo(v, "tooltip", "show")) return node;
-  node.addEventListener("mouseenter", (e) => { const t = fn(e); if (!t) return; const pg = fo(v, "tooltip", "page"); if (pg && window.M5 && M5.pageTip(e, v, pg, t[0])) return; TIP.show(e, t[0], v._panelTip ? [v._panelTip, ...t[1]] : t[1], !!(window.M5 && M5.hasHier && M5.hasHier(v))); });
-  node.addEventListener("mousemove", (e) => TIP.move(e));
+  let pending = false;
+  const show = (e) => {
+    pending = !TIP.canShow(e);
+    if (pending) return;
+    const t = fn(e); if (!t) return;
+    const pg = fo(v, "tooltip", "page");
+    if (pg && window.M5 && M5.pageTip(e, v, pg, t[0])) return;
+    TIP.show(e, t[0], v._panelTip ? [v._panelTip, ...t[1]] : t[1], !!(window.M5 && M5.hasHier && M5.hasHier(v)));
+  };
+  node.addEventListener("mouseenter", show);
+  node.addEventListener("mousemove", (e) => pending ? show(e) : TIP.move(e));
   node.addEventListener("mouseleave", () => TIP.hide());
   return node;
 }
@@ -87,7 +115,7 @@ function shell(v, body, items) {
   const lg = show ? h("div", { class: "vlegend " + (pos === "left" || pos === "right" ? "side" : "line"), style: `font-size:${fs}px;color:${fo(v, "legend", "color")}` }, items.map((it) => h("span", { class: "li", title: it.name }, h("i", { style: `background:${it.color}` }), String(it.name)))) : null;
   // Desktop escribe delante el nombre del campo de la leyenda (notes/68 R132)
   const lf = v.type === "waterfall" ? null : (round || v.type === "treemap" ? v.fields.groups?.[0] : v.fields.series?.[0]);
-  const lt = lf && pbiSetting(v, "legend", "showTitle") !== false ? pbiSetting(v, "legend", "titleText") || lf.column : "";
+  const lt = lf && (pbiSetting(v, "legend", "showTitle") ?? !(v.pbi?.visualType && fluentReport())) !== false ? pbiSetting(v, "legend", "titleText") || lf.column : "";
   if (lg && lt) lg.prepend(h("b", { class: "lt" }, lt));
   if (lg) {
     if (v.pbi?.visualType) lg.classList.add("pbi-legend");
@@ -98,6 +126,7 @@ function shell(v, body, items) {
     }
     if (/center$/i.test(configured || savedPos || "")) lg.classList.add("legend-centered");
     if (round) lg.classList.add("round");
+    if (round && v.pbi?.visualType && fluentReport() && /^right$/i.test(configured || savedPos || "")) lg.classList.add("legend-top");
     lg.style.fontFamily = pbiFontFamily(fo(v, "legend", "fontFamily")) || "";
   }
   const holder = h("div", { class: "vholder" });
@@ -113,12 +142,15 @@ function frame(v, body, o) {
   const minSlot = hz ? Math.max(20, fo(v, catSec, "fontSize") * 1.6) : 0;
   /* columnas de texto: cada categoría conserva 20 px como mínimo y el resto se alcanza desplazando; el eje de valores queda fijo */
   const g0 = v.fields.groups?.[0], scrollX = !hz && !!o.scrollX && !!g0 && !["date", "number"].includes(colType(g0.table, g0.column)) && fo(v, catSec, "show") && n * 20 > sh.W - 60; // sin eje de categorías (minigráficos) Desktop no desplaza (notes/68 R63)
-  const H = scrollX ? sh.H - 16 : minSlot ? Math.max(sh.H, n * minSlot + 64) : sh.H;
+  // con el eje de valores oculto no hace falta reservarle sitio: Desktop enseña las 5 barras donde caben
+  const reserva = fo(v, valSec, "show") || fo(v, valSec, "showTitle") ? 64 : 16;
+  const H = scrollX ? sh.H - 16 : minSlot ? Math.max(sh.H, n * minSlot + reserva) : sh.H;
   const scroll = H > sh.H, W = scrollX ? n * 20 + 70 : scroll ? sh.W - 16 : sh.W;
   const vfs = fo(v, valSec, "fontSize"), cfs = fo(v, catSec, "fontSize"), vcol = fo(v, valSec, "color"), ccol = fo(v, catSec, "color"), showV = fo(v, valSec, "show"), showC = fo(v, catSec, "show");
   const y2fs = o.y2 ? fo(v, "y2Axis", "fontSize") : vfs;
   const vt = { fs: vfs, c: vcol, family: pbiFontFamily(fo(v, valSec, "fontFamily")) };
   const ct = { fs: cfs, c: ccol, family: pbiFontFamily(fo(v, catSec, "fontFamily")) };
+  const importedLine = v.pbi?.visualType === "lineChart", importedScatter = v.pbi?.visualType === "scatterChart", loose = importedLine || importedScatter;
   const scale = (lo, hi, count, sec_) => {
     const sc = VZ.nice(lo, hi, count);
     let a = num0(fo(v, sec_, "start")), b = num0(fo(v, sec_, "end"));
@@ -127,19 +159,20 @@ function frame(v, body, o) {
     else if (a != null && b == null && a >= sc.hi) a = null;
     else if (b != null && a == null && b <= sc.lo) b = null;
     if (o.tightDomain && sec_ === valSec && hi > lo) { sc.lo = lo; sc.hi = hi; }
+    // Desktop no alarga el eje de valores de líneas y dispersión hasta la marca siguiente: acaba en el dato; sin eje visible, también empieza en él
+    if (loose && sec_ === valSec && hi > lo && a == null && b == null && !o.tightDomain && !fo(v, "labels", "show")) { sc.hi = hi; if (!showV) sc.lo = lo; }
     if (a != null) sc.lo = a;
     if (b != null) sc.hi = b;
     if (!(sc.hi > sc.lo)) sc.hi = sc.lo + 1;
     if (a != null || b != null) { const t = VZ.nice(sc.lo, sc.hi, count); sc.ticks = t.ticks; sc.step = t.step; }
     sc.ticks = sc.ticks.filter((t) => t >= sc.lo - sc.step * 1e-6 && t <= sc.hi + sc.step * 1e-6);
-    if (sc.ticks.length < 2) sc.ticks = [sc.lo, sc.hi];
+    if (sc.ticks.length < (loose ? 1 : 2)) sc.ticks = [sc.lo, sc.hi];
     return sc;
   };
-  const importedLine = v.pbi?.visualType === "lineChart";
-  const ticks = Math.max(2, Math.floor(hz ? W / 90 : importedLine ? Math.min(4, H / 60) : H / 70)); // Desktop usa pocas marcas (notes/68 R129)
+  const ticks = hz ? Math.max(2, Math.floor(W / 90)) : loose ? Math.max(1, Math.floor(H / 100)) : Math.max(2, Math.floor(H / 70)); // Desktop usa pocas marcas (notes/68 R129)
   const sc = scale(o.lo, o.hi, ticks, valSec), lo = sc.lo, hi = sc.hi;
   const vtl = o.tickFmt ? sc.ticks.map((t) => o.tickFmt(t)) : axisLabels(v, valSec, sc, o.valFormat ?? o.valName, o.valField), vw = Math.max(0, ...vtl.map((s) => VZ.tw(s, vfs)));
-  const xs = o.xnum ? scale(o.xnum.lo, o.xnum.hi, Math.max(2, Math.floor(W / 90)), "xAxis") : null, xtl = xs ? axisLabels(v, "xAxis", xs, o.catName, v.fields.x?.[0]) : [];
+  const xs = o.xnum ? scale(o.xnum.lo, o.xnum.hi, Math.max(2, Math.floor(W / (importedScatter ? 150 : 90))), "xAxis") : null, xtl = xs ? axisLabels(v, "xAxis", xs, o.catName, v.fields.x?.[0]) : [];
   const ttl = (sec_, dflt) => (fo(v, sec_, "showTitle") ? fo(v, sec_, "titleText") || dflt || "" : "");
   const vT = ttl(valSec, o.valName), cT = ttl(catSec, o.catName);
   const y2 = o.y2 ? scale(o.y2.lo, o.y2.hi, Math.max(2, Math.floor(H / 44)), "y2Axis") : null, y2tl = y2 ? axisLabels(v, "y2Axis", y2, o.y2.name, v.fields.y2?.[0]) : [];
@@ -147,7 +180,7 @@ function frame(v, body, o) {
   const hideY = o.importedBars && !hz && !showV && !vT;
   const importedHorizontal = o.importedBars && hz;
   let pl = hideY ? 24 : importedHorizontal ? 16 : 8, pr = (importedHorizontal || hideY ? 24 : 12) + (o.padR || 0),
-    pt = (importedHorizontal ? 20 : 8) + (o.padT || 0), pb = (importedHorizontal ? 12 : 6) + (o.padB || 0), catW = 0, labs = cats.map(bl), rot = 0, step = 1;
+    pt = (importedHorizontal ? 20 : 8) + (o.padT || 0), pb = (importedHorizontal ? 12 : 6) + (o.padB || 0), catW = 0, labs = cats.map(c => c == null ? bl(c) : displayDate(c, modelFmtString(o.catName, v.fields.groups[0]))), rot = 0, step = 1;
   let widths;
   if (hz) {
     widths = labs.map((c) => VZ.tw(c, cfs));
@@ -168,7 +201,7 @@ function frame(v, body, o) {
     if (showC && !xs) {
       const slot = (W - pl - pr) / n, mw = Math.max(0, ...labs.map((c) => VZ.tw(c, cfs)));
       if (mw > slot * 0.94) {
-        rot = -40; labs = labs.map((c) => VZ.cut(c, 120, cfs)); step = Math.max(1, Math.ceil((cfs * 1.4) / slot)); // Desktop las gira y las enseña enteras (notes/68 R130)
+        rot = importedLine && v._panelTip ? -90 : -40; labs = labs.map((c) => VZ.cut(c, 120, cfs)); step = Math.max(1, Math.ceil((cfs * 1.4) / slot)); // Desktop las gira y las enseña enteras (notes/68 R130)
       }
       lh = rot === -90 ? Math.max(0, ...labs.map((c) => VZ.tw(c, cfs))) + 8 : rot ? Math.min(100, Math.max(0, ...labs.map((c) => VZ.tw(c, cfs))) * 0.66 + 10) : cfs + 8;
     } else if (showC && xs) lh = cfs + 8;
@@ -194,7 +227,7 @@ function frame(v, body, o) {
   const slot = (hz ? B - T : R - L) / n, band = (i) => (hz ? T : L) + i * slot, center = (i) => band(i) + slot / 2;
   if (fo(v, "plotarea", "show")) s.append(svg("rect", { class: "plotbg", x: L, y: T, width: R - L, height: B - T, fill: fo(v, "plotarea", "color"), "fill-opacity": 1 - (+fo(v, "plotarea", "transparency") || 0) / 100 }));
   const gridOn = fo(v, "grid", "show") && !o.hideGrid, gc = fo(v, "grid", "color"), gw = fo(v, "grid", "width");
-  const gridDash = DASH[fo(v, "grid", "style") || (importedLine ? "dotted" : "solid")];
+  const gridDash = DASH[fo(v, "grid", "style") || (loose ? "dotted" : "solid")];
   sc.ticks.forEach((t, i) => {
     const p = V(t);
     if (gridOn) s.append(svg("line", { ...(hz ? { x1: p, x2: p, y1: T, y2: B } : { x1: L, x2: R, y1: p, y2: p }),
@@ -203,12 +236,12 @@ function frame(v, body, o) {
   });
   if (xs) xs.ticks.forEach((t, i) => {
     const p = X(t);
-    if (gridOn) s.append(svg("line", { x1: p, x2: p, y1: T, y2: B, stroke: gc, "stroke-width": gw }));
+    if (gridOn) s.append(svg("line", { x1: p, x2: p, y1: T, y2: B, stroke: gc, "stroke-width": gw, ...(importedScatter ? { "stroke-dasharray": gridDash } : {}) }));
     if (showC) s.append(tx(p, B + cfs + 4, xtl[i], { ...ct, a: "middle" }));
   });
   if (y2) y2.ticks.forEach((t, i) => fo(v, "y2Axis", "show") && s.append(tx(R + 6, V2(t) + y2fs * 0.35, y2tl[i], { a: "start", fs: y2fs, c: fo(v, "y2Axis", "color") })));
   const z = V(Math.min(Math.max(0, lo), hi));
-  if (!importedLine && (!o.importedBars || showV)) s.append(svg("line", hz ? { x1: z, x2: z, y1: T, y2: B, stroke: "#b3b0ad" } : { x1: L, x2: R, y1: z, y2: z, stroke: "#b3b0ad" }));
+  if (!loose && (!o.importedBars || showV)) s.append(svg("line", hz ? { x1: z, x2: z, y1: T, y2: B, stroke: "#b3b0ad" } : { x1: L, x2: R, y1: z, y2: z, stroke: "#b3b0ad" }));
   if (showC && !xs) {
     const stepH = hz ? Math.max(1, Math.ceil((cfs * 1.3) / slot)) : step;
     const chosen = (i) => (S.cross?.vid === v.id && S.cross.values.includes(cats[i]) ? { w: 700 } : {}); // la categoría elegida, en negrita (girada o no)
@@ -278,7 +311,7 @@ function zoomCats(v, m) {
 function zoomUI(v, body) {
   if (!fo(v, "zoom", "show") || !v._zn) return;
   const set = () => { v.format.zoom = { ...v.format.zoom, from: Math.min(+r0.value, +r1.value - 1), to: Math.max(+r1.value, +r0.value + 1) }; saveReport(); redrawVisual(v); };
-  const r0 = h("input", { type: "range", min: 0, max: 100, value: fo(v, "zoom", "from"), "aria-label": "Zoom: inicio", onchange: set }), r1 = h("input", { type: "range", min: 0, max: 100, value: fo(v, "zoom", "to"), "aria-label": "Zoom: fin", onchange: set });
+  const r0 = h("input", { type: "range", min: 0, max: 100, value: fo(v, "zoom", "from"), "aria-label": tr("Zoom: inicio"), onchange: set }), r1 = h("input", { type: "range", min: 0, max: 100, value: fo(v, "zoom", "to"), "aria-label": tr("Zoom: fin"), onchange: set });
   body.style.position = "relative";
   body.append(h("div", { class: "zoomsl", style: "--zc:" + fo(v, "zoom", "color") }, h("div", { class: "zt" }), r0, r1));
 }
@@ -328,7 +361,7 @@ function trendFc(v, f, m, an, sLine, geom) {
     const top = pts.map(([i, y, w]) => [f.center(i), Y(y + w)]), bot = pts.map(([i, y, w]) => [f.center(i), Y(y - w)]).reverse();
     f.g.append(svg("polygon", { points: [...top, ...bot].map((p) => p.join(",")).join(" "), fill: col, "fill-opacity": Math.min(0.6, op), class: "fcband", "pointer-events": "none" }));
     f.g.append(svg("polyline", { points: pts.map(([i, y]) => f.center(i) + "," + Y(y)).join(" "), fill: "none", stroke: col, "stroke-width": 2, "stroke-dasharray": "5 3", class: "fcline", "data-ref": "a_fc", "pointer-events": "none" }));
-    const [li, ly] = pts[pts.length - 1], t = tx(f.center(li), Y(ly) - 7, "Previsión: " + fv(v, ly), { a: "end", fs: 10.5, c: col, w: 600 }); t.setAttribute("class", "reflabel"); f.gl.append(t);
+    const [li, ly] = pts[pts.length - 1], t = tx(f.center(li), Y(ly) - 7, tr("Previsión: ") + fv(v, ly), { a: "end", fs: 10.5, c: col, w: 600 }); t.setAttribute("class", "reflabel"); f.gl.append(t);
   }
 }
 function anomalies(v, f, g, s, pts) {
@@ -341,7 +374,7 @@ function anomalies(v, f, g, s, pts) {
     const z = (s.values[i] - mu) / sd;
     if (Math.abs(z) < k) return;
     const c = svg("circle", { cx: p[0], cy: p[1], r: 8, fill: "none", stroke: fo(v, "a_anom", "color"), "stroke-width": 2, class: "anomaly" });
-    tip(v, c, () => ["Anomalía", [[s.name, fv(v, s.values[i], s.name), fo(v, "a_anom", "color")], ["Desviación", (z >= 0 ? "+" : "") + dec1(z) + " σ"]]]);
+    tip(v, c, () => [tr("Anomalía"), [[s.name, fv(v, s.values[i], s.name), fo(v, "a_anom", "color")], [tr("Desviación"), (z >= 0 ? "+" : "") + dec1(z) + " σ"]]]);
     g.append(c);
   });
 }
@@ -482,7 +515,7 @@ function drawCart(v, body, r, token, hr) {
     if (a === b && x === 0) return;
     const rc = rectOf(i, k, a, b);
     if (!rc) return;
-    const tf = () => [bl(c), [...catRows(v, m, i, s), ...(mode === "pct" ? [["% del total", dec1(share(i, k) * 100) + " %"]] : [])]];
+    const tf = () => [bl(c), [...catRows(v, m, i, s), ...(mode === "pct" ? [[tr("% del total"), dec1(share(i, k) * 100) + " %"]] : [])]];
     const own = m.series.length === 1 ? pointColor(v, bl(c)) : undefined;
     const e = mk(v, g, "rect", { ...rc, fill: grade?.(x) ?? own ?? (vary ? color(v, i, bl(c)) : s.c),...(hlActive ? { "fill-opacity": HL_FADE } : {}) }, c, tf);
     if (!stackBars) errBar(v, f, g, s, x, hz ? rc.y + bw / 2 : rc.x + bw / 2, an);
@@ -515,21 +548,22 @@ function drawCart(v, body, r, token, hr) {
   sLine.forEach((s, k) => {
     const Y = ax(s), kk = sBar.length + k, st = stackArea ? ast : null, idx = sLine.indexOf(s);
     const pts = s.values.map((x, i) => (x == null || !Number.isFinite(x) ? null : [f.center(i), stackArea ? Y(st[i][idx][1]) : Y(x)]));
-    if (geom === "area") {
+    const shadeT = v.format?.shade?.transparency, shadeOp = (d) => (shadeT == null ? d : 1 - shadeT / 100);
+    if (geom === "area" && v.format?.shade?.show !== false) {
       const base = Y(Math.min(Math.max(0, f.lo), f.hi));
       if (stackArea) {
         const top = m.cats.map((_, i) => [f.center(i), Y(st[i][idx][1])]), bot = m.cats.map((_, i) => [f.center(i), Y(st[i][idx][0])]).reverse();
-        g.append(svg("polygon", { points: [...top, ...bot].map((p) => p.join(",")).join(" "), fill: s.c, "fill-opacity": 0.55, class: "mk" }));
+        g.append(svg("polygon", { points: [...top, ...bot].map((p) => p.join(",")).join(" "), fill: s.c, "fill-opacity": shadeOp(0.55), class: "mk" }));
       } else {
         let seg = [];
-        const flush = () => { if (seg.length) g.append(svg("polygon", { points: `${seg[0][0]},${base} ${seg.map((p) => p.join(",")).join(" ")} ${seg[seg.length - 1][0]},${base}`, fill: s.c, "fill-opacity": 0.22, class: "mk" })); seg = []; };
+        const flush = () => { if (seg.length) g.append(svg("polygon", { points: `${seg[0][0]},${base} ${seg.map((p) => p.join(",")).join(" ")} ${seg[seg.length - 1][0]},${base}`, fill: s.c, "fill-opacity": shadeOp(0.22), class: "mk" })); seg = []; };
         pts.forEach((p) => (p ? seg.push(p) : flush())); flush();
       }
     }
     let seg = [];
-    const smooth = pbiSetting(v, "lineStyles", "lineChartType") === "smooth", shade = geom === "line" && pbiSetting(v, "lineStyles", "areaShow") === true;
+    const smooth = pbiSetting(v, "lineStyles", "lineChartType") === "smooth", shade = geom === "line" && (v.format?.shade?.show ?? pbiSetting(v, "lineStyles", "areaShow")) === true;
     const flushL = () => { if (seg.length && (smooth || shade)) {
-      const d = smooth ? VZ.curve(seg) : "M" + seg.map((p) => p.join(",")).join("L"), base = Y(Math.min(Math.max(0, f.lo), f.hi)), alpha = Number(pbiSetting(v, "dataPoint", "transparency"));
+      const d = smooth ? VZ.curve(seg) : "M" + seg.map((p) => p.join(",")).join("L"), base = Y(Math.min(Math.max(0, f.lo), f.hi)), alpha = Number(v.format?.shade?.transparency ?? pbiSetting(v, "dataPoint", "transparency") ?? NaN);
       if (shade) g.append(svg("path", { d: `${d}L${seg.at(-1)[0]},${base}L${seg[0][0]},${base}Z`, fill: s.c, "fill-opacity": Number.isFinite(alpha) ? 1 - alpha / 100 : 0.4, class: "mk" }));
       g.append(svg("path", { d, fill: "none", stroke: s.c, "stroke-width": lw, class: "ln" }));
     } else if (seg.length) g.append(svg("polyline", { points: seg.map((p) => p.join(",")).join(" "), fill: "none", stroke: s.c, "stroke-width": lw, "stroke-linejoin": "round", "stroke-linecap": "round", class: "ln" })); seg = []; };
@@ -542,6 +576,8 @@ function drawCart(v, body, r, token, hr) {
       if (labOn) { const text = fvd(v, s.values[i], s.name, s.fmts && s.fmts[i], "lab", linePeak), w = VZ.tw(text, lfs); if (p[0] - lastX >= w + 6) { lastX = p[0]; gl.append(tx(p[0], p[1] + (lpos === "inside" ? lfs + 6 : lpos === "center" ? lfs * 0.35 : -8), text, { a: "middle", fs: lfs, c: lcol })); } }
     });
     void kk;
+    const end = v.format?.serieslabels?.show && [...pts].reverse().find(Boolean);
+    if (end) gl.append(tx(end[0], end[1] - 8, s.name, { a: "end", fs: v.format.serieslabels.fontSize || 11, c: s.c, w: 600, cls: "serieslabel" }));
     anomalies(v, f, g, s, pts);
   });
   refLines(v, f, m);
@@ -579,20 +615,22 @@ async function drawCartSM(v, body, r, token, hr, draw = drawCart) {
     let hi = -Infinity, mn = Infinity;
     const stacked = (cfg.mode === "stack" && !cfg.geom) || v.type === "stackarea";
     models.forEach((m) => { if (stacked) m.cats.forEach((_, i) => { hi = Math.max(hi, m.series.reduce((a, s) => a + Math.max(0, s.values[i] || 0), 0)); mn = Math.min(mn, 0); }); else m.series.forEach((s) => s.values.forEach((x) => { if (okn(x)) { hi = Math.max(hi, x); mn = Math.min(mn, x); } })); });
-    if (Number.isFinite(hi) && fo(v, valSec, "start") === "" && fo(v, valSec, "end") === "") { const sc = VZ.nice(cfg.geom === "line" ? mn : Math.min(0, mn), hi, 4); pf[valSec] = { ...pf[valSec], start: sc.lo, end: sc.hi }; }
+    if (Number.isFinite(hi) && fo(v, valSec, "start") === "" && fo(v, valSec, "end") === "") { const sc = VZ.nice(cfg.geom === "line" ? mn : Math.min(0, mn), hi, 4); pf[valSec] = { ...pf[valSec], start: v.pbi?.visualType === "lineChart" ? VZ.nice(mn, hi, 1).lo : sc.lo, end: v.pbi?.visualType === "lineChart" ? hi : sc.hi }; }
   }
   const pv = { ...v, fields: { ...v.fields, smallmult: [] }, format: pf };
   const [W, H] = inner(body), lh = hasLeg ? 24 : 0;
   const lg = hasLeg ? h("div", { class: "vlegend line", style: `font-size:${fo(v, "legend", "fontSize")}px;color:${fo(v, "legend", "color")}` }, names.map((n) => h("span", { class: "li" }, h("i", { style: `background:${byName[n]}` }), String(n)))) : null;
-  const grid = h("div", { class: "smgrid", style: `width:${W}px;height:${H - lh}px;grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${nr},1fr)` });
+  const fluentSm = v.pbi?.visualType === "lineChart" && fluentReport();
+  const grid = h("div", { class: "smgrid" + (fluentSm ? " smfluent" : ""), style: `width:${W}px;height:${H - lh}px;grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${nr},1fr)` });
   body.append(...[lg, grid].filter(Boolean));
   v._names = names.map(String);
   for (const k of keys) {
     const chart = h("div", { class: "smc" }), cell = h("div", { class: "smp", "data-sm": String(k) }, fo(v, "small", "titles") ? h("div", { class: "smt", style: `font-size:${fo(v, "small", "titleSize")}px` }, bl(k)) : null, chart);
     grid.append(cell);
-    draw({ ...pv, _panelTip: [v.fields.smallmult[0].column, bl(k)] }, chart, rr(k), token, hrk(k));
+    const inner_ = fluentSm && fo(v, "small", "sameScale") && keys.indexOf(k) % cols ? { ...pf, [valSec]: { ...pf[valSec], show: false } } : pf;
+    draw({ ...pv, format: inner_, _panelTip: [v.fields.smallmult[0].column, bl(k)] }, chart, rr(k), token, hrk(k));
   }
-  if (groups.size > keys.length) body.append(h("p", { class: "muted" }, `… ${groups.size - keys.length} paneles más (aumenta las filas o columnas)`));
+  if (groups.size > keys.length) body.append(h("p", { class: "muted" }, tr("… {0} paneles más (aumenta las filas o columnas)", groups.size - keys.length)));
 }
 for (const t of Object.keys(CARTCFG)) DRAW[t] = drawCartSM;
 
@@ -651,7 +689,7 @@ function drawWaterfall(v, body, r, token, hr) {
   const bars = r.breakdown ? waterfallSteps(shown, r.breakdown) : shown.map((x) => { const a = run; run += x[1]; return { c: x[0], cat: x[0], a, b: run, d: x[1], kind: x[1] >= 0 ? "up" : "down", ex: x.slice(2), hl: hlOf ? hlOf(x, x[1]) : 0 }; });
   if (!r.breakdown) run = rows.reduce((a, x) => a + x[1], 0);
   if (!r.breakdown && fo(v, "colors", "showTotal")) bars.push({ c: "Total", a: 0, b: run, d: run, kind: "total", ex: [], hl: hlOf ? hlRatio(run, partial) : 0 });
-  const col = { up: fo(v, "colors", "up"), down: fo(v, "colors", "down"), total: fo(v, "colors", "total") }, nm = { up: "Aumento", down: "Disminución", total: "Total" };
+  const col = { up: fo(v, "colors", "up"), down: fo(v, "colors", "down"), total: fo(v, "colors", "total") }, nm = { up: tr("Aumento"), down: tr("Disminución"), total: "Total" };
   v._names = [];
   let lo = 0, hi = 0;
   bars.forEach((b) => { lo = Math.min(lo, b.a, b.b); hi = Math.max(hi, b.a, b.b); });
@@ -661,7 +699,7 @@ function drawWaterfall(v, body, r, token, hr) {
   bars.forEach((b, i) => {
     const x = f.center(i) - bw / 2, y0 = f.V(Math.max(b.a, b.b)), y1 = f.V(Math.min(b.a, b.b));
     mk(v, f.g, "rect", { x, y: y0, width: bw, height: Math.max(1, y1 - y0), fill: col[b.kind], ...(hlOf ? { "fill-opacity": HL_FADE } : {}) }, b.cat,
-      () => [bl(b.c), [[b.kind === "total" ? "Total" : "Cambio", fv(v, b.d, r.columns[1]), col[b.kind]], ...(b.kind === "total" ? [] : [["Acumulado", fv(v, b.b, r.columns[1])]]), ...b.ex.map((e, j) => [r.columns[2 + j] || tipEx[j]?.name || "", fv(v, e)])]], { click: b.cat !== undefined });
+      () => [bl(b.c), [[b.kind === "total" ? "Total" : tr("Cambio"), fv(v, b.d, r.columns[1]), col[b.kind]], ...(b.kind === "total" ? [] : [[tr("Acumulado"), fv(v, b.b, r.columns[1])]]), ...b.ex.map((e, j) => [r.columns[2 + j] || tipEx[j]?.name || "", fv(v, e)])]], { click: b.cat !== undefined });
     if (b.hl) { const e = b.a + (b.b - b.a) * b.hl; f.g.append(svg("rect", { x, y: f.V(Math.max(b.a, e)), width: bw, height: Math.abs(f.V(b.a) - f.V(e)), fill: col[b.kind], class: "hl", "pointer-events": "none" })); }
     if (i < bars.length - 1) f.g.append(svg("line", { x1: x + bw, x2: f.center(i + 1) - bw / 2, y1: f.V(b.b), y2: f.V(b.b), stroke: "#8a8886", "stroke-dasharray": "3 3", "pointer-events": "none" }));
     const text = (b.kind === "up" ? "+" : "") + fv(v, b.d, r.columns[1]);
@@ -688,12 +726,12 @@ function drawFunnel(v, body, r, token, hr) {
     const y = margin + i * step, w = wd(x[1]), c = color(v, fo(v, "colors", "vary") ? i : 0, bl(x[0])), pct = ((x[1] / first) * 100).toFixed(0) + " %";
     if (!imported && i < n - 1) { const w2 = wd(rows[i + 1][1]); s.append(svg("polygon", { points: `${cx - w / 2},${y + bh} ${cx + w / 2},${y + bh} ${cx + w2 / 2},${y + step} ${cx - w2 / 2},${y + step}`, fill: c, "fill-opacity": 0.2 })); }
     if (categoryLabels) s.append(tx(lw - 8, y + bh / 2 + lfs * 0.35, VZ.cut(bl(x[0]), lw - 10, lfs), { a: "end", fs: lfs, c: INK }));
-    mk(v, s, "rect", { x: cx - w / 2, y, width: w, height: bh, fill: c, ...(hlOf ? { "fill-opacity": HL_FADE } : {}) }, x[0], () => [bl(x[0]), [[r.columns[1], fv(v, x[1], r.columns[1]), c], ["% del primero", pct], ...(i ? [["% del anterior", dec1((x[1] / rows[i - 1][1]) * 100) + " %"]] : []), ...x.slice(2).map((e, j) => [r.columns[2 + j] || "", fv(v, e)])]]);
+    mk(v, s, "rect", { x: cx - w / 2, y, width: w, height: bh, fill: c, ...(hlOf ? { "fill-opacity": HL_FADE } : {}) }, x[0], () => [bl(x[0]), [[r.columns[1], fv(v, x[1], r.columns[1]), c], [tr("% del primero"), pct], ...(i ? [[tr("% del anterior"), dec1((x[1] / rows[i - 1][1]) * 100) + " %"]] : []), ...x.slice(2).map((e, j) => [r.columns[2 + j] || "", fv(v, e)])]]);
     if (hlOf) { const hw = w * hlOf(x, x[1]); if (hw) s.append(svg("rect", { x: cx - hw / 2, y, width: hw, height: bh, fill: c, class: "hl", "pointer-events": "none" })); }
     if (labOn) {
       // Desktop rotula el embudo en la unidad del mayor, con dos decimales: «5.28 mil», «0.25 mil» (notes/68 R134)
       const unit = !modelFmtString(r.columns[1], v.fields.values[0]) && (fo(v, "numbers", "units") ?? "auto") === "auto" && max >= 1e3 && max < 1e6;
-      const text = (unit ? new Intl.NumberFormat(visualCulture(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x[1] / 1e3) + " mil" : fvd(v, x[1], r.columns[1], null, "lab", max)) + (conv && !imported ? ` (${pct})` : ""), inside = VZ.tw(text, lfs) + 8 <= w;
+      const text = (unit ? new Intl.NumberFormat(visualCulture(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x[1] / 1e3) + tr(" mil") : fvd(v, x[1], r.columns[1], null, "lab", max)) + (conv && !imported ? ` (${pct})` : ""), inside = VZ.tw(text, lfs) + 8 <= w;
       s.append(tx(inside ? cx : cx + w / 2 + 6, y + bh / 2 + lfs * 0.35, text, { a: inside ? "middle" : "start", fs: lfs, c: inside ? labInk(v, c) : fo(v, "labels", "color"), cls: "nopt" }));
     }
   });
@@ -743,7 +781,7 @@ function drawPie(v, body, r, token, hr) {
       if (rows.length === 1) return donut ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r0} A ${r0} ${r0} 0 1 0 ${cx} ${cy - r0} Z` : `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} Z`;
       return donut ? `M ${x0} ${y0} A ${R} ${R} 0 ${large} 1 ${x1} ${y1} L ${x2} ${y2} A ${r0} ${r0} 0 ${large} 0 ${x3} ${y3} Z` : `M ${cx} ${cy} L ${x0} ${y0} A ${R} ${R} 0 ${large} 1 ${x1} ${y1} Z`;
     };
-    mk(v, s, "path", { d: slice(R), fill: c, stroke: "#fff", "stroke-width": 1, ...(hlOf ? { "fill-opacity": HL_FADE } : {}) }, r.cats ? catOf(x) : x[0], () => [nm(x), [[r.columns[1], fv(v, x[1], r.columns[1]), c], ["% del total", pctOf(x)], ...x.slice(2).map((e, j) => [r.columns[2 + j] || "", fv(v, e)])]]);
+    mk(v, s, "path", { d: slice(R), fill: c, stroke: "#fff", "stroke-width": 1, ...(hlOf ? { "fill-opacity": HL_FADE } : {}) }, r.cats ? catOf(x) : x[0], () => [nm(x), [[r.columns[1], fv(v, x[1], r.columns[1]), c], [tr("% del total"), pctOf(x)], ...x.slice(2).map((e, j) => [r.columns[2 + j] || "", fv(v, e)])]]);
     const hv = hlOf ? hlOf(x, x[1]) : 0;
     if (hv) s.append(svg("path", { d: slice(r0 + (R - r0) * hv), fill: c, class: "hl", "pointer-events": "none" }));
     const am = a0 + sweep / 2;
@@ -836,7 +874,7 @@ function drawTreemap(v, body, r, token, hr) {
     squarify(kids.map((kd) => kd.val), x + 1, y + 1 + head, Math.max(1, w - 2), Math.max(1, h - 2 - head)).forEach(([kx, ky, kw, kh, ki]) => {
       const kd = kids[ki];
       mk(v, s, "rect", { x: kx, y: ky, width: Math.max(0, kw - 1.5), height: Math.max(0, kh - 1.5), fill: c, "fill-opacity": hlOf ? HL_FADE : 1 }, g.k,
-        () => [bl(g.k), [...(two ? [[bl(kd.name), fv(v, kd.val, mcol), c]] : []), [mcol, fv(v, g.total, mcol), two ? null : c], ["% del total", dec1((g.total / total) * 100) + " %"], ...kd.ex.map((e, j) => [r.columns[(two ? 3 : 2) + j], fv(v, e, r.columns[(two ? 3 : 2) + j])])]]);
+        () => [bl(g.k), [...(two ? [[bl(kd.name), fv(v, kd.val, mcol), c]] : []), [mcol, fv(v, g.total, mcol), two ? null : c], [tr("% del total"), dec1((g.total / total) * 100) + " %"], ...kd.ex.map((e, j) => [r.columns[(two ? 3 : 2) + j], fv(v, e, r.columns[(two ? 3 : 2) + j])])]]);
       const hv = hlOf ? hlOf(kd.row, kd.val) : 0, hh = Math.max(0, kh - 1.5) * hv;
       if (hh) s.append(svg("rect", { x: kx, y: ky + Math.max(0, kh - 1.5) - hh, width: Math.max(0, kw - 1.5), height: hh, fill: c, class: "hl", "pointer-events": "none" }));
       // nombre arriba a la izquierda y en blanco (Desktop, notes/68 R159); el valor solo si se piden etiquetas de datos
@@ -869,7 +907,7 @@ function scatterAn(v, f, xs, ys) {
   if (fo(v, "a_trend", "show") && xs.length > 1) {
     const ft = linfit(xs.map((x, i) => [x, ys[i]])), x0 = Math.min(...xs), x1 = Math.max(...xs), c = fo(v, "a_trend", "color");
     f.gl.append(svg("line", { x1: f.X(x0), y1: f.V(ft.a + ft.b * x0), x2: f.X(x1), y2: f.V(ft.a + ft.b * x1), stroke: c, "stroke-width": fo(v, "a_trend", "width"), "stroke-dasharray": DASH[fo(v, "a_trend", "style")] || "", class: "trendline", "data-ref": "a_trend" }));
-    if (fo(v, "a_trend", "label")) { const t = tx(f.R - 2, f.V(ft.a + ft.b * x1) - 5, "Tendencia: " + (ft.b >= 0 ? "+" : "") + fv(v, ft.b) + " por unidad de X", { a: "end", fs: 10.5, c, w: 600 }); t.setAttribute("class", "reflabel"); f.gl.append(t); }
+    if (fo(v, "a_trend", "label")) { const t = tx(f.R - 2, f.V(ft.a + ft.b * x1) - 5, "Tendencia: " + (ft.b >= 0 ? "+" : "") + fv(v, ft.b) + tr(" por unidad de X"), { a: "end", fs: 10.5, c, w: 600 }); t.setAttribute("class", "reflabel"); f.gl.append(t); }
   }
 }
 function drawScatter(v, body, r) {
@@ -880,7 +918,7 @@ function drawScatter(v, body, r) {
   if (hasL && !S.model.meta?.cols?.[ls.table + "[" + ls.column + "]"]?.sortby) legVals.sort((a, b) => bl(a).localeCompare(bl(b), "es", { sensitivity: "base" })); // Desktop ordena la leyenda por categoría (R133)
   v._names = hasL ? legVals.map(bl) : [];
   const xs = pts.map((x) => x[o]), ys = pts.map((x) => x[o + 1]), sz = hasS ? pts.map((x) => Math.abs(x[o + 2] || 0)) : null, smax = sz ? Math.max(1e-9, ...sz) : 1;
-  const padv = (a, b) => { const d = (b - a || Math.abs(a) || 1) * 0.06; return [a - d, b + d]; };
+  const padv = (a, b) => { const d = (b - a || Math.abs(a) || 1) * (v.pbi?.visualType === "scatterChart" ? 0.03 : 0.06); return [a - d, b + d]; };
   let [x0, x1] = padv(Math.min(...xs), Math.max(...xs)), [y0, y1] = padv(Math.min(...ys), Math.max(...ys));
   if (Math.min(...xs) >= 0 && x0 < 0) x0 = 0;
   if (Math.min(...ys) >= 0 && y0 < 0) y0 = 0;
@@ -921,9 +959,9 @@ DRAW.gantt = (v, body, r) => {
     return Number.isFinite(from) && Number.isFinite(to) && to >= from ? [{ name, from, to, done, cat, extra, tips }] : [];
   }).sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "es")); // Desktop: orden alfabético
   const skipped = r.rows.length - tasks.length;
-  const warn = skipped ? h("p", { class: "muted gantt-skip", role: "status" }, `${skipped === 1 ? "Se omitió 1 tarea" : `Se omitieron ${skipped} tareas`}: falta una fecha o la finalización es anterior al inicio.`) : null;
+  const warn = skipped ? h("p", { class: "muted gantt-skip", role: "status" }, `${skipped === 1 ? tr("Se omitió 1 tarea") : `Se omitieron ${skipped} tareas`}: falta una fecha o la finalización es anterior al inicio.`) : null;
   if (!tasks.length) {
-    body.append(h("p", { class: "muted" }, "No hay tareas con fechas de inicio y finalización válidas."), ...(warn ? [warn] : []));
+    body.append(h("p", { class: "muted" }, tr("No hay tareas con fechas de inicio y finalización válidas.")), ...(warn ? [warn] : []));
     return;
   }
   const [width] = inner(body), names_ = v.fields?.columns || [], colW = names_.length ? Math.floor(width * Math.min(0.12, 0.3 / names_.length)) : 0, nameW = Math.floor(width * (names_.length ? 0.2 : 0.3)), left = nameW + colW * names_.length, right = width - 20;
@@ -931,7 +969,7 @@ DRAW.gantt = (v, body, r) => {
   const [from] = extent(tasks.map((t) => t.from)), [, to] = extent(tasks.map((t) => t.to));
   const position = (time) => left + (time - from) / (to - from || 1) * (right - left);
   const date = new Intl.DateTimeFormat(NUM_LOC, { timeZone: "UTC", dateStyle: "short" });
-  const chart = svg("svg", { width, height: 48 + 26 * tasks.length, class: "vz gantt-timeline", role: "img", "aria-label": "Cronograma de tareas" });
+  const chart = svg("svg", { width, height: 48 + 26 * tasks.length, class: "vz gantt-timeline", role: "img", "aria-label": tr("Cronograma de tareas") });
   const firstYear = new Date(from).getUTCFullYear(), lastYear = new Date(to).getUTCFullYear();
   for (let year = firstYear; year <= lastYear; year++) {
     const yearStart = new Date(0);
@@ -955,7 +993,7 @@ DRAW.gantt = (v, body, r) => {
     // con progreso, la barra entera queda clara y la parte hecha, sólida
     const x = position(from), shape = milestones ? ["path", { d: `M ${x} ${y} l 7.5 7.5 l -7.5 7.5 l -7.5 -7.5 Z` }] : ["rect", { x, y, width: span, height: 15, rx: 2 }];
     const bar = mk(v, chart, shape[0], { ...shape[1], fill, ...(done == null || milestones ? {} : { "fill-opacity": 0.35 }) }, name,
-      () => [String(name ?? "(En blanco)"), [["Inicio", start], ...(milestones ? [] : [["Finalización", end]]), ...(pct ? [["Progreso", pct]] : []), ...(cat == null ? [] : [[v.fields.category[0].column, cat]]), ...tips]], { cls: "gantt-task" });
+      () => [String(name ?? "(En blanco)"), [["Inicio", start], ...(milestones ? [] : [[tr("Finalización"), end]]), ...(pct ? [["Progreso", pct]] : []), ...(cat == null ? [] : [[v.fields.category[0].column, cat]]), ...tips]], { cls: "gantt-task" });
     if (done && !milestones) chart.append(svg("rect", { x: position(from), y, width: span * done, height: 15, rx: 2, fill, class: "gantt-done", style: "pointer-events:none" }));
     bar.append(svg("title", {}, `${name ?? "(En blanco)"} · ${start} – ${end}`));
   });
@@ -976,7 +1014,7 @@ function drawGauge(v, body, r) {
   const automatic = VZ.nice(lo, Math.max(val * 1.25, lo + 1), 4).hi;
   const hi = num0(fo(v, "gauge", "max")) ?? fieldMax ?? (target == null ? automatic : Math.max(target * 2, val, lo + 1));
   if (hi <= lo) {
-    body.append(h("p", { class: "muted" }, "El máximo del medidor debe superar el mínimo."));
+    body.append(h("p", { class: "muted" }, tr("El máximo del medidor debe superar el mínimo.")));
     return;
   }
   v._names = [];
@@ -991,11 +1029,15 @@ function drawGauge(v, body, r) {
   if (target != null) { const [t0x, t0y] = P(ang(target), R + 2), [t1x, t1y] = P(ang(target), R - th - 2); s.append(svg("line", { x1: t0x, y1: t0y, x2: t1x, y2: t1y, stroke: fo(v, "colors", "targetColor"), "stroke-width": 2.5 })); }
   if (fo(v, "labels", "show")) {
     // Desktop: todo en la unidad del máximo («0.00 mill.», «3.37 mill.») y el objetivo junto a su marca (notes/68 R136)
-    const peak = Math.max(Math.abs(lo), Math.abs(hi)), short = (x) => fvd(v, x, r.columns[0], null, "lab", peak);
-    s.append(tx(cx - rr, cy + lfs + 4, short(lo), { a: "middle", fs: lfs - 1, c: INK }), tx(cx + rr, cy + lfs + 4, short(hi), { a: "middle", fs: lfs - 1, c: INK }));
-    const text = short(val), room = (R - th) * 1.7, vfs = Math.min(R * 0.42, 44); // ancho libre entre los dos lados del arco
+    // Sin unidades ni formato elegidos, el valor y el objetivo llevan cada uno la suya («4120», «182.83 mill.», «8000») y los extremos la del máximo con dos decimales (medido 2026-12-26, Desktop 2.161)
+    const peak = Math.max(Math.abs(lo), Math.abs(hi)), short = (x, m = peak) => fvd(v, x, r.columns[0], null, "lab", m);
+    const auto = ["units", "decimals"].every((k) => (fo(v, "labels", k) ?? fo(v, "numbers", k) ?? "auto") === "auto") && (fo(v, "numbers", "num") || "auto") === "auto" && !fo(v, "numbers", "fmtstr") && !modelFmtString(r.columns[0], v.fields.values[0]) && !/%/.test(r.columns[0]);
+    const two = (x, m) => PBIFMT.visual(x, "0", visualCulture(), "axis", 2, m);
+    const end = (x) => (auto && peak >= 1e4 ? two(x, peak) : short(x)), own = (x) => (!auto ? short(x) : Math.abs(x) >= 1e4 ? two(x, Math.abs(x)) : short(x, Math.abs(x)));
+    s.append(tx(cx - rr, cy + lfs + 4, end(lo), { a: "middle", fs: lfs - 1, c: INK }), tx(cx + rr, cy + lfs + 4, end(hi), { a: "middle", fs: lfs - 1, c: INK }));
+    const text = own(val), room = (R - th) * 1.7, vfs = Math.min(R * 0.42, 44); // ancho libre entre los dos lados del arco
     s.append(tx(cx, cy - R * 0.12, text, { a: "middle", fs: Math.max(8, Math.min(vfs, (vfs * room) / Math.max(1, VZ.tw(text, vfs)))), c: fo(v, "labels", "color"), w: 600, cls: "gauge-val" }));
-    if (target != null) { const [mx, my] = P(ang(target), R + 6); s.append(tx(mx, Math.max(lfs, my), short(target), { a: mx >= cx ? "start" : "end", fs: lfs - 1, c: INK, cls: "gauge-target" })); }
+    if (target != null) { const [mx, my] = P(ang(target), R + 6); s.append(tx(mx, Math.max(lfs, my), own(target), { a: mx >= cx ? "start" : "end", fs: lfs - 1, c: INK, cls: "gauge-target" })); }
   }
   body.append(s);
 }
@@ -1085,12 +1127,18 @@ async function drawCard(v, body, r, token) {
   const x = r.rows.length ? r.rows[0][0] : null, field = v.fields.values[0], name = r.columns[0];
   const modern = pbiCardLayout(v), imported = ["cardVisual", "card"].includes(v.pbi?.visualType);
   const value = modern ? { ...pbiProps(v, "value"), ...pbiProps(v, "calloutValue") } : pbiProps(v, "labels"), label = pbiProps(v, "label");
-  const dyn = r.fmts?.[0]?.[0], savedUnits = pbiLiteral(value?.labelDisplayUnits), dec = pbiLiteral(value?.labelPrecision);
+  const dyn = r.fmts?.[0]?.[0], savedUnits = pbiLiteral(value?.labelDisplayUnits), dec = pbiLiteral(value?.labelPrecision) ?? fo(v, "numbers", "decimals");
   const units = fo(v, "callout", "units") ?? savedUnits ?? fo(v, "numbers", "units");
   const model = fo(v, "numbers", "fmtstr") || modelFmtString(name, field) || (v.pbi?.visualType === "card" ? "#,##0.##" : null);
   const ownNumber = ["num", "decimals", "units"].some((k) => ![undefined, "auto"].includes(v.format.numbers?.[k])); // «Formato de datos» elegido en Binam Data
-  const txt = (typeof x === "number" && imported && !ownNumber
-    ? PBIFMT.visual(x, dyn || model, visualCulture(), visualUnits(modern && String(units) === "0" ? "none" : units, modern ? 1 : "auto"), dec)
+  const localCard = !imported && fo(v, "numbers", "num") === "auto";
+  // Desktop: sin unidades guardadas la tarjeta usa «Automático», también la nueva (cardVisual).
+  const unit = visualUnits(modern && String(units) === "0" ? "none" : units, "auto");
+  // El ejemplo local usa el nombre para identificar porcentajes sin formato de modelo.
+  const localFormat = localCard && /%/.test(name) ? "0.# %" : unit === "auto" && Math.abs(x) >= 1e6 ? "#,##0.##" : null;
+  const txt = (typeof x === "number" && (localCard || imported && !ownNumber)
+    ? PBIFMT.visual(x, dyn || model || (localCard || modern ? localFormat : null), visualCulture(), unit, dec)
+    : typeof x === "string" && !r.dates?.includes(0) ? x
     : dyn ? cardDyn(v, x, name, dyn) : fv(v, x, name, field)) || (imported ? "--" : "—");
   const [W, H] = inner(body), size = fo(v, "callout", "size") || (imported && pbiFontPx(pbiLiteral(value?.fontSize))) || Math.max(14, Math.min(imported ? 32 : 56, H * 0.46, (W - 12) / (txt.length * 0.58)));
   v._names = [];
@@ -1242,7 +1290,7 @@ async function drawMulti(v, body, r, token) {
     hasG ? h("div", { class: "mrc-t", style: `font-size:${ts}px` }, groupTitle(v, row[0], r.columns[0])) : null,
     h("div", { class: "mrc-vals" }, names.map((n, i) => h("div", { class: "mrc-f" }, h("div", { class: "mrc-v", "data-f": n, style: `font-size:${vs}px;color:${vc}` }, fv(v, row[o + i], n, v.fields.values[i]) || "—"), h("div", { class: "mrc-l", style: `font-size:${ls}px` }, n)))))));
   body.append(list);
-  if (displayed.length < r.rows.length) list.append(h("p", { class: "muted" }, `… ${r.rows.length - displayed.length} tarjetas más (aumenta «Máximo de tarjetas»)`));
+  if (displayed.length < r.rows.length) list.append(h("p", { class: "muted" }, tr("… {0} tarjetas más (aumenta «Máximo de tarjetas»)", r.rows.length - displayed.length)));
   const gap = v.format.cardlayout?.cellPadding;
   if (Number.isFinite(gap)) list.style.gap = gap + "px";
   multiCallout(v, list);
@@ -1324,7 +1372,7 @@ function pageCards(v, body) {
   if (end(cards.at(-1)) <= body.clientHeight) return;
   const n = Math.max(1, cards.filter((c) => end(c) <= room).length);
   let first = 0;
-  const more = h("button", { class: "mrc-more", "aria-label": "Más tarjetas", onclick: (e) => { e.stopPropagation(); first = first + n < cards.length ? first + n : 0; show(); } });
+  const more = h("button", { class: "mrc-more", "aria-label": tr("Más tarjetas"), onclick: (e) => { e.stopPropagation(); first = first + n < cards.length ? first + n : 0; show(); } });
   const show = () => { cards.forEach((c, i) => (c.hidden = i < first || i >= first + n)); more.replaceChildren(ico(first + n < cards.length ? "caret" : "caretUp", 14)); };
   body.append(more); show();
 }
@@ -1333,10 +1381,18 @@ DRAW.multicard = async (v, body, r, token) => { await drawMulti(v, body, r, toke
 /* ---------- table / matrix (HTML) ---------- */
 // cell text: the dynamic format string of a calculation item (calcgroup.js, query `fmts`) wins over the measure's own format
 /* Desktop escribe sin separador de miles los enteros de una medida sin formato: «6000» (notes/68 R139) */
-const plainInt = (v, x, label, field) => field?.type === "measure" && Number.isInteger(x) && (fo(v, "numbers", "num") || "auto") === "auto" && !fo(v, "numbers", "fmtstr") && !modelFmtString(label, field);
+// (una medida decimal importada de Desktop sí los lleva y con dos decimales, R120: «2,357.00»)
+const plainInt = (v, x, label, field) => field?.type === "measure" && !(v.pbi?.visualType && S.model?.meta?.measures?.[field.name]?.nativeDataType === 8) && Number.isInteger(x) && (fo(v, "numbers", "num") || "auto") === "auto" && !fo(v, "numbers", "fmtstr") && !modelFmtString(label, field);
 const dfm = (v, x, label, f, field) => (f && typeof x === "number" && window.dfv && window.dfv(x, f)) || (plainInt(v, x, label, field) ? String(x) : fv(v, x, label, field));
+// un texto del motor (FORMAT…) con forma de fecha sigue siendo texto; `r.dates` marca las columnas que sí son fechas
+const rawText = (r, i, x) => typeof x === "string" && i >= 0 && !!r.dates && !r.dates.includes(i);
 const tblStyle = (v) => `font-size:${fo(v, "tbl", "fontSize")}px`;
 const tblClass = (v) => "grid" + (fo(v, "tbl", "stripe") ? " stripe" : "") + (fo(v, "tbl", "lines") ? "" : " nolines");
+function layoutCells(table, v) { // «Presentación»: relleno de fila (tabla) y ajuste de texto
+  const pad = v.format?.layout?.pad, wrap = v.format?.layout?.wrap;
+  if (pad == null && !wrap) return;
+  for (const c of table.querySelectorAll("th, td")) { if (pad != null) c.style.paddingTop = c.style.paddingBottom = pad + "px"; if (wrap) { c.style.whiteSpace = "normal"; c.style.overflowWrap = "anywhere"; } }
+}
 const thStyle = (v) => `background:${fo(v, "tbl", "headerBg")};color:${fo(v, "tbl", "headerColor")}`;
 /* Estado de un KPI importado (columna «_X Status»): -1, 0 o 1 se dibujan con el color y la forma del gráfico guardado. Formas propias; solo el semáforo se comparó con Desktop. */
 const kpiStatus = (name) => S.model.meta?.kpiStatus?.[name];
@@ -1388,7 +1444,7 @@ async function drawTable(v, body, r, token) {
     const settings = columnBars[i], enabled = settings || (bars && i >= ng);
     const p = enabled && typeof x === "number" ? Math.round((Math.abs(x) / cmax[i]) * 100) : 0;
     const td = h("td", { class: (i >= ng ? "num" : "") + (p ? " dbar" : "") },
-      pbiLiteral(settings?.hideText) ? "" : dfm(v, x, r.columns[i], r.fmts?.[ri]?.[i - ng], fields[i]));
+      pbiLiteral(settings?.hideText) ? "" : rawText(r, i, x) ? x : dfm(v, x, r.columns[i], r.fmts?.[ri]?.[i - ng], fields[i]));
     if (p) {
       const color = settings ? pbiLiteral(x < 0 ? settings.negativeColor : settings.positiveColor) : hexA(bc, 0.38);
       const reverse = (!!settings && x < 0) !== (pbiLiteral(settings?.reverseDirection) === true);
@@ -1405,7 +1461,7 @@ async function drawTable(v, body, r, token) {
       return h("td", { class: "num" }, i < 0 || v.fields.groups.some(cgCol) ? "" : dfm(v, tot.rows[0][i], name, null, v.fields.values[i]));
     }),
     spk ? h("td", {}) : null, sk ? sk.total() : null)) : null;
-  if (spk) head.append(h("th", { style: thStyle(v) }, "Tendencia"));
+  if (spk) head.append(h("th", { style: thStyle(v) }, tr("Tendencia")));
   if (sk) sk.names.forEach((n) => head.append(h("th", { style: thStyle(v) }, n)));
   const table = h("table", { class: tblClass(v) + (v.pbi?.visualType === "tableEx" ? " pbi-table" : ""), style: tblStyle(v) }, h("thead", {}, head), h("tbody", {}, trs), foot);
   if (legacy) {
@@ -1414,10 +1470,13 @@ async function drawTable(v, body, r, token) {
     body.style.paddingBottom = "0";
   }
   table.style.fontFamily = fo(v, "tbl", "fontFamily") || "";
+  if (v.pbi?.visualType === "tableEx" && fluentReport() && !v.pbi.objects?.columnWidth) table.style.width = "100%";
+  if (foot) body.style.paddingBottom = "0"; // el total pegado abajo no deja asomar filas por el relleno
   const rowAlt = fo(v, "tbl", "rowAlt");
   if (rowAlt && CSS.supports("color", rowAlt)) table.style.setProperty("--pbi-row-alt", rowAlt);
+  layoutCells(table, v);
   body.append(table);
-  if (r.truncated) body.append(h("p", { class: "muted" }, `… ${r.truncated} filas más`));
+  if (r.truncated) body.append(h("p", { class: "muted" }, tr("… {0} filas más", r.truncated)));
 }
 DRAW.table = drawTable;
 
@@ -1426,6 +1485,8 @@ async function drawMatrix(v, body, r, token) {
   const fmt = v.pbi?.visualType === "pivotTable" || v.format.matrixgrid ? pbiMatrixFormat(v) : null;
   const base = queryFor(v), f = base.filters, measures = base.measures;
   v._names = [];
+  // encabezados de una fecha en el formato regional, no en ISO
+  const head = (x, f) => (x != null && f && !f.type && colType(f.table, f.column) === "date" ? displayDate(String(x)) : bl(x));
   // con cálculos visuales el motor ya devuelve los totales por fila/columna/general con los cálculos evaluados (r.mtot, notes/25)
   const mt = r.mtot;
   const rowsOnly = mt ? { rows: mt.rows } : await api("POST", "/api/query", { groups: base.groups.slice(0, nr), measures, filters: f, limit: base.limit });
@@ -1469,7 +1530,7 @@ async function drawMatrix(v, body, r, token) {
   const th = (t, extra = {}) => h("th", { class: "num", style: thStyle(v), ...extra }, t);
   /* diseño compacto de Desktop (por defecto): una sola columna de filas, grupos contraídos con su subtotal en la propia fila (notes/68 R138) */
   const compact = isCompactMatrix(v), lc = compact ? 1 : nr;
-  const head1 = h("tr", {}, cols.slice(0, lc).map((c) => h("th", { rowspan: nm > 1 && hasC ? 2 : 1, style: thStyle(v) }, c)), colVals.map((c) => (hasC ? th(bl(c), { colspan: nm }) : null)).filter(Boolean), hasC ? (showTC ? th("Total", { colspan: nm }) : null) : mh.map((n) => th(kpiHead(n))), sk ? sk.names.map((n) => th(n, { rowspan: nm > 1 && hasC ? 2 : 1 })) : null);
+  const head1 = h("tr", {}, cols.slice(0, lc).map((c) => h("th", { rowspan: nm > 1 && hasC ? 2 : 1, style: thStyle(v) }, c)), colVals.map((c) => (hasC ? th(head(c, ser(v)[0]), { colspan: nm }) : null)).filter(Boolean), hasC ? (showTC ? th("Total", { colspan: nm }) : null) : mh.map((n) => th(kpiHead(n))), sk ? sk.names.map((n) => th(n, { rowspan: nm > 1 && hasC ? 2 : 1 })) : null);
   const head2 = nm > 1 && hasC ? h("tr", {}, [...colVals, ...(showTC ? ["Total"] : [])].flatMap(() => mh.map((n) => th(kpiHead(n))))) : null;
   const subRow = (k, key) => {
     const S_ = subs[k], blank = (n) => Array.from({ length: n }, () => h("td", { class: "num" }, ""));
@@ -1479,14 +1540,14 @@ async function drawMatrix(v, body, r, token) {
     return h("tr", { class: "subtotal", "data-level": k }, label, vals, tot, sk && !compact ? blank(sk.names.length) : null);
   };
   const groupRow = (k, t, open) => {
-    const key = t.slice(0, k).join("\u0000"), tr = subRow(k, key), name = bl(t[k - 1]);
-    tr.className = "subtotal mgroup";
-    tr.dataset.key = key;
-    [...tr.querySelectorAll("td.mlab")].forEach((td) => td.remove());
-    const btn = h("button", { class: "ix-pm", "aria-label": (open ? "Contraer " : "Expandir ") + name, "aria-expanded": String(open), title: open ? "Contraer" : "Expandir", onclick: (e) => { e.stopPropagation(); const s = new Set(v.expanded || []); open ? s.delete(key) : s.add(key); v.expanded = [...s]; saveReport(); redrawVisual(v); } }, open ? "−" : "+");
-    tr.prepend(h("td", { class: "mlab grp", style: `padding-left:${6 + (k - 1) * 14}px`, onclick: () => k === 1 && toggleCross(v, t[0]) }, btn, name));
-    if (sk) sk.names.forEach(() => tr.append(h("td", { class: "num" }, "")));
-    return tr;
+    const key = t.slice(0, k).join("\u0000"), groupRow = subRow(k, key), name = bl(t[k - 1]);
+    groupRow.className = "subtotal mgroup";
+    groupRow.dataset.key = key;
+    [...groupRow.querySelectorAll("td.mlab")].forEach((td) => td.remove());
+    const btn = h("button", { class: "ix-pm", "aria-label": open ? tr("Contraer {0}", name) : tr("Expandir {0}", name), "aria-expanded": String(open), title: open ? tr("Contraer") : tr("Expandir"), onclick: (e) => { e.stopPropagation(); const s = new Set(v.expanded || []); open ? s.delete(key) : s.add(key); v.expanded = [...s]; saveReport(); redrawVisual(v); } }, open ? "−" : "+");
+    groupRow.prepend(h("td", { class: "mlab grp", style: `padding-left:${6 + (k - 1) * 14}px`, onclick: () => k === 1 && toggleCross(v, t[0]) }, btn, name));
+    if (sk) sk.names.forEach(() => groupRow.append(h("td", { class: "num" }, "")));
+    return groupRow;
   };
   const barMax = fo(v, "tbl", "dataBars") ? mh.map((_, i) => [...cell.values()].reduce((a, xs) => (typeof xs[i] === "number" ? Math.max(a, Math.abs(xs[i])) : a), 1e-9)) : null;
   const trs = rowKeys.flatMap((k, ri) => {
@@ -1499,12 +1560,12 @@ async function drawMatrix(v, body, r, token) {
       if (!open) hidden = true;
     }
     if (hidden) return heads;
-    const label = compact ? [h("td", { class: "mlab", style: `padding-left:${24 + (nr - 2) * 14}px` }, bl(t[nr - 1]))] : t.map((x, i) => h("td", { class: "mlab" + (i < nr - 1 ? " grp" : ""), onclick: () => i === 0 && toggleCross(v, x) }, prev && prev.slice(0, i + 1).join("\u0000") === t.slice(0, i + 1).join("\u0000") ? "" : bl(x)));
+    const label = compact ? [h("td", { class: "mlab", style: `padding-left:${24 + (nr - 2) * 14}px` }, head(t[nr - 1], v.fields.groups[nr - 1]))] : t.map((x, i) => h("td", { class: "mlab" + (i < nr - 1 ? " grp" : ""), onclick: () => i === 0 && toggleCross(v, x) }, prev && prev.slice(0, i + 1).join("\u0000") === t.slice(0, i + 1).join("\u0000") ? "" : head(x, v.fields.groups[i])));
     const vals = colVals.flatMap((c) => {
       const key = k + "\u0001" + (hasC ? c : "");
       return mh.map((_, i) => {
         const x = cell.get(key)?.[i];
-        const td = h("td", { class: "num" }, kpiMark(mh[i], x) || dfm(v, x, mh[i], cellF.get(key)?.[i], v.fields.values[i]));
+        const td = h("td", { class: "num" }, kpiMark(mh[i], x) || (rawText(r, r.columns.indexOf(mh[i]), x) ? x : null) || dfm(v, x, mh[i], cellF.get(key)?.[i], v.fields.values[i]));
         if (barMax && typeof x === "number") { const p = Math.round((Math.abs(x) / barMax[i]) * 100); td.classList.add("dbar"); td.style.backgroundImage = `linear-gradient(to right,${hexA(fo(v, "tbl", "barColor"), 0.38)} ${p}%,transparent ${p}%)`; }
         if (fmt) fmt.cells.push({ td, x, i });
         return td;
@@ -1520,10 +1581,11 @@ async function drawMatrix(v, body, r, token) {
   const table = h("table", { class: tblClass(v) + " matrix", style: tblStyle(v) }, h("thead", {}, head1, head2), h("tbody", {}, trs), foot ? h("tfoot", {}, foot) : null);
   if (fmt) pbiStyleMatrix(v, table, fmt, colVals, nm, lc);
   if (compact) table.dataset.compact = "1";
+  layoutCells(table, v);
   body.append(table);
-  if (r.truncated) body.append(h("p", { class: "muted" }, `… ${r.truncated} filas más`));
+  if (r.truncated) body.append(h("p", { class: "muted" }, tr("… {0} filas más", r.truncated)));
 }
-const isCompactMatrix = (v) => v.fields.groups.length >= 2 && (v.format?.tbl?.stepped ?? pbiSetting(v, "rowHeaders", "stepped")) !== false;
+const isCompactMatrix = (v) => v.fields.groups.length >= 2 && (v.format?.layout?.mode === "compact" || (v.format?.layout?.mode !== "tabular" && (v.format?.tbl?.stepped ?? pbiSetting(v, "rowHeaders", "stepped")) !== false));
 function pbiMatrixFormat(v) {
   const get = (object, key) => pbiSetting(v, object, key);
   return {
@@ -1729,36 +1791,36 @@ function drawSlicerDate(v, body, vals, style, st, commit) {
     const days = [...new Set(sorted.map(d10))], ix = (x) => Math.max(0, days.indexOf(d10(x))), i0 = ix(rg[0] || lo), i1 = days.length ? Math.max(i0, ix(rg[1] || hi) < 0 ? days.length - 1 : ix(rg[1] || hi)) : 0;
 
     const rng = (label, val, f) => h("input", { type: "range", class: "sl-rng", "aria-label": label, min: 0, max: Math.max(0, days.length - 1), step: 1, value: val, oninput: () => { from.value = days[Math.min(+r0.value, +r1.value)] || ""; to.value = days[Math.max(+r0.value, +r1.value)] || ""; }, onchange: () => { const a = Math.min(+r0.value, +r1.value), b = Math.max(+r0.value, +r1.value); go(days[a], days[b]); } });
-    const r0 = rng("Control deslizante: inicio", i0), r1 = rng("Control deslizante: fin", i1);
+    const r0 = rng(tr("Control deslizante: inicio"), i0), r1 = rng(tr("Control deslizante: fin"), i1);
     // como Desktop: las dos fechas encima y un solo carril con dos tiradores (notes/68 R140)
-    const from = inp("Desde", rg[0], (x) => go(x || lo, rg[1] || hi)), to = inp("Hasta", rg[1], (x) => go(rg[0] || lo, x || hi));
+    const from = inp(tr("Desde"), rg[0], (x) => go(x || lo, rg[1] || hi)), to = inp(tr("Hasta"), rg[1], (x) => go(rg[0] || lo, x || hi));
     ctl = [h("div", { class: "slicer between", style: "width:100%" }, h("div", { class: "rbox" }, from, to), h("div", { class: "dual" }, h("div", { class: "rtrack" }), r0, r1))];
   } else if (style === "before" || style === "after") {
     const bf = style === "before", cur = (v.range && !Array.isArray(v.range) && v.range[style]) || "";
-    ctl = [h("label", { class: "sl-l" }, bf ? "Anterior a" : "Posterior a"), inp(bf ? "Anterior a" : "Posterior a", cur, (x) => { if (!x) { v.range = null; return apply([], true); } v.range = { [style]: x }; const k = slMs(x); apply(pickIn(bf ? -Infinity : k, bf ? k + 864e5 : Infinity)); })];
+    ctl = [h("label", { class: "sl-l" }, bf ? tr("Anterior a") : tr("Posterior a")), inp(bf ? tr("Anterior a") : tr("Posterior a"), cur, (x) => { if (!x) { v.range = null; return apply([], true); } v.range = { [style]: x }; const k = slMs(x); apply(pickIn(bf ? -Infinity : k, bf ? k + 864e5 : Infinity)); })];
   } else {
     const rel = (v.range && !Array.isArray(v.range) && v.range.rel) || { mode: "last", n: 7, unit: "" }, un = [["", "Seleccionar"], ...SL_UNITS[style]];
     const set = (p) => { Object.assign(rel, p); v.range = { rel }; if (!rel.unit) return apply([], true); const w = slRelWin(rel, slNow()); apply(pickIn(w[0], w[1])); };
     const sel = (opts, val, label, f) => h("select", { class: "ps", "aria-label": label, onchange: (e) => f(e.target.value) }, opts.map(([k, n]) => h("option", { value: k, selected: k === val }, n)));
     ctl = [sel([["last", "Último"], ["next", "Siguiente"], ["this", "Este"]], rel.mode, "Modo", (x) => set({ mode: x })),
-      rel.mode === "this" ? null : h("input", { type: "number", class: "pn", min: 0, "aria-label": "Número de unidades", value: rel.n, onchange: (e) => set({ n: Math.max(0, Math.floor(+e.target.value || 0)) }) }),
+      rel.mode === "this" ? null : h("input", { type: "number", class: "pn", min: 0, "aria-label": tr("Número de unidades"), value: rel.n, onchange: (e) => set({ n: Math.max(0, Math.floor(+e.target.value || 0)) }) }),
       sel(un, un.some((u) => u[0] === rel.unit) ? rel.unit : "", "Unidad", (x) => set({ unit: x }))];  }
   body.append(h("div", { class: "slicer nolist sl-date " + style, style: st }, ctl));
   if (!isPbiSlicer(v) && ((v.selected || []).length || v.range)) body.append(clearLink(v));
 }
 /* lista y desplegable propios llevan siempre buscador («Cuadro de búsqueda» solo cambia su aspecto): filtra sobre todos los valores, no sobre los pintados */
-const slSearch = (v, refill, force) => (force || fo(v, "slicer", "search") || !isPbiSlicer(v) ? h("input", { type: "search", class: fo(v, "slicer", "search") ? "sl-q" : "ix-ss", placeholder: "Buscar", "aria-label": "Buscar en el segmentador", value: v._q || "",
+const slSearch = (v, refill, force) => (force || fo(v, "slicer", "search") || !isPbiSlicer(v) ? h("input", { type: "search", class: fo(v, "slicer", "search") ? "sl-q" : "ix-ss", placeholder: tr("Buscar"), "aria-label": tr("Buscar en el segmentador"), value: v._q || "",
   onkeydown: (e) => e.stopPropagation(), oninput: (e) => { v._q = e.target.value; refill(e.target); } }) : null);
 /* segmentador de jerarquía (2+ campos): Lista vertical o Menú desplegable con sangría escalonada (Desktop 2.159: 15 px) */
 /* La lista de una segmentación desplegable se abre por encima del lienzo, no dentro del marco del visual (Desktop, notes/68 R87).
    Fuera del lienzo (impresión, miniaturas) no hay ventana: la lista queda en su sitio. */
 const slClear = (v) => { v.selected = []; v.range = null; saveReport(); renderCanvas(); };
-const clearLink = (v) => h("button", { class: "link", onclick: () => slClear(v) }, "Borrar selección");
+const clearLink = (v) => h("button", { class: "link", onclick: () => slClear(v) }, tr("Borrar selección"));
 /* informe importado: goma en el encabezado, visible al pasar el ratón; sin enlace debajo (Desktop, notes/68 R63) */
 function slicerEraser(v, header) {
   if (!(v.selected || []).length && !v.range) return;
   const icon = svg("svg", { width: 16, height: 16, viewBox: "0 0 16 16" }, svg("path", { d: "M2 10 10 2l4 4-8 8H5z M5 7l4 4 M6 14h8", stroke: "currentColor", fill: "none" }));
-  header.append(h("button", { class: "link sl-erase", title: "Borrar selección", "aria-label": "Borrar selección", onclick: () => slClear(v) }, icon));
+  header.append(h("button", { class: "link sl-erase", title: tr("Borrar selección"), "aria-label": tr("Borrar selección"), onclick: () => slClear(v) }, icon));
 }
 function slicerPop(v, box, list) { if (v._open) box.append(h("div", { class: "sl-list" }, list)); }
 const slClose = (inside) => { for (const p of page()?.visuals || []) if (p._open && p.id !== inside) { p._open = false; redrawVisual(p); } };
@@ -1806,20 +1868,20 @@ function drawSlicerHier(v, body, r, style) {
         count++;
         const depth = pre.length, p = [...pre, x], k = JSON.stringify(p), leaf = depth >= n - 1, below = !!q && [...sub].some(([y, c]) => hit(y, c)), open = below || v._exp.has(k);
         out.push(h("div", { class: "slh-row", "data-lv": depth, style: `padding-left:${depth * indent}px` },
-          leaf ? h("span", { class: "slh-sp" }) : h("button", { class: "slh-car" + (open ? " open" : ""), "aria-label": (open ? "Contraer " : "Expandir ") + lab(x), "aria-expanded": open ? "true" : "false", onclick: () => { v._exp.has(k) ? v._exp.delete(k) : v._exp.add(k); redrawVisual(v); } }, ico("caret", 11)),
+          leaf ? h("span", { class: "slh-sp" }) : h("button", { class: "slh-car" + (open ? " open" : ""), "aria-label": open ? tr("Contraer {0}", lab(x)) : tr("Expandir {0}", lab(x)), "aria-expanded": open ? "true" : "false", onclick: () => { v._exp.has(k) ? v._exp.delete(k) : v._exp.add(k); redrawVisual(v); } }, ico("caret", 11)),
           h("label", { class: on(p) ? "on" : "" }, Object.assign(h("input", { type: "checkbox", checked: on(p), onclick: (e) => { ctrl = e.ctrlKey || e.metaKey; }, onchange: (e) => toggle(p, e.target.checked) }), { indeterminate: some(p) }), lab(x))));
         if (!leaf && open) walk(sub, p, all || (!!q && match(x)));
       }
     };
     walk(trie, [], false);
-    if (more) out.push(h("p", { class: "muted sl-more", role: "status" }, "Demasiados valores: no se muestran todos. Usa la búsqueda o filtra los datos."));
+    if (more) out.push(h("p", { class: "muted sl-more", role: "status" }, tr("Demasiados valores: no se muestran todos. Usa la búsqueda o filtra los datos.")));
     return out;
   };
   const list = () => h("div", { class: "sl-items slh" }, tree());
   const search = (box) => slSearch(v, () => box.replaceChildren(...tree()), trie.size > cap || rows.length > cap);
   const cnt = (v.range && v.range.h ? v.range.h.nodes.length : 0);
   if (style === "dropdown") {
-    const box = h("div", { class: "slicer dd nolist hier", style: st }, h("button", { class: "sl-dd", "aria-expanded": v._open ? "true" : "false", onclick: () => { v._open = !v._open; redrawVisual(v); } }, h("span", {}, cnt === 0 ? (isPbiSlicer(v) ? "Todas" : "Todo") : cnt === 1 ? (isPbiSlicer(v) ? v.range.h.nodes[0].map((x, i) => `${lab(x)} (${v.fields.groups[i]?.column ?? ""})`).join(" + ") : lab(v.range.h.nodes[0][v.range.h.nodes[0].length - 1])) : isPbiSlicer(v) ? "Selección múltiple" : `${cnt} seleccionados`), ico(v._open ? "caretUp" : "caret", 12)));
+    const box = h("div", { class: "slicer dd nolist hier", style: st }, h("button", { class: "sl-dd", "aria-expanded": v._open ? "true" : "false", onclick: () => { v._open = !v._open; redrawVisual(v); } }, h("span", {}, cnt === 0 ? (isPbiSlicer(v) ? tr("Todas") : tr("Todo")) : cnt === 1 ? (isPbiSlicer(v) ? v.range.h.nodes[0].map((x, i) => `${lab(x)} (${v.fields.groups[i]?.column ?? ""})`).join(" + ") : lab(v.range.h.nodes[0][v.range.h.nodes[0].length - 1])) : isPbiSlicer(v) ? tr("Selección múltiple") : tr("{0} seleccionados", cnt)), ico(v._open ? "caretUp" : "caret", 12)));
     body.append(box); const items = list(); slicerPop(v, box, [search(items), items].filter(Boolean));
   }
   else { const items = list(); body.append(h("div", { class: "slicer nolist hier", style: st }, search(items), items)); }
@@ -1874,7 +1936,7 @@ function drawSlicerShell(v, body) {
   if (!sel && !title) return false;
   body.classList.add("pbi-slicer-vb");
   if (title) body.append(title);
-  body.append(h("div", { class: "slicer dd nolist", style: "font-size:12px" }, h("button", { class: "sl-dd", disabled: true }, h("span", {}, sel ? pbiSlicerSummary(sel) : "Todas"), ico("caret", 12))));
+  body.append(h("div", { class: "slicer dd nolist", style: "font-size:12px" }, h("button", { class: "sl-dd", disabled: true }, h("span", {}, sel ? pbiSlicerSummary(sel) : tr("Todas")), ico("caret", 12))));
   return true;
 }
 
@@ -1887,6 +1949,7 @@ async function drawSlicer(v, body, r, token) {
   const tipText = (x) => (byVal.get(x) || []).slice(hasLabel ? 1 : 0).map((e, i) => `${r.columns[ng + (hasLabel ? 1 : 0) + i]}: ${fv(v, e, r.columns[ng + (hasLabel ? 1 : 0) + i])}`).join("\n");
   let style = fo(v, "slicer", "style");
   if (isPbiSlicer(v)) body.classList.add("pbi-slicer-vb");
+  if (v.pbi?.visualType && fluentReport()) body.classList.add("pbi-fluent");
   const imported = isPbiSlicer(v) ? pbiSlicerHeader(v, v.fields.groups.map((x) => x.column).join(", ")) : null;
   if (imported) { body.append(imported); slicerEraser(v, imported); }
   else if (!isPbiSlicer(v) && fo(v, "slhdr", "show")) {
@@ -1910,9 +1973,9 @@ async function drawSlicer(v, body, r, token) {
   const numberFmt = ty === "number" && isPbiSlicer(v) && (modelFmtString(g.column, g) ||
     (S.model.meta?.cols?.[`${g.table}[${g.column}]`]?.dtype === "decimal" ? "#,##0.00" : null));
   const lab = (x) => (dateFmt ? isoLabel(x, dateFmt) : null) ?? (typeof x === "number" && numberFmt ? PBIFMT.format(x, numberFmt, visualCulture()) : slFmt(x) || "(En blanco)"), qf = (x) => !v._q || lab(x).toLowerCase().includes(String(v._q).toLowerCase()), single = !!fo(v, "slicer", "single");
-  const cap = r.cap || vals.length, more = (n) => (n > cap ? h("p", { class: "muted sl-more", role: "status" }, "Demasiados valores: no se muestran todos. Usa la búsqueda o filtra los datos.") : null);
+  const cap = r.cap || vals.length, more = (n) => (n > cap ? h("p", { class: "muted sl-more", role: "status" }, tr("Demasiados valores: no se muestran todos. Usa la búsqueda o filtra los datos.")) : null);
   const searchBox = (refill) => slSearch(v, refill);
-  const items = () => [fo(v, "slicer", "selectAll") ? h("label", { class: "all" }, h("input", { type: "checkbox", checked: sel.size === vals.length && vals.length > 0, onchange: (e) => commit(e.target.checked ? [...vals] : []) }), "Seleccionar todo") : null,
+  const items = () => [fo(v, "slicer", "selectAll") ? h("label", { class: "all" }, h("input", { type: "checkbox", checked: sel.size === vals.length && vals.length > 0, onchange: (e) => commit(e.target.checked ? [...vals] : []) }), tr("Seleccionar todo")) : null,
     ...vals.filter(qf).slice(0, cap).map((x) => h("label", {
       class: sel.has(x) ? "on" : "",
       onclick: (e) => {
@@ -1930,7 +1993,7 @@ async function drawSlicer(v, body, r, token) {
     }, h("input", { type: single ? "radio" : "checkbox", checked: sel.has(x), onchange: (e) => toggle(x, e.target.checked) }), h("span", { class: "sl-t", title: tipText(x) || lab(x) }, lab(x)))), more(vals.filter(qf).length)].filter(Boolean);
   if (["datepicker", "before", "after", "relDate", "relTime"].includes(style)) drawSlicerDate(v, body, vals, style, st, commit);
   else if (style === "dropdown") {
-    const summary = sel.size === 0 ? (isPbiSlicer(v) ? "Todas" : "Todo") : sel.size === 1 ? lab([...sel][0]) : isPbiSlicer(v) ? "Selección múltiple" : `${sel.size} seleccionados`;
+    const summary = sel.size === 0 ? (isPbiSlicer(v) ? tr("Todas") : tr("Todo")) : sel.size === 1 ? lab([...sel][0]) : isPbiSlicer(v) ? tr("Selección múltiple") : tr("{0} seleccionados", sel.size);
     const box = h("div", { class: "slicer dd", style: st }, h("button", { class: "sl-dd", "aria-expanded": v._open ? "true" : "false", onclick: () => { v._open = !v._open; redrawVisual(v); } }, h("span", {}, summary), ico(v._open ? "caretUp" : "caret", 12)));
     const sb = searchBox((inp) => { while (inp.nextSibling) inp.nextSibling.remove(); inp.parentNode.append(...items()); });
     body.append(box); slicerPop(v, box, [sb, ...items()].filter(Boolean));
@@ -1942,7 +2005,7 @@ async function drawSlicer(v, body, r, token) {
       if (tipText(x)) tile.title = tipText(x);
       if (advanced) EL.styleTile(v, tile, on ? "selected" : "default",
         { color: v.format?.slicer?.color ?? (on && !pbiSetting(v, "text", "fontColor", false, "selected") ? "#ffffff" : undefined),
-          fill: on && !pbiSetting(v, "fill", "fillColor", false, "selected") ? "var(--accent)" : undefined });
+          fill: on && !pbiSetting(v, "fill", "fillColor", false, "selected") ? (fluentReport() ? `color-mix(in srgb, ${color(v, 0, "")} 62%, black)` : "var(--accent)") : undefined });
       if (advanced) EL.applyCustomFill(v, tile, on ? "selected" : "default");
       if (highlight(x) != null) tile.append(h("small", { class: "tile-hl", style: "display:block;font-weight:600" }, highlight(x)));
       return tile;
@@ -1968,13 +2031,13 @@ async function drawSlicer(v, body, r, token) {
     vals = vals.filter((x) => ty === "number" ? Number.isFinite(x) : typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x))
       .sort(ty === "number" ? (a, b) => a - b : undefined);
     const n = vals.length;
-    if (n < 2) { body.append(h("p", { class: "muted" }, "No hay un intervalo que elegir.")); return; }
+    if (n < 2) { body.append(h("p", { class: "muted" }, tr("No hay un intervalo que elegir."))); return; }
     const idx = (x, d) => { const i = vals.indexOf(x); return i < 0 ? d : i; };
     let i0 = v.range ? idx(v.range[0], 0) : 0, i1 = v.range ? idx(v.range[1], n - 1) : n - 1;
     const kind = ty === "date" ? "date" : "number", inputValue = (x) => kind === "date" ? x.slice(0, 10) : x;
-    const a = h("input", { type: kind, step: kind === "number" ? "any" : null, class: "rb", "aria-label": "Desde" });
-    const b = h("input", { type: kind, step: kind === "number" ? "any" : null, class: "rb", "aria-label": "Hasta" });
-    const r0 = h("input", { type: "range", min: 0, max: n - 1, value: i0, "aria-label": "Inicio del intervalo" }), r1 = h("input", { type: "range", min: 0, max: n - 1, value: i1, "aria-label": "Fin del intervalo" });
+    const a = h("input", { type: kind, step: kind === "number" ? "any" : null, class: "rb", "aria-label": tr("Desde") });
+    const b = h("input", { type: kind, step: kind === "number" ? "any" : null, class: "rb", "aria-label": tr("Hasta") });
+    const r0 = h("input", { type: "range", min: 0, max: n - 1, value: i0, "aria-label": tr("Inicio del intervalo") }), r1 = h("input", { type: "range", min: 0, max: n - 1, value: i1, "aria-label": tr("Fin del intervalo") });
     const paint = () => { a.value = inputValue(vals[i0]); b.value = inputValue(vals[i1]); fill.style.left = (i0 / (n - 1)) * 100 + "%"; fill.style.right = (1 - i1 / (n - 1)) * 100 + "%"; };
     const save = () => { v.range = [vals[i0], vals[i1]]; commit(i0 === 0 && i1 === n - 1 ? [] : vals.slice(i0, i1 + 1)); };
     const fill = h("div", { class: "rfill" });
@@ -1988,13 +2051,13 @@ async function drawSlicer(v, body, r, token) {
   } else if (style === "slider") {
     // un solo valor (segmentador de un parámetro de intervalo numérico): arrastrar el control selecciona ese valor
     const n = vals.length, cur = v.selected && v.selected.length ? vals.indexOf(v.selected[0]) : 0, i0 = cur < 0 ? 0 : cur;
-    if (!n) { body.append(h("p", { class: "muted" }, "No hay valores.")); return; }
-    const out = h("span", { class: "sl-val" }, lab(vals[i0])), r0 = h("input", { type: "range", class: "sl-one", min: 0, max: Math.max(0, n - 1), value: i0, "aria-label": "Valor del segmentador" });
+    if (!n) { body.append(h("p", { class: "muted" }, tr("No hay valores."))); return; }
+    const out = h("span", { class: "sl-val" }, lab(vals[i0])), r0 = h("input", { type: "range", class: "sl-one", min: 0, max: Math.max(0, n - 1), value: i0, "aria-label": tr("Valor del segmentador") });
     r0.oninput = () => { out.textContent = lab(vals[+r0.value]); };
     r0.onchange = () => commit([vals[+r0.value]]);
     body.append(h("div", { class: "slicer slider", style: st }, h("div", { class: "rbox" }, out), r0));
   } else if (style === "input") {
-    const dl = "dl" + String(v.id).replace(/\W/g, ""), inp = h("input", { type: "text", class: "sl-in", list: dl, placeholder: "Escribe un valor", "aria-label": "Valor del segmentador", value: sel.size === 1 ? lab([...sel][0]) : "" });
+    const dl = "dl" + String(v.id).replace(/\W/g, ""), inp = h("input", { type: "text", class: "sl-in", list: dl, placeholder: tr("Escribe un valor"), "aria-label": tr("Valor del segmentador"), value: sel.size === 1 ? lab([...sel][0]) : "" });
     inp.onchange = () => { const t = inp.value.trim().toLowerCase(), hit = vals.find((x) => lab(x).toLowerCase() === t); commit(!t ? [] : hit !== undefined ? [hit] : vals.filter((x) => lab(x).toLowerCase().includes(t))); };
     body.append(h("div", { class: "slicer input", style: st }, inp, h("datalist", { id: dl }, vals.slice(0, cap).map((x) => h("option", { value: lab(x) })))));
   } else {
@@ -2002,7 +2065,7 @@ async function drawSlicer(v, body, r, token) {
     const sb = searchBox(() => list.replaceChildren(...items()));
     body.append(h("div", { class: "slicer", style: st }, sb, list));
   }
-  if (!isPbiSlicer(v) && sel.size) body.append(clearLink(v));
+  if (!isPbiSlicer(v) && v.pbi?.visualType !== "advancedSlicerVisual" && sel.size) body.append(clearLink(v)); // Desktop no lo pone bajo los botones
 }
 DRAW.slicer = drawSlicer;
 

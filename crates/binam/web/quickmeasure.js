@@ -16,70 +16,70 @@ const QM = (() => {
   const vx = (z) => (z.f.kind === "measure" ? "[" + z.f.name + "]" : (z.agg || defAgg(z.f)) + "(" + cref(z.f) + ")");
   const ind = (s, n = 1) => s.split("\n").map((l) => "    ".repeat(n) + l).join("\n");
   const dateCol = (z) => cref(z.f);
-  const DATE_ERR = "Solo se admiten jerarquías de fechas automáticas o columnas de fecha principales.";
+  const DATE_ERR = tr("Solo se admiten jerarquías de fechas automáticas o columnas de fecha principales.");
   // columna de fecha principal: la de una tabla marcada como tabla de fechas
   const isMainDate = (f) => f.kind === "column" && (((S.model.meta || {}).tables || {})[f.table] || {}).date === f.column;
 
-  const BASE = { id: "base", label: "Valor base", type: "value" };
-  const CAT = { id: "cat", label: "Categoría", type: "cat" };
-  const DATE = { id: "date", label: "Fecha", type: "date" };
-  const BLANKS = { id: "blank", label: "Espacios en blanco", type: "sel", opts: ["Generar espacios en blanco en el resultado", "No generar espacios en blanco en el resultado"] };
-  const NPER = { id: "n", label: "Número de períodos", type: "num", def: 1 };
+  const BASE = { id: "base", label: tr("Valor base"), type: "value" };
+  const CAT = { id: "cat", label: tr("Categoría"), type: "cat" };
+  const DATE = { id: "date", label: tr("Fecha"), type: "date" };
+  const BLANKS = { id: "blank", label: tr("Espacios en blanco"), type: "sel", opts: [tr("Generar espacios en blanco en el resultado"), tr("No generar espacios en blanco en el resultado")] };
+  const NPER = { id: "n", label: tr("Número de períodos"), type: "num", def: 1 };
   const byCat = (fn) => (p) => { const c = "KEEPFILTERS(VALUES(" + cref(p.cat.f) + "))"; return fn + "(\n    " + c + ",\n    CALCULATE(" + vx(p.base) + ")\n)"; };
   const ytd = (fn, tag) => (p) => ({ name: `${fname(p.base.f)} ${tag}`, expr: `CALCULATE(\n    ${vx(p.base)},\n    ${fn}(${dateCol(p.date)})\n)` }); // DAX no medido
   const chg = (unit, tag) => (p) => ({ name: `${fname(p.base.f)} ${tag}`, expr: `VAR __PREV_PERIOD =\n    CALCULATE(\n        ${vx(p.base)},\n        DATEADD(${dateCol(p.date)}, -${Math.max(1, Math.round(+p.n || 1))}, ${unit})\n    )\nRETURN\n    IF(\n        NOT ISBLANK(__PREV_PERIOD),\n        DIVIDE(${vx(p.base)} - __PREV_PERIOD, __PREV_PERIOD)\n    )` }); // DAX no medido
 
   const CALCS = [
-    ["Agregado por categoría", [
-      { name: "Promedio por categoría", desc: "Permite calcular el promedio del valor base de la categoría.", params: [BASE, CAT], gen: (p) => ({ name: `Promedio de ${fname(p.base.f)} por ${fname(p.cat.f)}`, expr: byCat("AVERAGEX")(p) }) },
-      { name: "Varianza por categoría", desc: "Permite calcular la varianza del valor base de la categoría.", params: [BASE, CAT], gen: (p) => ({ name: `desviación de ${fname(p.base.f)} por ${fname(p.cat.f)}`, expr: byCat("VARX.P")(p) }) },
-      { name: "Valor máximo por categoría", params: [BASE, CAT], gen: (p) => ({ name: `${fname(p.base.f)} máx. por ${fname(p.cat.f)}`, expr: byCat("MAXX")(p) }) },
-      { name: "Valor mínimo por categoría", params: [BASE, CAT], gen: (p) => ({ name: `${fname(p.base.f)} mín. por ${fname(p.cat.f)}`, expr: byCat("MINX")(p) }) },
-      { name: "Media ponderada por categoría", params: [BASE, { id: "w", label: "Peso", type: "value" }, CAT], // DAX no medido
+    [tr("Agregado por categoría"), [
+      { name: tr("Promedio por categoría"), desc: tr("Permite calcular el promedio del valor base de la categoría."), params: [BASE, CAT], gen: (p) => ({ name: `Promedio de ${fname(p.base.f)} por ${fname(p.cat.f)}`, expr: byCat("AVERAGEX")(p) }) },
+      { name: tr("Varianza por categoría"), desc: tr("Permite calcular la varianza del valor base de la categoría."), params: [BASE, CAT], gen: (p) => ({ name: `desviación de ${fname(p.base.f)} por ${fname(p.cat.f)}`, expr: byCat("VARX.P")(p) }) },
+      { name: tr("Valor máximo por categoría"), params: [BASE, CAT], gen: (p) => ({ name: `${fname(p.base.f)} máx. por ${fname(p.cat.f)}`, expr: byCat("MAXX")(p) }) },
+      { name: tr("Valor mínimo por categoría"), params: [BASE, CAT], gen: (p) => ({ name: `${fname(p.base.f)} mín. por ${fname(p.cat.f)}`, expr: byCat("MINX")(p) }) },
+      { name: tr("Media ponderada por categoría"), params: [BASE, { id: "w", label: tr("Peso"), type: "value" }, CAT], // DAX no medido
         gen: (p) => { const c = "KEEPFILTERS(VALUES(" + cref(p.cat.f) + "))"; return { name: `Media ponderada de ${fname(p.base.f)} por ${fname(p.cat.f)}`, expr: `DIVIDE(\n    SUMX(\n        ${c},\n        CALCULATE(${vx(p.base)}) * CALCULATE(${vx(p.w)})\n    ),\n    SUMX(\n        ${c},\n        CALCULATE(${vx(p.w)})\n    )\n)` }; } },
     ]],
     ["Filtros", [
-      { name: "Valor filtrado", params: [BASE, { id: "flt", label: "Filtro", type: "filter" }], // DAX no medido
+      { name: "Valor filtrado", params: [BASE, { id: "flt", label: tr("Filtro"), type: "filter" }], // DAX no medido
         gen: (p) => ({ name: `${fname(p.base.f)} filtrado por ${fname(p.flt.f)}`, expr: `CALCULATE(\n    ${vx(p.base)},\n    KEEPFILTERS(${cref(p.flt.f)} = ${p.flt.lit})\n)` }) },
-      { name: "Diferencia respecto al valor filtrado", params: [BASE, BLANKS, { id: "flt", label: "Filtro", type: "filter" }], // DAX no medido
+      { name: tr("Diferencia respecto al valor filtrado"), params: [BASE, BLANKS, { id: "flt", label: tr("Filtro"), type: "filter" }], // DAX no medido
         gen: (p) => ({ name: `Diferencia de ${fname(p.base.f)} respecto a ${fname(p.flt.f)}`, expr: `VAR __BASELINE_VALUE =\n    CALCULATE(${vx(p.base)}, KEEPFILTERS(${cref(p.flt.f)} = ${p.flt.lit}))\nVAR __MEASURE_VALUE = ${vx(p.base)}\nRETURN\n` + (p.blank ? ind("__MEASURE_VALUE - __BASELINE_VALUE") : ind("IF(\n    NOT ISBLANK(__MEASURE_VALUE),\n    __MEASURE_VALUE - __BASELINE_VALUE\n)")) }) },
-      { name: "Diferencia porcentual respecto al valor filtrado", params: [BASE, BLANKS, { id: "flt", label: "Filtro", type: "filter" }], // DAX no medido
+      { name: tr("Diferencia porcentual respecto al valor filtrado"), params: [BASE, BLANKS, { id: "flt", label: tr("Filtro"), type: "filter" }], // DAX no medido
         gen: (p) => ({ name: `Diferencia porcentual de ${fname(p.base.f)} respecto a ${fname(p.flt.f)}`, expr: `VAR __BASELINE_VALUE =\n    CALCULATE(${vx(p.base)}, KEEPFILTERS(${cref(p.flt.f)} = ${p.flt.lit}))\nVAR __MEASURE_VALUE = ${vx(p.base)}\nRETURN\n` + (p.blank ? ind("IF(\n    NOT ISBLANK(__MEASURE_VALUE),\n    DIVIDE(__MEASURE_VALUE - __BASELINE_VALUE, __BASELINE_VALUE)\n)") : ind("DIVIDE(__MEASURE_VALUE - __BASELINE_VALUE, __BASELINE_VALUE)")) }) },
-      { name: "Ventas de los nuevos clientes", params: [{ id: "amt", label: "Importe de venta", type: "value" }, { id: "cust", label: "Id. de cliente", type: "any" }, DATE], // DAX no medido
+      { name: tr("Ventas de los nuevos clientes"), params: [{ id: "amt", label: tr("Importe de venta"), type: "value" }, { id: "cust", label: tr("Id. de cliente"), type: "any" }, DATE], // DAX no medido
         gen: (p) => ({ name: `Ventas de los nuevos clientes de ${fname(p.amt.f)}`, expr: `CALCULATE(\n    ${vx(p.amt)},\n    FILTER(\n        VALUES(${cref(p.cust.f)}),\n        CALCULATE(MIN(${dateCol(p.date)}), ALL(${dateCol(p.date)})) >= MIN(${dateCol(p.date)})\n    )\n)` }) },
     ]],
-    ["Inteligencia de tiempo", [
-      { name: "Total anual hasta la fecha", params: [BASE, DATE], gen: ytd("DATESYTD", "YTD") },
-      { name: "Total trimestral hasta la fecha", params: [BASE, DATE], gen: ytd("DATESQTD", "QTD") },
-      { name: "Total mensual hasta la fecha", params: [BASE, DATE], gen: ytd("DATESMTD", "MTD") },
-      { name: "Cambio de año a año", params: [BASE, DATE, NPER], gen: chg("YEAR", "YoY") },
-      { name: "Cambio de trimestre a trimestre", params: [BASE, DATE, NPER], gen: chg("QUARTER", "QoQ") },
-      { name: "Cambio mes a mes", desc: "Permite calcular el cambio mes a mes del valor base.", params: [BASE, DATE, NPER], gen: chg("MONTH", "MoM") },
-      { name: "Media acumulada", params: [BASE, DATE, { id: "per", label: "Período", type: "sel", opts: ["Años", "Trimestres", "Meses", "Días"], def: 1 }, { id: "n", label: "Períodos anteriores", type: "num", def: 1 }], // DAX no medido
+    [tr("Inteligencia de tiempo"), [
+      { name: tr("Total anual hasta la fecha"), params: [BASE, DATE], gen: ytd("DATESYTD", "YTD") },
+      { name: tr("Total trimestral hasta la fecha"), params: [BASE, DATE], gen: ytd("DATESQTD", "QTD") },
+      { name: tr("Total mensual hasta la fecha"), params: [BASE, DATE], gen: ytd("DATESMTD", "MTD") },
+      { name: tr("Cambio de año a año"), params: [BASE, DATE, NPER], gen: chg("YEAR", "YoY") },
+      { name: tr("Cambio de trimestre a trimestre"), params: [BASE, DATE, NPER], gen: chg("QUARTER", "QoQ") },
+      { name: "Cambio mes a mes", desc: tr("Permite calcular el cambio mes a mes del valor base."), params: [BASE, DATE, NPER], gen: chg("MONTH", "MoM") },
+      { name: "Media acumulada", params: [BASE, DATE, { id: "per", label: tr("Período"), type: "sel", opts: ["Años", "Trimestres", "Meses", "Días"], def: 1 }, { id: "n", label: tr("Períodos anteriores"), type: "num", def: 1 }], // DAX no medido
         gen: (p) => ({ name: `Media acumulada de ${fname(p.base.f)}`, expr: `AVERAGEX(\n    DATESINPERIOD(${dateCol(p.date)}, MAX(${dateCol(p.date)}), -${Math.max(1, Math.round(+p.n || 1))}, ${["YEAR", "QUARTER", "MONTH", "DAY"][p.per]}),\n    CALCULATE(${vx(p.base)})\n)` }) },
     ]],
     ["Totales", [
-      { name: "Total acumulado", params: [BASE, { id: "fld", label: "Campo", type: "field" }, { id: "dir", label: "Dirección", type: "sel", opts: ["Ascendente", "Descendente"] }],
+      { name: "Total acumulado", params: [BASE, { id: "fld", label: tr("Campo"), type: "field" }, { id: "dir", label: tr("Dirección"), type: "sel", opts: ["Ascendente", "Descendente"] }],
         gen: (p) => ({ name: `Total acumulado de ${fname(p.base.f)} en ${fname(p.fld.f)}`, expr: `CALCULATE(\n    ${vx(p.base)},\n    FILTER(\n        ALLSELECTED(${cref(p.fld.f)}),\n        ISONORAFTER(${cref(p.fld.f)}, MAX(${cref(p.fld.f)}), ${p.dir ? "ASC" : "DESC"})\n    )\n)` }) },
-      { name: "Total de la categoría (filtros aplicados)", params: [BASE, CAT], gen: (p) => ({ name: `Total de ${fname(p.base.f)} para ${fname(p.cat.f)}`, expr: `CALCULATE(\n    ${vx(p.base)},\n    ALLSELECTED(${cref(p.cat.f)})\n)` }) },
-      { name: "Total de la categoría (filtros no aplicados)", params: [BASE, CAT], // DAX no medido
+      { name: tr("Total de la categoría (filtros aplicados)"), params: [BASE, CAT], gen: (p) => ({ name: `Total de ${fname(p.base.f)} para ${fname(p.cat.f)}`, expr: `CALCULATE(\n    ${vx(p.base)},\n    ALLSELECTED(${cref(p.cat.f)})\n)` }) },
+      { name: tr("Total de la categoría (filtros no aplicados)"), params: [BASE, CAT], // DAX no medido
         gen: (p) => ({ name: `Total de ${fname(p.base.f)} para ${fname(p.cat.f)} (sin filtros)`, expr: `CALCULATE(\n    ${vx(p.base)},\n    ALL(${cref(p.cat.f)})\n)` }) },
     ]],
-    ["Operaciones matemáticas", [
-      { name: "Suma", params: [BASE, { id: "b", label: "Valor que se agregará", type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} más ${fname(p.b.f)}`, expr: `${vx(p.base)} + ${vx(p.b)}` }) },
-      { name: "Resta", params: [BASE, { id: "b", label: "Valor que se restará", type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} menos ${fname(p.b.f)}`, expr: `${vx(p.base)} - ${vx(p.b)}` }) },
-      { name: "Multiplicación", params: [BASE, { id: "b", label: "Valor por el que se multiplicará", type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} x ${fname(p.b.f)}`, expr: `${vx(p.base)} * ${vx(p.b)}` }) },
-      { name: "División", params: [{ id: "base", label: "Numerador", type: "value" }, { id: "b", label: "Denominador", type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} dividido por ${fname(p.b.f)}`, expr: `DIVIDE(\n    ${vx(p.base)},\n    ${vx(p.b)}\n)` }) },
-      { name: "Diferencia porcentual", desc: "Permite calcular la diferencia porcentual entre dos valores.", params: [BASE, { id: "cmp", label: "Valores que se van a comparar", type: "value" }, BLANKS],
+    [tr("Operaciones matemáticas"), [
+      { name: "Suma", params: [BASE, { id: "b", label: tr("Valor que se agregará"), type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} más ${fname(p.b.f)}`, expr: `${vx(p.base)} + ${vx(p.b)}` }) },
+      { name: "Resta", params: [BASE, { id: "b", label: tr("Valor que se restará"), type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} menos ${fname(p.b.f)}`, expr: `${vx(p.base)} - ${vx(p.b)}` }) },
+      { name: tr("Multiplicación"), params: [BASE, { id: "b", label: tr("Valor por el que se multiplicará"), type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} x ${fname(p.b.f)}`, expr: `${vx(p.base)} * ${vx(p.b)}` }) },
+      { name: tr("División"), params: [{ id: "base", label: tr("Numerador"), type: "value" }, { id: "b", label: tr("Denominador"), type: "value" }], gen: (p) => ({ name: `${fname(p.base.f)} dividido por ${fname(p.b.f)}`, expr: `DIVIDE(\n    ${vx(p.base)},\n    ${vx(p.b)}\n)` }) },
+      { name: "Diferencia porcentual", desc: tr("Permite calcular la diferencia porcentual entre dos valores."), params: [BASE, { id: "cmp", label: tr("Valores que se van a comparar"), type: "value" }, BLANKS],
         gen: (p) => ({ name: `% de diferencia entre ${fname(p.cmp.f)} y ${fname(p.base.f)}`, // medido hasta la línea 8; la rama «no generar espacios» no se midió
           expr: `VAR __BASELINE_VALUE = ${vx(p.base)}\nVAR __VALUE_TO_COMPARE = ${vx(p.cmp)}\nRETURN\n` + (p.blank ? ind("DIVIDE(__VALUE_TO_COMPARE - __BASELINE_VALUE, __BASELINE_VALUE)") : ind("IF(\n    NOT ISBLANK(__VALUE_TO_COMPARE),\n    DIVIDE(__VALUE_TO_COMPARE - __BASELINE_VALUE, __BASELINE_VALUE)\n)")) }) },
-      { name: "Coeficiente de correlación", params: [CAT, { id: "x", label: "Medida X", type: "value" }, { id: "y", label: "Medida Y", type: "value" }], // DAX no medido
+      { name: tr("Coeficiente de correlación"), params: [CAT, { id: "x", label: tr("Medida X"), type: "value" }, { id: "y", label: tr("Medida Y"), type: "value" }], // DAX no medido
         gen: (p) => ({ name: `Correlación de ${fname(p.x.f)} y ${fname(p.y.f)} por ${fname(p.cat.f)}`, expr: `VAR __T =\n    ADDCOLUMNS(\n        KEEPFILTERS(VALUES(${cref(p.cat.f)})),\n        "@x", CALCULATE(${vx(p.x)}),\n        "@y", CALCULATE(${vx(p.y)})\n    )\nVAR __N = COUNTROWS(__T)\nVAR __SX = SUMX(__T, [@x])\nVAR __SY = SUMX(__T, [@y])\nVAR __SXY = SUMX(__T, [@x] * [@y])\nVAR __SX2 = SUMX(__T, [@x] * [@x])\nVAR __SY2 = SUMX(__T, [@y] * [@y])\nRETURN\n    DIVIDE(\n        __N * __SXY - __SX * __SY,\n        SQRT((__N * __SX2 - __SX * __SX) * (__N * __SY2 - __SY * __SY))\n    )` }) },
     ]],
     ["Texto", [
-      { name: "Clasificación por estrellas", params: [BASE, { id: "stars", label: "Número de estrellas", type: "num", def: 5 }, { id: "lo", label: "Valor de la clasificación más baja", type: "num", def: 0 }, { id: "hi", label: "Valor de la clasificación más alta", type: "num", def: 1 }], // DAX no medido
+      { name: tr("Clasificación por estrellas"), params: [BASE, { id: "stars", label: tr("Número de estrellas"), type: "num", def: 5 }, { id: "lo", label: tr("Valor de la clasificación más baja"), type: "num", def: 0 }, { id: "hi", label: tr("Valor de la clasificación más alta"), type: "num", def: 1 }], // DAX no medido
         gen: (p) => { const n = Math.max(1, Math.round(+p.stars || 5)); return { name: `Clasificación por estrellas de ${fname(p.base.f)}`, expr: `VAR __VALUE = ${vx(p.base)}\nVAR __LOWEST = ${+p.lo || 0}\nVAR __HIGHEST = ${+p.hi || 0}\nVAR __STARS = ${n}\nVAR __RATING = ROUND(DIVIDE(__VALUE - __LOWEST, __HIGHEST - __LOWEST) * __STARS, 0)\nVAR __CLAMPED = MAX(0, MIN(__STARS, __RATING))\nRETURN\n    IF(\n        ISBLANK(__VALUE),\n        BLANK(),\n        REPT("★", __CLAMPED) & REPT("☆", __STARS - __CLAMPED)\n    )` }; } },
-      { name: "Lista concatenada de valores", params: [{ id: "fld", label: "Campo", type: "any" }, { id: "max", label: "Número de valores antes del truncamiento", type: "num", def: 5 }],
+      { name: tr("Lista concatenada de valores"), params: [{ id: "fld", label: tr("Campo"), type: "any" }, { id: "max", label: tr("Número de valores antes del truncamiento"), type: "num", def: 5 }],
         gen: (p) => { const c = cref(p.fld.f); return { name: `Lista de valores de ${fname(p.fld.f)}`, // medido hasta CONCATENATEX(TOPN(...; el resto (", etc.") no se midió
           expr: `VAR __DISTINCT_VALUES_COUNT = DISTINCTCOUNT(${c})\nVAR __MAX_VALUES_TO_SHOW = ${Math.max(1, Math.round(+p.max || 5))}\nRETURN\n    IF(\n        __DISTINCT_VALUES_COUNT > __MAX_VALUES_TO_SHOW,\n        CONCATENATE(\n            CONCATENATEX(\n                TOPN(__MAX_VALUES_TO_SHOW, VALUES(${c}), ${c}),\n                ${c},\n                ", "\n            ),\n            ", etc."\n        ),\n        CONCATENATEX(VALUES(${c}), ${c}, ", ")\n    )` }; } },
     ]],
@@ -98,9 +98,9 @@ const QM = (() => {
     return f.kind === "column"; // cat / any / filter
   };
   const zoneError = (par, z) => {
-    if (!z) return st.touched[par.id] ? "Este parámetro es obligatorio." : "";
+    if (!z) return st.touched[par.id] ? tr("Este parámetro es obligatorio.") : "";
     if (par.type === "date" && !isMainDate(z.f)) return DATE_ERR;
-    if (par.type === "filter" && z.val == null) return st.touched[par.id + "v"] ? "Este parámetro es obligatorio." : "";
+    if (par.type === "filter" && z.val == null) return st.touched[par.id + "v"] ? tr("Este parámetro es obligatorio.") : "";
     return "";
   };
   const valid = () => !!st.calc && st.calc.params.every((par) => {
@@ -132,12 +132,12 @@ const QM = (() => {
   }
   function pickField(par, anchor) {
     const items = [];
-    if (par.type === "value" && S.model.measures.length) items.push(h("div", { class: "qm-ph" }, "Medidas"), ...S.model.measures.map((m) => h("button", { role: "menuitem", onclick: () => { closePop(); setZone(par, { kind: "measure", name: m.name }); } }, m.name)));
+    if (par.type === "value" && S.model.measures.length) items.push(h("div", { class: "qm-ph" }, tr("Medidas")), ...S.model.measures.map((m) => h("button", { role: "menuitem", onclick: () => { closePop(); setZone(par, { kind: "measure", name: m.name }); } }, m.name)));
     for (const t of S.model.tables) {
       const cols = t.columns.filter((c) => accepts(par.type, { kind: "column", type: c.type }));
       if (cols.length) items.push(h("div", { class: "qm-ph" }, t.name), ...cols.map((c) => h("button", { role: "menuitem", "data-f": t.name + "[" + c.name + "]", onclick: () => { closePop(); setZone(par, { kind: "column", table: t.name, column: c.name, type: c.type }); } }, c.name)));
     }
-    popup(anchor, items.length ? items : [h("div", { class: "qm-ph" }, "No hay campos disponibles")]);
+    popup(anchor, items.length ? items : [h("div", { class: "qm-ph" }, tr("No hay campos disponibles"))]);
   }
   function zoneEl(par) {
     const z = st.z[par.id], err = zoneError(par, z);
@@ -145,22 +145,22 @@ const QM = (() => {
     box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("over"); });
     box.addEventListener("dragleave", () => box.classList.remove("over"));
     box.addEventListener("drop", (e) => { e.preventDefault(); box.classList.remove("over"); let f; try { f = JSON.parse(e.dataTransfer.getData("text/plain")); } catch { return; } if (f && accepts(par.type, f)) setZone(par, f); else { st.touched[par.id] = true; render(); } });
-    if (!z) box.append(h("button", { class: "qm-add", "aria-label": par.label + ": agregar datos", onclick: (e) => pickField(par, e.currentTarget) }, "Agregar datos"));
+    if (!z) box.append(h("button", { class: "qm-add", "aria-label": par.label + ": agregar datos", onclick: (e) => pickField(par, e.currentTarget) }, tr("Agregar datos")));
     else {
       box.append(h("span", { class: "qm-fname", title: fname(z.f) }, fname(z.f)),
-        h("button", { class: "qm-x", "aria-label": "Quitar " + fname(z.f), title: "Quitar", onclick: () => { delete st.z[par.id]; st.touched[par.id] = true; render(); } }, "✕"),
-        h("button", { class: "qm-opt", "aria-label": "Opciones de datos", title: "Opciones de datos", onclick: (e) => {
+        h("button", { class: "qm-x", "aria-label": tr("Quitar ") + fname(z.f), title: tr("Quitar"), onclick: () => { delete st.z[par.id]; st.touched[par.id] = true; render(); } }, "✕"),
+        h("button", { class: "qm-opt", "aria-label": tr("Opciones de datos"), title: tr("Opciones de datos"), onclick: (e) => {
           const a = e.currentTarget;
-          const its = [h("button", { role: "menuitem", onclick: () => { closePop(); pickField(par, a); } }, "Cambiar campo…")];
-          if (z.agg) its.push(h("div", { class: "qm-ph" }, "Agregación"), ...AGGS.map(([k, t]) => h("button", { role: "menuitem", "data-agg": k, onclick: () => { closePop(); z.agg = k; render(); } }, (z.agg === k ? "✓ " : "") + t)));
+          const its = [h("button", { role: "menuitem", onclick: () => { closePop(); pickField(par, a); } }, tr("Cambiar campo…"))];
+          if (z.agg) its.push(h("div", { class: "qm-ph" }, tr("Agregación")), ...AGGS.map(([k, t]) => h("button", { role: "menuitem", "data-agg": k, onclick: () => { closePop(); z.agg = k; render(); } }, (z.agg === k ? "✓ " : "") + t)));
           popup(a, its);
         } }, ">"));
     }
     const out = [h("div", { class: "qm-lab" }, par.label), box];
     if (err) out.push(h("div", { class: "qm-err" + (err === DATE_ERR ? " red" : ""), role: "alert" }, err === DATE_ERR ? h("span", { class: "qm-ei" }, "✕") : null, err));
     if (par.type === "filter" && z) {
-      const sel = h("select", { class: "qm-sel", "data-p": par.id + "v", "aria-label": "Seleccione un valor", onchange: (e) => { const v = z.vals[e.target.selectedIndex - 1]; z.val = v === undefined ? null : v; z.lit = v === undefined ? null : lit(v, z.f.type); st.touched[par.id + "v"] = true; render(); } },
-        h("option", { value: "" }, "Seleccione un valor"), ...z.vals.map((v, i) => h("option", { value: i, selected: z.val === v }, String(v))));
+      const sel = h("select", { class: "qm-sel", "data-p": par.id + "v", "aria-label": tr("Seleccione un valor"), onchange: (e) => { const v = z.vals[e.target.selectedIndex - 1]; z.val = v === undefined ? null : v; z.lit = v === undefined ? null : lit(v, z.f.type); st.touched[par.id + "v"] = true; render(); } },
+        h("option", { value: "" }, tr("Seleccione un valor")), ...z.vals.map((v, i) => h("option", { value: i, selected: z.val === v }, String(v))));
       out.push(sel);
       const e2 = zoneError(par, z); if (e2) out.push(h("div", { class: "qm-err" }, e2));
     }
@@ -193,7 +193,7 @@ const QM = (() => {
       S.model = await api("POST", "/api/measures", { name, home, expression: g.expr });
       renderAll();
       if (typeof editMeasure === "function") editMeasure(name); // la deja en la barra de fórmulas, editable
-      toast("Medida «" + name + "» creada");
+      toast(tr("Medida «") + name + tr("» creada"));
       st.calc = null; st.z = {}; st.nums = {}; st.sels = {}; st.touched = {}; render();
     } catch (e) { toast(e.message, true); }
   }
@@ -203,13 +203,13 @@ const QM = (() => {
     closePop();
     const body = host.querySelector(".qm-body");
     const parts = [];
-    if (st.copilot) parts.push(h("div", { class: "qm-copilot" }, h("div", {}, h("b", {}, "Copilot puede ayudar"), " Obtenga sugerencias de medida en la vista de consulta DAX. ", h("a", { href: "#", id: "qm-try", onclick: (e) => { e.preventDefault(); setView("dax"); } }, "Probar ahora")), h("button", { class: "qm-cx", "aria-label": "Cerrar aviso", onclick: () => { st.copilot = false; render(); } }, "✕")));
-    parts.push(h("p", { class: "qm-hint" }, "Seleccione un cálculo para crear una medida."));
-    const dd = h("button", { class: "qm-dd" + (st.listOpen ? " open" : ""), id: "qm-calc", "aria-haspopup": "listbox", "aria-expanded": String(st.listOpen), onclick: () => { st.listOpen = !st.listOpen; render(); } }, h("span", {}, st.calc ? st.calc.name : "Seleccionar un cálculo"), h("span", { class: "qm-car" }, "⌄"));
+    if (st.copilot) parts.push(h("div", { class: "qm-copilot" }, h("div", {}, h("b", {}, tr("AI Chat puede ayudar")), tr(" Obtenga sugerencias de medida en el panel AI Chat. "), h("a", { href: "#", id: "qm-try", onclick: (e) => { e.preventDefault(); ACT.copilot(); } }, tr("Probar ahora"))), h("button", { class: "qm-cx", "aria-label": tr("Cerrar aviso"), onclick: () => { st.copilot = false; render(); } }, "✕")));
+    parts.push(h("p", { class: "qm-hint" }, tr("Seleccione un cálculo para crear una medida.")));
+    const dd = h("button", { class: "qm-dd" + (st.listOpen ? " open" : ""), id: "qm-calc", "aria-haspopup": "listbox", "aria-expanded": String(st.listOpen), onclick: () => { st.listOpen = !st.listOpen; render(); } }, h("span", {}, st.calc ? st.calc.name : tr("Seleccionar un cálculo")), h("span", { class: "qm-car" }, "⌄"));
     parts.push(dd);
     if (st.listOpen) parts.push(h("div", { class: "qm-list", role: "listbox" }, CALCS.flatMap(([cat, list]) => [h("div", { class: "qm-cat" }, cat), ...list.map((c) => h("button", { role: "option", class: "qm-it", "data-calc": c.name, onclick: () => { st.calc = c; st.z = {}; st.nums = {}; st.sels = {}; st.touched = {}; st.listOpen = false; render(); } }, c.name))])));
     if (st.calc) {
-      parts.push(h("div", { class: "qm-desc" }, st.calc.desc ? st.calc.desc + " " : "", h("a", { href: "https://learn.microsoft.com/power-bi/transform-model/desktop-quick-measures", target: "_blank", rel: "noopener" }, "Más información")));
+      parts.push(h("div", { class: "qm-desc" }, st.calc.desc ? st.calc.desc + " " : "", h("a", { href: "https://learn.microsoft.com/power-bi/transform-model/desktop-quick-measures", target: "_blank", rel: "noopener" }, tr("Más información"))));
       for (const par of st.calc.params) parts.push(...paramEl(par));
     }
     body.replaceChildren(...parts);
@@ -220,7 +220,7 @@ const QM = (() => {
     if (host) return host;
     host = h("aside", { class: "rpane", id: "pane-qm", "data-title": "Medida rápida", hidden: true },
       h("div", { class: "pbody" },
-        h("div", { class: "phead" }, h("h2", {}, "Medida rápida"), h("button", { class: "chev", id: "qm-close", "aria-label": "Cerrar Medida rápida", title: "Cerrar Medida rápida", onclick: () => close() }, ico("dblR", 14))),
+        h("div", { class: "phead" }, h("h2", {}, tr("Medida rápida")), h("button", { class: "chev", id: "qm-close", "aria-label": tr("Cerrar Medida rápida"), title: tr("Cerrar Medida rápida"), onclick: () => close() }, ico("dblR", 14))),
         h("div", { class: "qm-body" }),
         h("div", { class: "qm-foot" }, h("button", { id: "qm-go", class: "qm-go", disabled: true, onclick: add }, "Agregar"))));
     return host;

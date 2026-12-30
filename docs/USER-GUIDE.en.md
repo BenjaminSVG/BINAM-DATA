@@ -193,7 +193,7 @@ In the DAX editor, use Ctrl+Space for suggestions, arrows to navigate, Enter or 
 - The Rust engine differs from VertiPaq. Performance at millions of rows remains unmeasured. Matrix visual calculations support subtotals and columns. Subtotals with several calculation items remain unmeasured against Desktop.
 - Some menu labels, export behavior in Desktop, mobile canvas size, and performance analyzer timings remain unmeasured. Drillthrough (**Obtención de detalles**) takes one field. Page tooltips lack the 320 × 240 option. Conditional formatting is partial.
 - **Theme customization (Personalización del tema)** opens a pane with theme controls. JSON import and export preserve supported theme settings, including text classes and visual styles. Preservation and rendering coverage vary by setting.
-- The application has no code signing or automatic updates. Several ribbon actions are placeholders, including cloud workflows for paginated reports, Power Apps, Power Automate, and Copilot.
+- The application has no code signing or automatic updates. Several ribbon actions are placeholders, including cloud workflows for paginated reports, Power Apps, and Power Automate. The “AI Chat” button opens the assistant, which is off by default: set it up in Options > AI assistant.
 - Offline maps resolve place names with a bundled dictionary. Supply latitude and longitude when a place is missing.
 - Binam Data stores the bidirectional security filter setting on a relationship but does not apply it to row-level security.
 
