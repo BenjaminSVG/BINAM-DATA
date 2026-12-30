@@ -45,6 +45,16 @@ const sinAccion = await p.evaluate(() => {
 check(sinAccion.length === 0, "todo botón con acción la tiene definida " + sinAccion.join("|"));
 
 /* ---- perfil local ---- */
+// el menú lateral de Inicio muestra la misma cuenta que la barra de título
+await p.route("**/api/sitio/github/estado", (r) => r.fulfill({ json: { disponible: true, usuario: "ana-prueba", red: true } }));
+const cerrarCuenta = () => p.getByRole("button", { name: "Cerrar", exact: true }).last().click();
+await p.click("#btn-signin"); await p.locator("#gh-perfil").waitFor(); await cerrarCuenta();
+await p.evaluate(() => START.show());
+check((await p.locator("#st-n-signin").innerText()).trim() === "ana-prueba", "sesión: el menú de Inicio muestra la cuenta");
+await p.unroute("**/api/sitio/github/estado");
+await p.click("#st-n-signin"); await p.locator("#gh-perfil").waitFor(); await cerrarCuenta();
+check((await p.locator("#st-n-signin").innerText()).trim() === "Iniciar sesión", "sesión: al salir, el menú de Inicio se actualiza");
+await p.evaluate(() => START.hide());
 await p.click("#btn-signin"); await p.click("#gh-perfil"); await p.fill("#perfil-nombre", "Ana Prueba"); await p.click("#perfil-ok");
 check((await p.locator("#btn-signin").innerText()) === "Iniciar sesión" && (await p.evaluate(() => localProfile())) === "Ana Prueba", "perfil local: se guarda el nombre y el botón sigue siendo el de la sesión de GitHub");
 await p.click("#btn-signin"); await p.click("#gh-perfil"); await p.click("#perfil-salir");

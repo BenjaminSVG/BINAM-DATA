@@ -57,9 +57,10 @@ const PERFIL = "binam.perfil";
 window.localProfile = () => { try { return localStorage.getItem(PERFIL) || ""; } catch { return ""; } };
 const githubEndpoint = "/api/sitio/github/";
 let githubProfile;
+window.sessionLabel = () => (githubProfile?.disponible ? githubProfile.usuario : window.localProfile()) || tr("Iniciar sesión");
+/* el botón de la barra de título y el del menú lateral de Inicio dicen lo mismo */
 function showProfile() {
-  const button = $("#btn-signin");
-  if (button) button.textContent = (githubProfile?.disponible ? githubProfile.usuario : window.localProfile()) || tr("Iniciar sesión");
+  for (const label of document.querySelectorAll("#btn-signin, #st-n-signin > span:last-child")) label.textContent = window.sessionLabel();
 }
 function editLocalProfile() {
   const name = h("input", { id: "perfil-nombre", class: "gdf-in", maxlength: 80, value: window.localProfile(), "aria-label": tr("Tu nombre") });

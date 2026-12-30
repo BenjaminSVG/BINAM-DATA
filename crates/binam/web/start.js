@@ -123,7 +123,7 @@
       it("n-home", "home", tr("Inicio"), () => {}, true), it("n-open", "folder", tr("Abrir"), act("open")),
       S.opened ? it("n-back", "back", tr("Volver al informe"), () => hide()) : null,
       el("div", { class: "st-sp" }), el("hr", {}),
-      it("n-signin", "user", tr("Iniciar sesión"), () => ACT.signin()), it("n-opts", "gear", tr("Opciones y configuración"), () => ACT.options()), it("n-about", "info", tr("Acerca de"), () => ACT.about()));
+      it("n-signin", "user", window.sessionLabel?.() || tr("Iniciar sesión"), () => ACT.signin()), it("n-opts", "gear", tr("Opciones y configuración"), () => ACT.options()), it("n-about", "info", tr("Acerca de"), () => ACT.about()));
   }
 
   function draw() {
