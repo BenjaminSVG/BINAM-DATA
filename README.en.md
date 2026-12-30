@@ -7,6 +7,13 @@
 <p align="center">Prepare data, build a model, and design reports on your own computer.</p>
 
 <p align="center">
+<a href="https://github.com/BenjaminSVG/BINAM-DATA/releases/latest/download/BinamData-Setup.exe"><b>⬇ Download for Windows (installer)</b></a> ·
+<a href="https://github.com/BenjaminSVG/BINAM-DATA/releases/latest/download/BinamData-portable.exe">Portable version, no install</a>
+</p>
+
+<p align="center">If Windows shows SmartScreen: <b>More info → Run anyway</b>.</p>
+
+<p align="center">
 <a href="#install-on-windows">Install</a> ·
 <a href="docs/tutorial/README.md">Tutorial (Spanish)</a> ·
 <a href="#mcp-connector">MCP connector</a> ·
@@ -18,7 +25,7 @@
 
 Binam Data is an open-source Windows desktop application for data analysis. Import a spreadsheet or another source, clean the data, relate tables, calculate measures, and present the results in an interactive report. The interface is available in English and Spanish.
 
-> **Version 0.1.0.** If [Releases](https://github.com/BenjaminSVG/BINAM-DATA/releases) does not list installers yet, you can [build from source](#build-from-source).
+> **Version 0.1.0.** [Release notes and SHA-256 sums](https://github.com/BenjaminSVG/BINAM-DATA/releases/latest).
 
 ![Sales report with cards, charts, slicers, and a table](docs/img/informe-ventas.png)
 

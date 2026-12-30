@@ -7,6 +7,13 @@
 <p align="center">Prepara tus datos, crea un modelo y diseña informes en tu propio equipo.</p>
 
 <p align="center">
+<a href="https://github.com/BenjaminSVG/BINAM-DATA/releases/latest/download/BinamData-Setup.exe"><b>⬇ Descargar para Windows (instalador)</b></a> ·
+<a href="https://github.com/BenjaminSVG/BINAM-DATA/releases/latest/download/BinamData-portable.exe">Versión portátil, sin instalar</a>
+</p>
+
+<p align="center">Si Windows muestra SmartScreen: <b>Más información → Ejecutar de todas formas</b>.</p>
+
+<p align="center">
 <a href="#instalar-en-windows">Instalar</a> ·
 <a href="docs/tutorial/README.md">Tutorial</a> ·
 <a href="#conector-mcp">Conector MCP</a> ·
@@ -18,7 +25,7 @@
 
 Binam Data es una aplicación de escritorio de código abierto para analizar datos en Windows. Importa una hoja de cálculo u otro origen, limpia los datos, relaciona tablas, calcula medidas y presenta los resultados en un informe interactivo. La interfaz está disponible en español e inglés.
 
-> **Versión 0.1.0.** Si [Releases](https://github.com/BenjaminSVG/BINAM-DATA/releases) todavía no muestra los instaladores, puedes [compilar el código](#compilar-desde-el-código).
+> **Versión 0.1.0.** [Notas de la versión y sumas SHA-256](https://github.com/BenjaminSVG/BINAM-DATA/releases/latest).
 
 ![Informe de ventas con tarjetas, gráficos, segmentadores y una tabla](docs/img/informe-ventas.png)
 
