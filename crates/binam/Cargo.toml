@@ -24,7 +24,7 @@ instalacion-automatica = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-argon2 = "0.5"
+argon2 = "0.6"
 ring = "=0.17.14"
 dax_eval = { path = "../dax_eval" }
 dax_parser = { path = "../dax_parser" }
