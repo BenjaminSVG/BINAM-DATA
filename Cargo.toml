@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.dependencies]
-zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2", "deflate-zopfli"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2", "deflate-zopfli"] }
 
 # Argon2 sin optimizar tarda segundos: las pruebas derivan claves muchas veces
 [profile.dev.package.argon2]
