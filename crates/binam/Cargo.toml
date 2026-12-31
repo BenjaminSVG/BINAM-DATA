@@ -33,7 +33,7 @@ pq_m = { path = "../pq_m" }
 binam_ai = { path = "../binam_ai" }
 serde_json = { version = "1", features = ["float_roundtrip"] }  # reabrir un .binam conserva cada bit de los numeros
 url = "2"
-getrandom = "0.2"
+getrandom = "0.4"
 tiny_http = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
