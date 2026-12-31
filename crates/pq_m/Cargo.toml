@@ -24,4 +24,4 @@ ruzstd = { version = "0.9", default-features = false, features = ["std"] }  # MI
 windows-sys = { version = "0.61.2", features = ["Win32_Security_Authentication_Identity", "Win32_Security_Credentials", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Time"] }
 
 [dev-dependencies]
-rcgen = "0.13"
+rcgen = "0.14"
