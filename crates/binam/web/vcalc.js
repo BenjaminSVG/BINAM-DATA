@@ -48,7 +48,7 @@ const VC = (() => {
   // columnas del resultado del visual con los cálculos anteriores al que se edita; `ng` = columnas de agrupación
   async function context(v, upto) {
     const base = queryFor(v), q = { ...base, hide: undefined, vcalcs: (v.vcalcs || []).slice(0, upto).map((c) => ({ label: c.label, expr: c.expr })), limit: 50 };
-    const r = await api("POST", "/api/query", q);
+    const r = await api("POST", "/api/query", consultaCompleta(q));
     return { cols: r.columns, ng: base.groups.length, first: r.rows[0] ? r.rows[0][0] : null };
   }
 
@@ -65,7 +65,7 @@ const VC = (() => {
       try {
         const before = st.idx < 0 ? (v.vcalcs || []).length : st.idx;
         const q = { ...queryFor(v), hide: undefined, vcalcs: (v.vcalcs || []).slice(0, before).map((c) => ({ label: c.label, expr: c.expr })).concat([{ label: st.name.trim(), expr }]), limit: 50 };
-        const r = await api("POST", "/api/query", q); if (my !== seq) return;
+        const r = await api("POST", "/api/query", consultaCompleta(q)); if (my !== seq) return;
         const k = r.columns.length - 1;
         preview = r.rows.slice(0, 4).map((x) => (x[k] == null ? "(en blanco)" : typeof x[k] === "number" ? +x[k].toFixed(4) : x[k])).join(" · ");
       } catch (e) { if (my !== seq) return; err = e.message; }

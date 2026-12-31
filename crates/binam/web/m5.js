@@ -362,7 +362,7 @@
     if (k === "rel") return f.rel ? (f.rel.mode === "this" ? CURRENT_ES[f.rel.unit] : `${f.rel.mode === "last" ? tr("últimos") : "siguientes"} ${f.rel.n} ${UNITS_ES.find((u) => u[0] === f.rel.unit)[1]}`) : "es (todos)";
     return f.values && f.values.length ? f.values.map((x) => fmt(x) || "(En blanco)").join(", ") : "es (todos)";
   }
-  const loadVals = async (t, c) => (await api("POST", "/api/query", { groups: [[t, c]], measures: [{ dax: "COUNTROWS('" + t.replace(/'/g, "''") + "')", label: "n", home: t }], filters: [], limit: 500, order: { col: 0, desc: false } })).rows;
+  const loadVals = async (t, c) => (await api("POST", "/api/query", consultaCompleta({ groups: [[t, c]], measures: [{ dax: "COUNTROWS('" + t.replace(/'/g, "''") + "')", label: "n", home: t }], filters: [], limit: 500, order: { col: 0, desc: false } }))).rows;
   function byOptions() {
     const o = S.model.measures.map((m) => ({ label: m.name, by: { name: m.name } }));
     for (const t of S.model.tables) for (const c of t.columns) if (c.type === "number") o.push({ label: `Suma de ${c.name}`, by: { agg: "SUM", table: t.name, column: c.name, label: `Suma de ${c.name}` } });

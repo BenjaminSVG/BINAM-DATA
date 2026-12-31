@@ -188,7 +188,7 @@ fn int(v: &Value) -> R<i64> {
 
 pub fn text(v: &Value) -> String {
     match v {
-        Value::Str(s) => s.clone(),
+        Value::Str(s) => s.clone().to_string(),
         Value::Blank => String::new(),
         Value::Num(n) | Value::Currency(n) => number_text(*n),
         Value::Int(n) => n.to_string(),
@@ -397,7 +397,7 @@ fn n(x: f64) -> R<Option<Value>> {
     Ok(Some(Value::Num(x)))
 }
 fn s(x: String) -> R<Option<Value>> {
-    Ok(Some(Value::Str(x)))
+    Ok(Some(Value::Str(x.into())))
 }
 fn b(x: bool) -> R<Option<Value>> {
     Ok(Some(Value::Bool(x)))
@@ -788,7 +788,7 @@ fn call_inner(f: &str, a: &[Value]) -> R<Option<Value>> {
             let r = match &a[0] {
                 Value::Bool(v) if lc.is_empty() => return s(if *v { "True" } else { "False" }.into()),
                 Value::Blank => return s(String::new()),
-                Value::Str(t) => return s(t.clone()),
+                Value::Str(t) => return s(t.clone().to_string()),
                 Value::Bool(v) if lc == "@" => return s(if *v { "True" } else { "False" }.into()),
                 Value::Bool(v) => crate::format::format_number(if *v { -1.0 } else { 0.0 }, fmt, loc),
                 Value::Num(x) | Value::Currency(x) => crate::format::format_number(*x, fmt, loc),

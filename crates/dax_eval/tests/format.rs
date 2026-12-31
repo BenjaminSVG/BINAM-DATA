@@ -18,7 +18,7 @@ fn format_matches_engine() {
     for c in cases {
         let expr = c["expr"].as_str().unwrap();
         let got = parse(expr).map_err(|e| dax_eval::Unsupported(format!("parse {e}"))).and_then(|e| m.eval_scalar(&e, &Ctx::default()));
-        let ok = if c.get("error").is_some() { got.is_err() } else { matches!((&got, c["value"].as_str()), (Ok(Value::Str(g)), Some(w)) if g == w) };
+        let ok = if c.get("error").is_some() { got.is_err() } else { matches!((&got, c["value"].as_str()), (Ok(Value::Str(g)), Some(w)) if g.as_ref() == w) };
         if !ok {
             bad.push(format!("{expr}: got {got:?}, engine {}", if c.get("error").is_some() { "ERROR".into() } else { c["value"].to_string() }));
         }

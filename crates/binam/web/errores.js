@@ -32,7 +32,7 @@
   }
   // «ResizeObserver loop…» lo lanza el navegador cuando un reajuste queda para el siguiente fotograma: no es un error y no trae archivo ni línea
   window.addEventListener("error", (e) => { if (!/^ResizeObserver loop/.test(e.message)) anotar("js-error", sitios(e.error, e.filename, e.lineno)); });
-  window.addEventListener("unhandledrejection", (e) => anotar("js-promesa", sitios(e.reason)));
+  window.addEventListener("unhandledrejection", (e) => { if (!e.reason?.obsoleta) anotar("js-promesa", sitios(e.reason)); });
 
   function informar(cierre) {
     const idioma = window.I18N?.lang === "en" ? "en" : "es";

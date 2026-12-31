@@ -31,7 +31,7 @@ pub fn value_json(v: &Value) -> Json {
         Value::Int(n) => Json::from(*n),
         Value::Num(n) | Value::Currency(n) if n.is_finite() => serde_json::Number::from_f64(*n).map_or(Json::Null, Json::Number),
         Value::Num(n) | Value::Currency(n) => Json::String(scalar::number_text(*n)),
-        Value::Str(s) => Json::String(s.clone()),
+        Value::Str(s) => Json::String(s.clone().to_string()),
         Value::Date(d) => {
             let t = iso(*d);
             Json::String(t.strip_suffix("T00:00:00").map_or(t.clone(), String::from))
@@ -42,7 +42,7 @@ pub fn value_json(v: &Value) -> Json {
 /// Inverse of `value_json` for client input: ISO dates become dates, everything else maps by JSON type.
 pub fn json_value(j: &Json) -> Value {
     match j {
-        Json::String(s) if looks_like_date(s) => parse_iso(s).map_or_else(|| Value::Str(s.clone()), Value::Date),
+        Json::String(s) if looks_like_date(s) => parse_iso(s).map_or_else(|| Value::Str(s.clone().into()), Value::Date),
         other => cell(other),
     }
 }
@@ -74,6 +74,67 @@ fn dtype(col: &[Value]) -> &'static str {
         Some(Value::Date(_)) => "datetime",
         Some(Value::Bool(_)) => "bool",
         _ => "string",
+    }
+}
+
+struct CaseDocument<'a> {
+    model: &'a Model,
+    part: Part<'a>,
+}
+
+/// Dónde va la escritura dentro del documento: solo lo que lleva celdas se recorre a mano.
+enum Part<'a> {
+    Root(&'a Json),
+    Tables(&'a Json),
+    Table(&'a str, &'a Json),
+    Columns(&'a str, &'a Json),
+    Column(&'a [Value], &'a Json),
+    Cells(&'a [Value]),
+    Plain(&'a Json),
+}
+
+impl serde::Serialize for CaseDocument<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{SerializeMap, SerializeSeq};
+        let at = |part| CaseDocument { model: self.model, part };
+        match self.part {
+            Part::Root(Json::Object(map)) | Part::Tables(Json::Object(map)) | Part::Table(_, Json::Object(map)) | Part::Column(_, Json::Object(map)) => {
+                let mut out = serializer.serialize_map(Some(map.len()))?;
+                for (key, value) in map {
+                    let part = match self.part {
+                        Part::Root(_) if key == "tables" => Part::Tables(value),
+                        Part::Tables(_) => Part::Table(key, value),
+                        Part::Table(table, _) if key == "columns" => Part::Columns(table, value),
+                        Part::Column(cells, _) if key == "values" => Part::Cells(cells),
+                        _ => Part::Plain(value),
+                    };
+                    out.serialize_entry(key, &at(part))?;
+                }
+                out.end()
+            }
+            Part::Columns(table, Json::Array(columns)) => {
+                // con dos tablas del mismo nombre, el esqueleto se quedó con la última
+                let cells = self.model.tables.iter().rev().find(|t| t.name == table).map(|t| &t.cols);
+                let mut out = serializer.serialize_seq(Some(columns.len()))?;
+                for (i, column) in columns.iter().enumerate() {
+                    let cells = cells.and_then(|c| c.get(i)).ok_or_else(|| serde::ser::Error::custom("columna sin datos"))?;
+                    out.serialize_element(&at(Part::Column(&cells.1, column)))?;
+                }
+                out.end()
+            }
+            Part::Cells(cells) => {
+                let mut dates: HashMap<i64, String> = HashMap::new();
+                let mut out = serializer.serialize_seq(Some(cells.len()))?;
+                for cell in cells {
+                    match cell {
+                        Value::Date(d) => out.serialize_element(&serde_json::json!({ "date": dates.entry(*d).or_insert_with(|| iso(*d)) }))?,
+                        other => out.serialize_element(&value_json(other))?,
+                    }
+                }
+                out.end()
+            }
+            Part::Root(value) | Part::Tables(value) | Part::Table(_, value) | Part::Columns(_, value) | Part::Column(_, value) | Part::Plain(value) => value.serialize(serializer),
+        }
     }
 }
 
@@ -119,7 +180,8 @@ impl Model {
         self.parsed.borrow_mut().clear();
     }
 
-    pub fn set_table(&mut self, name: &str, cols: Vec<(String, Vec<Value>)>) {
+    pub fn set_table(&mut self, name: &str, mut cols: Vec<(String, Vec<Value>)>) {
+        cols.iter_mut().for_each(|c| share_text(&mut c.1));
         self.tables.retain(|t| !t.name.eq_ignore_ascii_case(name));
         self.tables.push(Table { name: name.to_string(), cols });
         self.invalidate();
@@ -129,7 +191,7 @@ impl Model {
     /// `items` = (name, DAX expression, optional DAX expression of the dynamic format string) in display order.
     pub fn set_calc_group(&mut self, table: &str, col: &str, prec: i64, items: Vec<(String, String, Option<String>)>) {
         self.calc_groups.retain(|g| !g.table.eq_ignore_ascii_case(table));
-        let names: Vec<Value> = items.iter().map(|i| Value::Str(i.0.clone())).collect();
+        let names: Vec<Value> = items.iter().map(|i| Value::Str(i.0.clone().into())).collect();
         let ords: Vec<Value> = (0..items.len()).map(|k| Value::Num(k as f64)).collect();
         let fmts = items.iter().filter_map(|i| i.2.clone().filter(|f| !f.trim().is_empty()).map(|f| (i.0.clone(), f))).collect();
         self.calc_groups.push(CalcGroup { table: table.to_string(), col: col.to_string(), prec, items: items.into_iter().map(|i| (i.0, i.1)).collect(), fmts });
@@ -183,11 +245,25 @@ impl Model {
 
     /// Serialize in the same shape `from_case` reads.
     pub fn to_case(&self) -> Json {
+        self.case(true)
+    }
+
+    /// `to_case` con `values` en nulo: las celdas las escribe después `case_document` sin montarlas en memoria.
+    pub fn case_skeleton(&self) -> Json {
+        self.case(false)
+    }
+
+    /// Un documento hecho a partir de `case_skeleton`, que al escribirse toma las celdas de las columnas del modelo.
+    pub fn case_document<'a>(&'a self, skeleton: &'a Json) -> impl serde::Serialize + 'a {
+        CaseDocument { model: self, part: Part::Root(skeleton) }
+    }
+
+    fn case(&self, values: bool) -> Json {
         let tables: serde_json::Map<String, Json> = self
             .tables
             .iter()
             .map(|t| {
-                let cols: Vec<Json> = t.cols.iter().map(|(n, v)| serde_json::json!({ "name": n, "dtype": dtype(v), "values": case_cells(v) })).collect();
+                let cols: Vec<Json> = t.cols.iter().map(|(n, v)| serde_json::json!({ "name": n, "dtype": dtype(v), "values": if values { Json::Array(case_cells(v)) } else { Json::Null } })).collect();
                 (t.name.clone(), serde_json::json!({ "columns": cols }))
             })
             .collect();
@@ -305,15 +381,22 @@ impl Model {
         } else {
             self.group_combos_or(&q.groups, &base, || self.visual_sum_combos(&q.groups, &parsed, &base))?
         };
+        let homed: Vec<(&Expr, &str)> = parsed.iter().zip(&q.measures).map(|(e, (_, _, home))| (e, home.as_str())).collect();
+        let mut scanned = self.group_scan(&q.groups, &homed, &combos, &base)?.map(Vec::into_iter);
         let mut rows = vec![];
         for combo in combos {
-            let mut ctx = base.clone();
-            for ((t, c), v) in q.groups.iter().zip(&combo) {
-                ctx = ctx.grouped(&self.table(t)?.name, c, v);
-            }
             let mut row = combo;
-            for (e, (_, _, home)) in parsed.iter().zip(&q.measures) {
-                row.push(self.eval(e, &ctx, home, &HashMap::new())?);
+            if let Some(values) = scanned.as_mut().and_then(Iterator::next) {
+                eval_checkpoint()?;
+                row.extend(values);
+            } else {
+                let mut ctx = base.clone();
+                for ((t, c), v) in q.groups.iter().zip(&row) {
+                    ctx = ctx.grouped(&self.table(t)?.name, c, v);
+                }
+                for (e, home) in &homed {
+                    row.push(self.eval(e, &ctx, home, &HashMap::new())?);
+                }
             }
             if q.measures.is_empty() || row[q.groups.len()..].iter().any(|v| *v != Value::Blank) {
                 rows.push(row);
@@ -573,5 +656,54 @@ impl Model {
         }
         if new_tables { self.invalidate() } else { self.masks.borrow_mut().clear() }
         out
+    }
+}
+
+/// Textos de una columna, para que los iguales apunten a la misma copia. Si casi todos son distintos
+/// (un identificador), deja de buscar: costaría más de lo que ahorra.
+#[derive(Default)]
+pub struct SharedText {
+    seen: std::collections::HashSet<std::sync::Arc<str>>,
+    texts: usize,
+}
+
+impl SharedText {
+    pub fn get(&mut self, text: &str) -> std::sync::Arc<str> {
+        const SAMPLE: usize = 20_000;
+        self.texts += 1;
+        if let Some(first) = self.seen.get(text) {
+            return first.clone();
+        }
+        let new: std::sync::Arc<str> = text.into();
+        if self.texts <= SAMPLE || self.seen.len() * 2 < self.texts {
+            self.seen.insert(new.clone());
+        }
+        new
+    }
+}
+
+/// `SharedText` sobre una columna ya creada.
+pub fn share_text(column: &mut [Value]) {
+    let mut shared = SharedText::default();
+    for value in column {
+        if let Value::Str(s) = value {
+            *s = shared.get(s);
+        }
+    }
+}
+
+#[cfg(test)]
+mod share_text_tests {
+    use super::*;
+
+    #[test]
+    fn equal_texts_end_up_sharing_one_copy_and_keep_their_value() {
+        let mut column: Vec<Value> = ["Sur", "Norte", "Sur", "sur"].iter().map(|s| Value::Str((*s).into())).collect();
+        column.push(Value::Blank);
+        share_text(&mut column);
+        let text = |v: &Value| match v { Value::Str(s) => s.clone(), _ => panic!("{v:?}") };
+        assert!(std::sync::Arc::ptr_eq(&text(&column[0]), &text(&column[2])));
+        assert_eq!(column.iter().take(4).map(|v| text(v).to_string()).collect::<Vec<_>>(), ["Sur", "Norte", "Sur", "sur"]);
+        assert!(matches!(column[4], Value::Blank));
     }
 }

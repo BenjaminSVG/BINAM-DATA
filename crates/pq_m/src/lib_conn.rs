@@ -132,6 +132,8 @@ const MAX_EXPANDED: u64 = 1 << 30;
 const MAX_CELLS: u64 = 20_000_000;
 /// Cada celda con valor son dos nodos (`c` y `v`); el resto son filas, textos y estilos.
 const MAX_NODES: u64 = 50_000_000;
+/// Texto que pueden sumar las celdas: un libro pequeño repite una cadena compartida larga miles de veces.
+const MAX_TEXT: u64 = 256 << 20;
 
 fn too_big() -> MError {
     MError::new("DataFormat.Error", "The workbook is too large to load.")
@@ -222,6 +224,26 @@ fn parse_xml(s: &str) -> R<Node> {
 }
 
 fn parse_xml_within(s: &str, budget: &mut Budget) -> R<Node> {
+    parse_xml_rows(s, budget, None)
+}
+
+type RowSink<'a> = &'a mut dyn FnMut(&Node) -> R<()>;
+
+/// Con `sink`, cada `row` de la primera `sheetData` del primer elemento se le entrega al cerrarse y no queda en el árbol:
+/// una hoja grande no ocupa dos nodos y varios textos por celda a la vez.
+fn parse_xml_rows(s: &str, budget: &mut Budget, mut sink: Option<RowSink>) -> R<Node> {
+    // `stack` es [documento, raíz, sheetData] cuando lo que se cierra es una fila de la hoja
+    fn close(stack: &mut [Node], node: Node, sink: &mut Option<RowSink>) -> R<()> {
+        if let (Some(sink), [document, root, data]) = (sink.as_mut(), &*stack) {
+            if node.name == "row" && data.name == "sheetData" && document.kids.is_empty() && root.child("sheetData").is_none() {
+                return sink(&node);
+            }
+        }
+        if let Some(parent) = stack.last_mut() {
+            parent.kids.push(node);
+        }
+        Ok(())
+    }
     let bad = || MError::new("DataFormat.Error", "The document cannot be opened because it is not valid XML.");
     const MAX_XML_DEPTH: usize = 256;
     // XML 1.0 §2.11: a literal CRLF or CR reaches the application as LF (`&#13;` and Excel's `_x000D_` are escapes and stay)
@@ -242,7 +264,10 @@ fn parse_xml_within(s: &str, budget: &mut Budget) -> R<Node> {
         } else if let Some(rest) = r.strip_prefix("</") {
             let e = rest.find('>').ok_or_else(bad)?;
             let n = stack.pop().ok_or_else(bad)?;
-            stack.last_mut().ok_or_else(bad)?.kids.push(n);
+            if stack.is_empty() {
+                return Err(bad());
+            }
+            close(&mut stack, n, &mut sink)?;
             i += 2 + e + 1;
         } else if r.starts_with('<') {
             if stack.len() > MAX_XML_DEPTH {
@@ -267,7 +292,7 @@ fn parse_xml_within(s: &str, budget: &mut Budget) -> R<Node> {
                 at = v[end + 2..].trim_start();
             }
             if selfclose {
-                stack.last_mut().unwrap().kids.push(node);
+                close(&mut stack, node, &mut sink)?;
             } else {
                 stack.push(node);
             }
@@ -409,8 +434,21 @@ fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool], date1904: bool, read_n
     let mut g = Grid::new();
     let Some(sd) = x.child("sheetData") else { return Ok(g) };
     for row in sd.all("row") {
+        parse_row(row, &mut g, sst, xf_date, date1904, read_numeric_dates, &mut { MAX_TEXT })?;
+    }
+    Ok(g)
+}
+
+fn parse_row(row: &Node, g: &mut Grid, sst: &[Value], xf_date: &[bool], date1904: bool, read_numeric_dates: bool, text_left: &mut u64) -> R<()> {
         crate::eval::check_deadline()?;
         for c in row.all("c") {
+            // antes de copiar la cadena compartida, no después
+            if c.attr("t") == Some("s") {
+                let shared = c.child("v").and_then(|v| v.text.trim().parse::<usize>().ok()).and_then(|i| sst.get(i));
+                if let Some(Value::Text(t)) = shared {
+                    *text_left = text_left.checked_sub(t.len() as u64).ok_or_else(too_big)?;
+                }
+            }
             let Some(pos) = c.attr("r").and_then(cell_ref) else { continue };
             let v = c.child("v").map(|v| v.text.as_str());
             let val = match (c.attr("t").unwrap_or("n"), v) {
@@ -446,8 +484,7 @@ fn parse_sheet(x: &Node, sst: &[Value], xf_date: &[bool], date1904: bool, read_n
                 g.insert(pos, val);
             }
         }
-    }
-    Ok(g)
+    Ok(())
 }
 
 fn col_type(vals: &[&Value]) -> ty::Ty {
@@ -471,7 +508,7 @@ fn col_type(vals: &[&Value]) -> ty::Ty {
     ty::prim(k.unwrap_or("any")).unwrap()
 }
 
-pub(crate) fn make_table(rows: Vec<Vec<Value>>, headers: bool) -> Value {
+pub(crate) fn make_table(mut rows: Vec<Vec<Value>>, headers: bool) -> Value {
     let n = rows.first().map_or(0, |r| r.len());
     let (cols, body): (Vec<String>, Vec<Vec<Value>>) = if headers && !rows.is_empty() {
         let mut cols: Vec<String> = vec![];
@@ -488,7 +525,8 @@ pub(crate) fn make_table(rows: Vec<Vec<Value>>, headers: bool) -> Value {
             }
             cols.push(name);
         }
-        (cols, rows[1..].to_vec())
+        rows.remove(0);
+        (cols, rows)
     } else {
         ((1..=n).map(|i| format!("Column{i}")).collect(), rows)
     };
@@ -502,6 +540,19 @@ fn rect(g: &Grid, (r0, c0, r1, c1): (usize, usize, usize, usize)) -> R<Vec<Vec<V
     let area = ((r1 - r0) as u128 + 1).saturating_mul((c1 - c0) as u128 + 1);
     crate::lib_data::cap_padded(area, g.len() as u128)?;
     Ok((r0..=r1).map(|r| (c0..=c1).map(|c| g.get(&(r, c)).cloned().unwrap_or(Value::Null)).collect()).collect())
+}
+
+/// `rect` de una rejilla que ya no se vuelve a leer: sus celdas se mudan a la tabla en lugar de copiarse.
+fn take_rect(g: Grid, (r0, c0, r1, c1): (usize, usize, usize, usize)) -> R<Vec<Vec<Value>>> {
+    let area = ((r1 - r0) as u128 + 1).saturating_mul((c1 - c0) as u128 + 1);
+    crate::lib_data::cap_padded(area, g.len() as u128)?;
+    let mut rows: Vec<Vec<Value>> = (r0..=r1).map(|_| vec![Value::Null; c1 - c0 + 1]).collect();
+    for ((r, c), value) in g {
+        if (r0..=r1).contains(&r) && (c0..=c1).contains(&c) {
+            rows[r - r0][c - c0] = value;
+        }
+    }
+    Ok(rows)
 }
 
 /// Bounding box of the non-empty cells (leading empty rows and columns are dropped, like the engine).
@@ -536,8 +587,8 @@ fn excel_navigation(a: &[Value], suggestions_only: bool) -> R<Value> {
     }
     let z = Zip::open(bin)?;
     let bad = || MError::new("DataFormat.Error", "External table is not in the expected format.");
-    let mut budget = Budget { nodes: MAX_NODES, cells: MAX_CELLS };
-    let mut xml = |p: &str| -> R<Option<Node>> { z.read(p).map(|b| parse_xml_within(&String::from_utf8_lossy(&b), &mut budget)).transpose() };
+    let budget = std::cell::RefCell::new(Budget { nodes: MAX_NODES, cells: MAX_CELLS });
+    let xml = |p: &str| -> R<Option<Node>> { z.read(p).map(|b| parse_xml_within(&String::from_utf8_lossy(&b), &mut budget.borrow_mut())).transpose() };
     let wb = xml("xl/workbook.xml")?.ok_or_else(bad)?;
     let wb = wb.kids.into_iter().next().ok_or_else(bad)?;
     let date1904 = wb.child("workbookPr").and_then(|p| p.attr("date1904")).is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
@@ -580,13 +631,16 @@ fn excel_navigation(a: &[Value], suggestions_only: bool) -> R<Value> {
         }
     };
     let mut sheets = vec![];
+    let mut text_left = MAX_TEXT;
     for s in wb.child("sheets").into_iter().flat_map(|x| x.all("sheet")) {
         let (name, rid) = (s.attr("name").unwrap_or(""), s.attr("id").unwrap_or(""));
         let path = rels.get(rid).map(|t| resolve(t, "xl/workbook.xml")).ok_or_else(bad)?;
-        let grid = match xml(&path)? {
-            Some(x) => parse_sheet(x.kids.first().ok_or_else(bad)?, &sst, &xf_date, date1904, read_numeric_dates)?,
-            None => Grid::new(),
-        };
+        let mut grid = Grid::new();
+        if let Some(bytes) = z.read(&path) {
+            let mut row = |r: &Node| parse_row(r, &mut grid, &sst, &xf_date, date1904, read_numeric_dates, &mut text_left);
+            let x = parse_xml_rows(&String::from_utf8_lossy(&bytes), &mut budget.borrow_mut(), Some(&mut row))?;
+            x.kids.first().ok_or_else(bad)?;
+        }
         let mut tables = vec![];
         let relpath = format!("{}/_rels/{}.rels", path.rsplit_once('/').map_or("", |p| p.0), path.rsplit('/').next().unwrap_or(""));
         if let Some(r) = xml(&relpath)? {
@@ -601,12 +655,15 @@ fn excel_navigation(a: &[Value], suggestions_only: bool) -> R<Value> {
         sheets.push(Sheet { name: name.to_string(), hidden: matches!(s.attr("state"), Some("hidden" | "veryHidden")), grid, tables });
     }
     let row = |name: &str, data: Value, kind: &str, hidden: bool| vec![Value::text(name), data, Value::text(name), Value::text(kind), Value::Bool(hidden)];
+    // hojas que un nombre definido vuelve a leer después
+    let named: Vec<String> = wb.child("definedNames").into_iter().flat_map(|x| x.all("definedName")).filter_map(|d| Some(d.text.rsplit_once('!')?.0.trim_matches('\'').replace("''", "'"))).collect();
     let mut rows = vec![];
-    for s in &sheets {
+    for s in &mut sheets {
         if suggestions_only && (s.hidden || !s.tables.is_empty()) {
             continue;
         }
         let data = match used(&s.grid) {
+            Some(r) if s.tables.is_empty() && (suggestions_only || !named.contains(&s.name)) => make_table(take_rect(std::mem::take(&mut s.grid), r)?, use_headers),
             Some(r) => make_table(rect(&s.grid, r)?, use_headers),
             None => make_table(vec![], false),
         };
@@ -1280,4 +1337,43 @@ fn xlsx_xml_line_ends_become_lf() {
     let doc = parse_xml("<t a=\"x\r\ny\">C\r\ny\rz<![CDATA[\r\n]]>&#13;_x000D_</t>").unwrap();
     assert_eq!(doc.kids[0].text, "C\ny\nz\n\r\r");
     assert_eq!(doc.kids[0].attr("a"), Some("x\ny"));
+}
+
+#[test]
+fn xlsx_streamed_rows_match_the_whole_tree() {
+    let row = |r: &str, v: u8| format!("<row><c r=\"{r}\"><v>{v}</v></c></row>");
+    let odd = [
+        format!("<worksheet><sheetData>{}<row/>{}<x>{}</x></sheetData></worksheet>", row("A1", 1), row("B2", 2), row("C3", 3)),
+        format!("<worksheet><sheetData/><sheetData>{}</sheetData></worksheet>", row("A1", 1)),
+        format!("<worksheet><sheetData>{}</sheetData><sheetData>{}</sheetData></worksheet>", row("A1", 1), row("A2", 2)),
+        format!("<worksheet>{}<other><sheetData>{}</sheetData></other></worksheet>", row("A1", 1), row("A2", 2)),
+        format!("<a/><worksheet><sheetData>{}</sheetData></worksheet>", row("A1", 1)),
+        format!("<worksheet><sheetData>{}</sheetData></worksheet><worksheet><sheetData>{}</sheetData></worksheet>", row("A1", 1), row("A2", 2)),
+    ];
+    for xml in odd {
+        let whole = parse_xml(&xml).unwrap();
+        let expected = parse_sheet(&whole.kids[0], &[], &[], false, false).unwrap();
+        let mut grid = Grid::new();
+        let mut sink = |r: &Node| parse_row(r, &mut grid, &[], &[], false, false, &mut { MAX_TEXT });
+        let pruned = parse_xml_rows(&xml, &mut Budget { nodes: MAX_NODES, cells: MAX_CELLS }, Some(&mut sink)).unwrap();
+        // lo que no se entregó en directo sigue en el árbol
+        grid.extend(parse_sheet(&pruned.kids[0], &[], &[], false, false).unwrap());
+        assert_eq!(format!("{grid:?}"), format!("{expected:?}"), "{xml}");
+    }
+    for broken in ["<worksheet><sheetData><row><c></row>", "</row>", "<worksheet><sheetData><row/></sheetData>"] {
+        let mut sink = |_: &Node| Ok(());
+        assert!(parse_xml_rows(broken, &mut Budget { nodes: MAX_NODES, cells: MAX_CELLS }, Some(&mut sink)).is_err(), "{broken}");
+    }
+}
+
+#[test]
+fn shared_strings_repeated_by_cells_have_a_total_limit() {
+    let xml = r#"<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>0</v></c></row></sheetData></worksheet>"#;
+    let doc = parse_xml(xml).unwrap();
+    let row = &doc.kids[0].child("sheetData").unwrap().kids[0];
+    let sst = [Value::text("x".repeat(100))];
+    let (mut grid, mut left) = (Grid::new(), 200);
+    parse_row(row, &mut grid, &sst, &[], false, false, &mut left).unwrap();
+    assert_eq!(left, 0);
+    assert!(parse_row(row, &mut grid, &sst, &[], false, false, &mut 199).unwrap_err().message.contains("too large"));
 }

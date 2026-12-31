@@ -463,28 +463,10 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
             Ok(mk(t.cols.clone(), rows))
         }
         "Table.PromoteHeaders" => {
-            let Some(first) = t.rows.first() else { return Ok(arg(a, 0)?.clone()) };
-            let mut cols: Vec<String> = vec![];
-            let all = matches!(crate::lib_extra::opt_field_pub(a.get(1), "PromoteAllScalars"), Some(Value::Bool(true)));
-            for (i, v) in first.iter().enumerate() {
-                let scalar = matches!(v.strip(), Value::Text(_) | Value::Num(_)) || (all && !matches!(v.strip(), Value::Null | Value::List(_) | Value::Record(_) | Value::Table(_) | Value::Func(_) | Value::Type(_) | Value::Err(_)));
-                let cult = match crate::lib_extra::opt_field_pub(a.get(1), "Culture") {
-                    Some(Value::Text(c)) => c.clone(),
-                    _ => crate::culture::default_name(),
-                };
-                let base = match (scalar, crate::lib_text::to_text_c(v, &cult)) {
-                    (true, Ok(Value::Text(s))) => s,
-                    _ => format!("Column{}", i + 1),
-                };
-                let mut name = base.clone();
-                let mut k = 1;
-                while cols.contains(&name) {
-                    name = format!("{base}_{k}");
-                    k += 1;
-                }
-                cols.push(name);
+            if t.rows.is_empty() {
+                return Ok(arg(a, 0)?.clone());
             }
-            Ok(mk(cols, t.rows[1..].to_vec()))
+            Ok(promote_headers((*t).clone(), a.get(1)))
         }
         "Table.DemoteHeaders" => {
             let mut rows = vec![t.cols.iter().map(|c| Value::text(c.clone())).collect()];
@@ -732,4 +714,41 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
         }
         _ => err("Expression.Error", format!("{name} is not implemented")),
     }
+}
+
+/// `Table.PromoteHeaders` sobre una tabla propia: las filas cambian de dueño, no se copian.
+pub(crate) fn promote_headers(mut t: Table, opts: Option<&Value>) -> Value {
+    if t.rows.is_empty() {
+        return Value::Table(Rc::new(t));
+    }
+    let first = t.rows.remove(0);
+    let mut cols: Vec<String> = vec![];
+    // nombres ya puestos y siguiente sufijo por nombre: miles de cabeceras iguales no pueden costar al cubo
+    let mut used = std::collections::HashSet::new();
+    let mut next: std::collections::HashMap<String, usize> = Default::default();
+    let all = matches!(crate::lib_extra::opt_field_pub(opts, "PromoteAllScalars"), Some(Value::Bool(true)));
+    for (i, v) in first.iter().enumerate() {
+        let scalar = matches!(v.strip(), Value::Text(_) | Value::Num(_)) || (all && !matches!(v.strip(), Value::Null | Value::List(_) | Value::Record(_) | Value::Table(_) | Value::Func(_) | Value::Type(_) | Value::Err(_)));
+        let cult = match crate::lib_extra::opt_field_pub(opts, "Culture") {
+            Some(Value::Text(c)) => c.clone(),
+            _ => crate::culture::default_name(),
+        };
+        let base = match (scalar, crate::lib_text::to_text_c(v, &cult)) {
+            (true, Ok(Value::Text(s))) => s,
+            _ => format!("Column{}", i + 1),
+        };
+        let mut name = base.clone();
+        if !used.insert(name.clone()) {
+            let k = next.entry(base.clone()).or_insert(1);
+            loop {
+                name = format!("{base}_{k}");
+                *k += 1;
+                if used.insert(name.clone()) {
+                    break;
+                }
+            }
+        }
+        cols.push(name);
+    }
+    mk(cols, t.rows)
 }

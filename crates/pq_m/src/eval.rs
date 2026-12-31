@@ -3,7 +3,7 @@ use crate::ty::{self, Fld, Ty};
 use crate::value::*;
 use crate::{lib_binfmt, lib_conn, lib_cov, lib_data, lib_date, lib_extra, lib_fuzzy, lib_list, lib_measured, lib_misc, lib_more, lib_remote, lib_split, lib_table, lib_text, lib_type, lib_xml};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 enum Slot {
@@ -16,14 +16,16 @@ enum Slot {
 pub struct Env {
     vars: RefCell<HashMap<String, Slot>>,
     parent: Option<Rc<Env>>,
+    /// pasos que solo se usan una vez: su valor se entrega al consumidor en vez de guardarlo (`single_use_tables`)
+    once: RefCell<HashSet<String>>,
 }
 
 impl Env {
-    fn root() -> Rc<Env> {
-        Rc::new(Env { vars: RefCell::new(HashMap::new()), parent: None })
+    pub(crate) fn root() -> Rc<Env> {
+        Rc::new(Env { vars: RefCell::new(HashMap::new()), parent: None, once: Default::default() })
     }
     fn child(parent: &Rc<Env>) -> Rc<Env> {
-        Rc::new(Env { vars: RefCell::new(HashMap::new()), parent: Some(parent.clone()) })
+        Rc::new(Env { vars: RefCell::new(HashMap::new()), parent: Some(parent.clone()), once: Default::default() })
     }
     fn bind(&self, name: &str, e: Expr) {
         self.vars.borrow_mut().insert(name.to_string(), Slot::Lazy(e));
@@ -59,7 +61,11 @@ fn lookup(env: &Rc<Env>, name: &str, skip_self: bool) -> R<Value> {
             };
             if let Some(x) = taken {
                 let r = eval(&x, &e);
-                e.vars.borrow_mut().insert(name.to_string(), Slot::Done(r.clone()));
+                if e.once.borrow().contains(name) {
+                    e.vars.borrow_mut().remove(name);
+                } else {
+                    e.vars.borrow_mut().insert(name.to_string(), Slot::Done(r.clone()));
+                }
                 return r;
             }
         }
@@ -137,18 +143,23 @@ pub fn call_builtin(name: &str, a: &[Value]) -> R<Value> {
     };
     let r = call_builtin0(name, a);
     // table functions keep the column types of their input where the column survives by name
-    match (&r, a.first().map(|v| v.strip())) {
+    match (r, a.first().map(|v| v.strip())) {
         (Ok(Value::Table(o)), Some(Value::Table(i))) if name.starts_with("Table.") && !matches!(name, "Table.PromoteHeaders" | "Table.DemoteHeaders" | "Table.Transpose" | "Table.TransformColumns" | "Table.FromValue" | "Table.ReplaceKeys" | "Table.AddKey" | "Table.RenameColumns") => {
-            let mut t = (**o).clone();
-            if t.types.is_empty() && !i.types.is_empty() {
+            let add_types = o.types.is_empty() && !i.types.is_empty();
+            let add_keys = o.keys.is_empty() && !i.keys.is_empty() && !matches!(name, "Table.Group" | "Table.Join" | "Table.NestedJoin" | "Table.Pivot" | "Table.Unpivot" | "Table.UnpivotOtherColumns" | "Table.AddColumn" | "Table.TransformColumnTypes");
+            if !add_types && !add_keys {
+                return Ok(Value::Table(o));
+            }
+            let mut t = Rc::try_unwrap(o).unwrap_or_else(|o| (*o).clone());
+            if add_types {
                 t = t.with_types_from(i);
             }
-            if t.keys.is_empty() && !i.keys.is_empty() && !matches!(name, "Table.Group" | "Table.Join" | "Table.NestedJoin" | "Table.Pivot" | "Table.Unpivot" | "Table.UnpivotOtherColumns" | "Table.AddColumn" | "Table.TransformColumnTypes") {
+            if add_keys {
                 t.keys = i.keys.iter().filter(|k| k.cols.iter().all(|c| t.cols.contains(c))).cloned().collect();
             }
             Ok(Value::Table(Rc::new(t)))
         }
-        _ => r,
+        (r, _) => r,
     }
 }
 
@@ -291,6 +302,76 @@ pub fn apply(f: &Value, args: &[Value]) -> R<Value> {
             Ok(r)
         }
         v => err("Expression.Error", format!("We cannot call a value of type {}.", v.type_name())),
+    }
+}
+
+/// Funciones que pueden trabajar sobre la tabla recibida sin copiarla, si nadie más la tiene.
+const OWNING: [&str; 2] = ["Table.PromoteHeaders", "Table.TransformColumnTypes"];
+
+/// Pasos de un `let` cuya única referencia es ser la tabla de entrada de una función de `OWNING`.
+fn single_use_tables(binds: &[(String, Expr)], body: &Expr) -> HashSet<String> {
+    let mut once = HashSet::new();
+    for (name, x) in binds {
+        let Expr::Call(f, args) = x else { continue };
+        let (Expr::Id(f), Some(Expr::Id(prev))) = (f.as_ref(), args.first()) else { continue };
+        if !OWNING.contains(&f.as_str()) || prev == name || binds.iter().filter(|b| &b.0 == prev).count() != 1 {
+            continue;
+        }
+        if binds.iter().map(|b| uses(&b.1, prev)).sum::<usize>() + uses(body, prev) == 1 {
+            once.insert(prev.clone());
+        }
+    }
+    once
+}
+
+/// Veces que `name` aparece en la expresión (contando de más ante nombres repetidos en ámbitos interiores).
+fn uses(e: &Expr, name: &str) -> usize {
+    let u = |x: &Expr| uses(x, name);
+    let many = |x: &[Expr]| x.iter().map(u).sum::<usize>();
+    let named = |x: &[(String, Expr)]| x.iter().map(|f| u(&f.1)).sum::<usize>();
+    match e {
+        Expr::Id(n) | Expr::Incl(n) => usize::from(n == name),
+        Expr::Null | Expr::Bool(_) | Expr::Num(_) | Expr::Str(_) | Expr::Implicit | Expr::ImplicitField(..) => 0,
+        Expr::List(x) => many(x),
+        Expr::Record(x) => named(x),
+        Expr::Let(x, b) => named(x) + u(b),
+        Expr::Fn(d) => u(&d.body) + d.ptys.iter().flatten().chain(&d.ret).map(|t| ty_uses(t, name)).sum::<usize>(),
+        Expr::Call(f, a) => u(f) + many(a),
+        Expr::Field(x, ..) | Expr::Un(_, x) | Expr::Error(x) => u(x),
+        Expr::Range(a, b) | Expr::Index(a, b, _) | Expr::Bin(_, a, b) | Expr::Meta(a, b) => u(a) + u(b),
+        Expr::If(a, b, c) => u(a) + u(b) + u(c),
+        Expr::Try(a, b) => u(a) + b.as_deref().map_or(0, u),
+        Expr::Type(t) => ty_uses(t, name),
+        Expr::Is(x, t) | Expr::As(x, t) => u(x) + ty_uses(t, name),
+    }
+}
+
+fn ty_uses(t: &TyX, name: &str) -> usize {
+    let fields = |f: &[(String, TyX, bool)]| f.iter().map(|x| ty_uses(&x.1, name)).sum::<usize>();
+    match t {
+        TyX::Name(n) => usize::from(n == name),
+        TyX::Nullable(x) | TyX::List(x) | TyX::TableOf(x) => ty_uses(x, name),
+        TyX::Rec(f, _) | TyX::Table(f) => fields(f),
+        TyX::Func(f, r) => fields(f) + r.as_deref().map_or(0, |r| ty_uses(r, name)),
+        TyX::Expr(e) => uses(e, name),
+    }
+}
+
+/// `apply`, pero `Table.PromoteHeaders` y `Table.TransformColumnTypes` reutilizan la tabla cuando son su único dueño.
+fn apply_owned(f: &Value, mut a: Vec<Value>) -> R<Value> {
+    let Value::Func(Func::Builtin(name, _)) = f else { return apply(f, &a) };
+    let sole = matches!(a.first(), Some(Value::Table(t)) if Rc::strong_count(t) == 1 && t.pending.is_none());
+    let plain = !a.iter().any(|v| matches!(v, Value::Meta(..) | Value::Err(_))) && pending_arg(&a).is_none();
+    if !OWNING.contains(&name.as_str()) || !sole || !plain {
+        return apply(f, &a);
+    }
+    crate::source_guard::check(name, &a)?;
+    let Value::Table(t) = std::mem::replace(&mut a[0], Value::Null) else { unreachable!() };
+    let t = Rc::try_unwrap(t).unwrap_or_else(|t| (*t).clone());
+    if name == "Table.PromoteHeaders" {
+        Ok(lib_table::promote_headers(t, a.get(1)))
+    } else {
+        lib_type::transform_types(t, &a)
     }
 }
 
@@ -446,12 +527,29 @@ fn interruptible_retries_after_the_first_signal_is_ignored() {
 /// With `step`, a top-level `let` is evaluated up to that step. Also returns the step names of the `let`.
 /// Cancelled with `Evaluation.Timeout` after `timeout_secs()`.
 pub fn eval_queries(src: &str, queries: &[(String, String)], step: Option<&str>) -> R<(Value, Vec<String>)> {
+    with_limits(|| eval_queries_inner(src, queries, step))
+}
+
+/// Límite de tiempo de la evaluación de este hilo, para que lo respeten los hilos que la ayudan.
+#[derive(Clone, Copy)]
+pub(crate) struct Deadline(Option<(std::time::Instant, u64, u32, bool)>);
+
+pub(crate) fn current_deadline() -> Deadline {
+    Deadline(DEADLINE.with(|d| d.get()))
+}
+
+pub(crate) fn set_deadline(d: Deadline) {
+    DEADLINE.with(|slot| slot.set(d.0));
+}
+
+/// Ejecuta una evaluación con el tiempo máximo, la cancelación y la red de seguridad de todas las consultas.
+pub(crate) fn with_limits<T>(run: impl FnOnce() -> R<T>) -> R<T> {
     let secs = timeout_secs();
     let prev = DEADLINE.with(|d| d.replace(if secs == 0 { None } else { Some((std::time::Instant::now() + std::time::Duration::from_secs(secs), secs, 0, false)) }));
     // a bug triggered by a hostile file must become an error of that query, not take the whole application down
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         check_cancel()?;
-        eval_queries_inner(src, queries, step)
+        run()
     }))
         .unwrap_or_else(|_| err("Internal.Error", "The query hit an internal error while reading its data (malformed or hostile input?)."));
     let expired = DEADLINE.with(|d| d.replace(prev)).is_some_and(|x| x.3);
@@ -691,6 +789,7 @@ fn eval_inner(e: &Expr, env: &Rc<Env>) -> R<Value> {
             for (k, x) in binds {
                 scope.bind(k, x.clone());
             }
+            *scope.once.borrow_mut() = single_use_tables(binds, body);
             eval(body, &scope)?
         }
         Expr::Fn(d) => Value::Func(Func::Closure(d.clone(), env.clone())),
@@ -706,7 +805,7 @@ fn eval_inner(e: &Expr, env: &Rc<Env>) -> R<Value> {
             for x in args {
                 a.push(eval(x, env).unwrap_or_else(|e| Value::Err(Rc::new(e))));
             }
-            apply(&fv, &a)?
+            apply_owned(&fv, a)?
         }
         Expr::Field(t, n, opt) => field_of(&eval(t, env)?, n, *opt)?,
         Expr::ImplicitField(n, opt) => field_of(&lookup(env, "_", false)?, n, *opt)?,
@@ -952,4 +1051,36 @@ fn table_ctor(args: &[Expr], env: &Rc<Env>) -> R<Value> {
         _ => vec![],
     };
     Ok(Value::Table(Rc::new(Table { cols, rows, types, keys, pending: None })))
+}
+
+#[cfg(test)]
+mod reuse_tests {
+    use super::*;
+
+    fn show(m: &str) -> String {
+        eval_str(m).unwrap().show()
+    }
+
+    const SOURCE: &str = r##"Source = #table({"a","b"}, {{"x","y"},{"1","2"},{"3","4"}})"##;
+
+    #[test]
+    fn reused_tables_give_the_same_result_as_copied_ones() {
+        let once = show(&format!(r#"let {SOURCE}, H = Table.PromoteHeaders(Source), T = Table.TransformColumnTypes(H, {{{{"x", Int64.Type}}}}) in T"#));
+        // `Source` y `H` se usan dos veces: se copian, y siguen intactas
+        let twice = show(&format!(r#"let {SOURCE}, H = Table.PromoteHeaders(Source), T = Table.TransformColumnTypes(H, {{{{"x", Int64.Type}}}}), K = H, S = Source in [T = T, K = K, S = S]"#));
+        assert!(twice.contains(&once), "{twice} / {once}");
+        assert!(twice.contains("\"3\""), "H conserva el texto original: {twice}");
+    }
+
+    #[test]
+    fn steps_used_inside_functions_are_kept() {
+        let v = show(&format!(r#"let {SOURCE}, H = Table.PromoteHeaders(Source), N = List.Transform({{1,2}}, each Table.RowCount(Source)) in [H = Table.RowCount(H), N = N]"#));
+        assert_eq!(v, show("[H = 2, N = {3, 3}]"));
+    }
+
+    #[test]
+    fn only_the_sole_input_of_a_table_step_is_handed_over() {
+        let Expr::Let(binds, body) = parse("let A = 1, B = Table.PromoteHeaders(A), C = Table.PromoteHeaders(B), D = B in C").unwrap() else { panic!() };
+        assert_eq!(single_use_tables(&binds, &body), HashSet::from(["A".to_string()]));
+    }
 }

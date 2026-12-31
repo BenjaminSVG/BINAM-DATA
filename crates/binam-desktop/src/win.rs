@@ -323,7 +323,7 @@ pub fn run() {
         .with_initialization_script(format!("if (window === window.top) {{\n{BRIDGE}\n{token_script}\nwindow.__BINAM_NATIVE__.privacy = {}; if (location.origin === {origin_json}) {{ window.__BINAM_NATIVE__.uiTheme = {theme_json}; window.__BINAM_NATIVE__.uiLang = {lang_json}; window.__BINAM_NATIVE__.recuperacion = {recuperacion}; window.__BINAM_NATIVE__.recent = {recent}; window.__BINAM_NATIVE__.project = {project_json}; if (!sessionStorage.getItem('startupConsumed')) {{ window.__BINAM_NATIVE__.startup = {startup_json}; window.__BINAM_NATIVE__.protegido = {protegido_json}; }} }}\n}}", privacy_file.exists(), origin_json = json!(origin), theme_json = json!(preference), lang_json = json!(lang), startup_json = json!(startup), project_json = json!(project), protegido_json = json!(protegido)))
         .with_devtools(cfg!(debug_assertions))
         .with_browser_accelerator_keys(false)
-        .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeOnRamp --disable-background-networking --disable-sync --no-first-run --force-webrtc-ip-handling-policy=disable_non_proxied_udp")
+        .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeOnRamp --enable-low-end-device-mode --disable-background-networking --disable-sync --no-first-run --force-webrtc-ip-handling-policy=disable_non_proxied_udp")
         .with_navigation_handler(move |u| u == "about:blank" || u.parse::<Uri>().is_ok_and(|uri| app_origin(&uri, app_port)))
         .with_new_window_req_handler(|u, _| {
             // help links (user clicked): default browser; nothing opens inside the app

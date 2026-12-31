@@ -365,56 +365,57 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
             }).collect::<R<_>>()?;
             Ok(Value::list((0..t.cols.len()).filter(|&i| wanted.iter().any(|w| ty::type_is(&t.col_ty(i), w))).map(|i| Value::text(t.cols[i].clone())).collect()))
         }
-        "Table.TransformColumnTypes" => {
-            let t = arg(a, 0)?.as_table()?;
-            let specs = arg(a, 1)?.as_list()?;
-            let specs: Vec<Vec<Value>> = if matches!(specs.first().map(|x| x.strip()), Some(Value::List(_))) { specs.iter().map(|p| p.as_list().map(|l| l.to_vec())).collect::<R<_>>()? } else { vec![specs.to_vec()] };
-            let opts = a.get(2).map(|c| c.strip()).filter(|c| !matches!(c, Value::Null));
-            let culture_v = match opts {
-                Some(Value::Record(_)) => crate::lib_extra::opt_field_pub(opts, "Culture").cloned(),
-                o => o.cloned(),
-            };
-            let culture = culture_v.as_ref().filter(|c| !matches!(c, Value::Null));
-            // MissingField.Error = 0, Ignore = 1, UseNull = 2
-            let missing = match crate::lib_extra::opt_field_pub(opts, "MissingField") {
-                Some(Value::Num(m)) => *m as i32,
-                _ => 0,
-            };
-            let mut n = (*t).clone();
-            if n.types.is_empty() {
-                n.types = vec![any(); n.cols.len()];
-            }
-            for s in &specs {
-                let (cn, ct) = (s.first().ok_or_else(|| MError::new("Expression.Error", "Invalid column specification."))?.as_text()?, match s.get(1).map(|x| x.strip()) {
-                    Some(Value::Type(t)) => (**t).clone(),
-                    _ => return err("Expression.Error", "The specified type was not recognized."),
-                });
-                let i = match (t.cols.iter().position(|c| c == cn), missing) {
-                    (Some(i), _) => i,
-                    (None, 1) => continue,
-                    (None, 2) => {
-                        n.cols.push(cn.to_string());
-                        n.types.push(any());
-                        for r in n.rows.iter_mut() {
-                            r.push(Value::Null);
-                        }
-                        n.cols.len() - 1
-                    }
-                    _ => return err("Expression.Error", format!("The column '{cn}' of the table wasn't found.")),
-                };
-                if !matches!(ty::non_nullable(&ct), Ty::P(_)) {
-                    return err("Expression.Error", "The specified type was not recognized.");
-                }
-                for r in n.rows.iter_mut() {
-                    r[i] = match convert(&r[i], &ct, culture) {
-                        Ok(v) => v,
-                        Err(e) => Value::Err(Rc::new(e)),
-                    };
-                }
-                n.types[i] = if matches!(ty::non_nullable(&ct), Ty::P("any" | "anynonnull")) { ct } else { ty::nullable(ty::non_nullable(&ct)) };
-            }
-            Ok(Value::Table(Rc::new(n)))
-        }
+        "Table.TransformColumnTypes" => transform_types((*arg(a, 0)?.as_table()?).clone(), a),
         _ => err("Expression.Error", format!("{name} is not implemented")),
     }
+}
+
+/// `Table.TransformColumnTypes` sobre una tabla propia (`a[0]` ya no se usa).
+pub(crate) fn transform_types(mut n: Table, a: &[Value]) -> R<Value> {
+                let specs = arg(a, 1)?.as_list()?;
+    let specs: Vec<Vec<Value>> = if matches!(specs.first().map(|x| x.strip()), Some(Value::List(_))) { specs.iter().map(|p| p.as_list().map(|l| l.to_vec())).collect::<R<_>>()? } else { vec![specs.to_vec()] };
+    let opts = a.get(2).map(|c| c.strip()).filter(|c| !matches!(c, Value::Null));
+    let culture_v = match opts {
+        Some(Value::Record(_)) => crate::lib_extra::opt_field_pub(opts, "Culture").cloned(),
+        o => o.cloned(),
+    };
+    let culture = culture_v.as_ref().filter(|c| !matches!(c, Value::Null));
+    // MissingField.Error = 0, Ignore = 1, UseNull = 2
+    let missing = match crate::lib_extra::opt_field_pub(opts, "MissingField") {
+        Some(Value::Num(m)) => *m as i32,
+        _ => 0,
+    };
+                if n.types.is_empty() {
+        n.types = vec![any(); n.cols.len()];
+    }
+    for s in &specs {
+        let (cn, ct) = (s.first().ok_or_else(|| MError::new("Expression.Error", "Invalid column specification."))?.as_text()?, match s.get(1).map(|x| x.strip()) {
+            Some(Value::Type(t)) => (**t).clone(),
+            _ => return err("Expression.Error", "The specified type was not recognized."),
+        });
+        let i = match (n.cols.iter().position(|c| c == cn), missing) {
+            (Some(i), _) => i,
+            (None, 1) => continue,
+            (None, 2) => {
+                n.cols.push(cn.to_string());
+                n.types.push(any());
+                for r in n.rows.iter_mut() {
+                    r.push(Value::Null);
+                }
+                n.cols.len() - 1
+            }
+            _ => return err("Expression.Error", format!("The column '{cn}' of the table wasn't found.")),
+        };
+        if !matches!(ty::non_nullable(&ct), Ty::P(_)) {
+            return err("Expression.Error", "The specified type was not recognized.");
+        }
+        for r in n.rows.iter_mut() {
+            r[i] = match convert(&r[i], &ct, culture) {
+                Ok(v) => v,
+                Err(e) => Value::Err(Rc::new(e)),
+            };
+        }
+        n.types[i] = if matches!(ty::non_nullable(&ct), Ty::P("any" | "anynonnull")) { ct } else { ty::nullable(ty::non_nullable(&ct)) };
+    }
+    Ok(Value::Table(Rc::new(n)))
 }

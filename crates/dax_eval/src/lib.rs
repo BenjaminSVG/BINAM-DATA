@@ -2,6 +2,7 @@
 //! Semantics follow the public DAX documentation; parity is measured against the oracle in oracle/export_eval_case.py.
 
 mod api;
+mod case_read;
 mod context;
 mod dq;
 mod dx;
@@ -9,6 +10,7 @@ mod udf;
 mod extra;
 mod fin;
 mod format;
+mod group_scan;
 mod info;
 mod info_cols;
 mod m10;
@@ -20,12 +22,14 @@ mod tables;
 mod time;
 mod window;
 
+pub use case_read::{read_case, CaseCells};
 pub use dq::*;
 pub use mathx::set_user_name;
+pub use group_scan::{group_scans, set_group_scan};
 pub use format::{format_date_secs, format_number, general_number, locale};
 pub use scalar::text;
 pub use tables::cmp_values;
-pub use api::{json_value, json_value_float_only, looks_like_date, value_json, DaxResult, Query, QueryResult};
+pub use api::{json_value, json_value_float_only, looks_like_date, value_json, share_text, SharedText, DaxResult, Query, QueryResult};
 
 use dax_parser::{parse, Expr};
 use scalar::{dax_err, is_dax_error};
@@ -71,7 +75,7 @@ pub enum Value {
     Num(f64),
     Currency(f64),
     Int(i64),
-    Str(String),
+    Str(std::sync::Arc<str>),
     Bool(bool),
     /// Seconds since 1970-01-01.
     Date(i64),
@@ -357,7 +361,7 @@ pub(crate) fn cell(j: &Json) -> Value {
         Json::Null => Value::Blank,
         Json::Bool(b) => Value::Bool(*b),
         Json::Number(n) => n.as_i64().map_or_else(|| Value::Num(n.as_f64().unwrap_or(f64::NAN)), Value::int),
-        Json::String(s) => Value::Str(s.clone()),
+        Json::String(s) => Value::Str(s.clone().into()),
         Json::Object(o) => o.get("date").and_then(|d| d.as_str()).and_then(parse_iso).map_or(Value::Blank, Value::Date),
         _ => Value::Blank,
     }
@@ -376,12 +380,17 @@ impl Model {
 
     fn from_case_with_numbers(j: &Json, float_only: bool) -> Option<Self> {
         let read_cell = |j: &Json| numeric_mode(cell(j), float_only);
+        Self::from_case_columns(j, float_only, |values| values.as_array().map_or(vec![], |v| v.iter().map(read_cell).collect()))
+    }
+
+    /// `values` convierte el campo `values` de cada columna en sus celdas.
+    fn from_case_columns(j: &Json, float_only: bool, values: impl Fn(&Json) -> Vec<Value>) -> Option<Self> {
         let tables = j["tables"]
             .as_object()?
             .iter()
             .map(|(n, t)| Table {
                 name: n.clone(),
-                cols: t["columns"].as_array().map_or(vec![], |cs| cs.iter().map(|c| (c["name"].as_str().unwrap_or("").to_string(), c["values"].as_array().map_or(vec![], |v| v.iter().map(read_cell).collect()))).collect()),
+                cols: t["columns"].as_array().map_or(vec![], |cs| cs.iter().map(|c| (c["name"].as_str().unwrap_or("").to_string(), values(&c["values"]))).collect()),
             })
             .collect();
         let pair = |v: &Json| (v[0].as_str().unwrap_or("").to_string(), v[1].as_str().unwrap_or("").to_string());
@@ -472,7 +481,7 @@ impl Model {
             let n = self.distinct_visible(&t, &c, ctx)?.len();
             return Ok(if n == 0 { Value::Blank } else { Value::Num(n as f64) });
         }
-        let mut acc = tables::Agg::default();
+        let mut acc = tables::Agg::for_function(f);
         self.for_visible(&t, &c, ctx, |v| acc.add(self, v))?;
         acc.finish(f)
     }
@@ -534,11 +543,11 @@ impl Model {
         scalar::set_loc(self.loc());
         let value = match e {
             Expr::Num(n) => self.number_literal(n).ok_or_else(|| Unsupported(format!("number {n}")))?,
-            Expr::Str(s) => Value::Str(s.clone()),
+            Expr::Str(s) => Value::Str(s.clone().into()),
             Expr::Bool(b) => Value::Bool(*b),
             Expr::Ident(i) => match (vars.get(&i.to_lowercase()), i.to_uppercase().as_str()) {
                 (Some(v), _) => v.clone(),
-                (None, k @ ("DAY" | "WEEK" | "MONTH" | "QUARTER" | "YEAR" | "HOUR" | "MINUTE" | "SECOND" | "INTEGER" | "DOUBLE" | "CURRENCY" | "STRING" | "BOOLEAN" | "DATETIME")) => Value::Str(k.to_string()),
+                (None, k @ ("DAY" | "WEEK" | "MONTH" | "QUARTER" | "YEAR" | "HOUR" | "MINUTE" | "SECOND" | "INTEGER" | "DOUBLE" | "CURRENCY" | "STRING" | "BOOLEAN" | "DATETIME")) => Value::Str(k.to_string().into()),
                 _ => return unsupported(format!("identifier {i}")),
             },
             Expr::Bracket(n) => {
@@ -605,7 +614,7 @@ impl Model {
                 if a == Value::Blank && b == Value::Blank {
                     Value::Blank
                 } else {
-                    Value::Str(text(l, &a) + &text(r, &b))
+                    Value::Str((text(l, &a) + &text(r, &b)).into())
                 }
             }
             Expr::Binary { op, l, r } => {
@@ -659,7 +668,7 @@ impl Model {
         for g in &self.calc_groups {
             if let Some(allowed) = ctx.filters.get(&(g.table.to_lowercase(), g.col.to_lowercase())) {
                 if allowed.len() == 1 {
-                    if let Some(item) = g.items.iter().find(|(n, _)| allowed.contains(&Value::Str(n.clone()).key())) {
+                    if let Some(item) = g.items.iter().find(|(n, _)| allowed.contains(&Value::Str(n.clone().into()).key())) {
                         if best.is_none_or(|(b, _)| g.prec > b.prec) {
                             best = Some((g, item));
                         }
@@ -693,7 +702,7 @@ impl Model {
         c2.selected = Some(name.to_string());
         let e = self.parsed(src)?;
         match self.eval(&e, &c2, &home, &HashMap::new())? {
-            Value::Str(s) => Ok(Some(s)),
+            Value::Str(s) => Ok(Some(s.to_string())),
             Value::Blank => Ok(None),
             _ => dax_err("Format string definition must have a DAX expression which is of type String."),
         }
@@ -753,7 +762,7 @@ impl Model {
                     return Ok(Value::Blank);
                 }
                 // a blank takes part in the comparison as the zero/empty value of the other argument and wins as BLANK
-                let zero = |o: &Value| match o { Value::Str(_) => Value::Str(String::new()), _ => Value::Num(0.0) };
+                let zero = |o: &Value| match o { Value::Str(_) => Value::Str(String::new().into()), _ => Value::Num(0.0) };
                 let (ca, cb) = (if a == Value::Blank { zero(&b) } else { a.clone() }, if b == Value::Blank { zero(&a) } else { b.clone() });
                 let less = binary(self, "<", ca.clone(), cb.clone())? == Value::Bool(true);
                 let greater = binary(self, ">", ca, cb)? == Value::Bool(true);
@@ -894,7 +903,7 @@ fn compare(model: &Model, v: &Value, op: &str, lit: &Value) -> bool {
     use std::cmp::Ordering::*;
     let coerce = |blank: &Value, other: &Value| match other {
         Value::Num(_) | Value::Currency(_) | Value::Int(_) => Value::Num(0.0),
-        Value::Str(_) => Value::Str(String::new()),
+        Value::Str(_) => Value::Str(String::new().into()),
         Value::Bool(_) => Value::Bool(false),
         _ => blank.clone(),
     };

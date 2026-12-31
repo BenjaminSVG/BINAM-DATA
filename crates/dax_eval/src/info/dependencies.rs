@@ -159,7 +159,7 @@ impl Model {
 
     pub(super) fn info_dependencies(&self, relationships: &[(usize, bool)]) -> Vec<Vec<Value>> {
         let mut rows = Vec::new();
-        let text = |s: &str| Value::Str(s.to_owned());
+        let text = |s: &str| Value::Str(s.to_owned().into());
         let mut add = |source: Object<'_>, target: Object<'_>| {
             rows.push(vec![
                 Value::Blank,

@@ -375,7 +375,7 @@ impl Win<'_> {
                                 _ => return Err(format!("{f}: la clave debe ser un campo [..] del visual")),
                             };
                             let want = match &p[1] {
-                                Expr::Str(s) => Value::Str(s.clone()),
+                                Expr::Str(s) => Value::Str(s.clone().into()),
                                 Expr::Bool(b) if inferred => Value::Bool(*b),
                                 Expr::Bracket(n) if inferred && self.col(n)? < self.ng + self.mx.is_some() as usize => {
                                     self.rows[i][self.col(n)?].clone()

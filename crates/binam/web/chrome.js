@@ -891,7 +891,7 @@ function loadedOpt() { S.grid = !!OPT.grid; const t = setInterval(() => { if (S.
     if (done || !S.report) return r; done = true;
     const ap = S.report.activePage ?? S.report.activePageName, pages = S.report.pages || [];
     const i = ap == null ? -1 : typeof ap === "number" ? ap : pages.findIndex((p) => p.id === ap || p.name === ap);
-    if (i > 0 && pages[i] && S.page !== i) { S.page = i; S.sel = S.cross = null; renderAll(); }
+    if (i > 0 && pages[i] && S.page !== i) { S.page = i; S.sel = S.cross = null; navegar(); }
     return r;
   };
 })();

@@ -446,7 +446,7 @@ I18N.add({
   "Avisar": "Notify",
   "Automáticas": "Automatic",
   "¿Buscar versiones nuevas en GitHub?": "Check GitHub for new versions?",
-  "GitHub verá tu dirección IP. No se envía nada de tus informes.": "GitHub will see your IP address. Binam Data does not send your report data.",
+  "Solo se consulta si hay una versión nueva. Tus informes y datos no salen de tu equipo.": "It only checks whether there is a new version. Your reports and data stay on your computer.",
   "Descarga manual": "Manual download",
   "No se pudo completar la actualización": "Could not complete the update",
   "Reintentar": "Retry",

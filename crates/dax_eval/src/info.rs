@@ -149,7 +149,7 @@ impl Model {
             r
         };
         let num = |n: i64| Value::Num(n as f64);
-        let st = |s: &str| Value::Str(s.to_string());
+        let st = |s: &str| Value::Str(s.to_string().into());
         let string = |v: &Json| v.as_str().map_or(Value::Blank, st);
         let mut rows: Vec<Vec<Value>> = vec![];
         // every table's columns, the hidden row-number column first

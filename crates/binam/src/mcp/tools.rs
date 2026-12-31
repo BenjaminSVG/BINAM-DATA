@@ -430,7 +430,7 @@ fn load_csv(app: &mut App, path: &Path, warnings: &mut Vec<String>) -> Result<()
 
 /// El motor de Desktop lee «1,25» como 125 con coma de millares (las funciones M lo conservan así);
 /// al abrir un CSV por MCP esa columna numérica se deja como texto. Devuelve cuántas.
-fn keep_bad_grouping_as_text(typed: &mut [(String, ColType, Vec<Value>)], raw: Vec<(String, Vec<String>)>, culture: &str) -> usize {
+fn keep_bad_grouping_as_text(typed: &mut [(String, ColType, Vec<Value>)], raw: Vec<(String, crate::CsvColumn)>, culture: &str) -> usize {
     let c = pq_m::culture::get(culture);
     let mut changed = 0;
     for ((_, ty, values), (_, cells)) in typed.iter_mut().zip(raw) {
@@ -441,7 +441,7 @@ fn keep_bad_grouping_as_text(typed: &mut [(String, ColType, Vec<Value>)], raw: V
             continue;
         }
         *ty = ColType::Text;
-        *values = cells.into_iter().map(|s| if s.is_empty() { Value::Blank } else { Value::Str(s) }).collect();
+        *values = cells.iter().map(|s| if s.is_empty() { Value::Blank } else { Value::Str(s.into()) }).collect();
         changed += 1;
     }
     changed

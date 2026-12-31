@@ -28,7 +28,7 @@ fn matches(got: &Result<Value, dax_eval::Unsupported>, case: &Json) -> bool {
         }
         (Json::String(a), Value::Num(b)) => (a == "Infinity" && *b == f64::INFINITY) || (a == "-Infinity" && *b == f64::NEG_INFINITY) || (a == "NaN" && b.is_nan()),
         (Json::String(a), Value::Date(d)) if is_iso_datetime(a) => dax_eval::iso(*d) == *a,
-        (Json::String(a), Value::Str(b)) => a == b,
+        (Json::String(a), Value::Str(b)) => a.as_str() == b.as_ref(),
         _ => false,
     }
 }

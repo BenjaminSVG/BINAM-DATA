@@ -3,6 +3,18 @@
 use dax_eval::{json_value, looks_like_date, value_json, Ctx, Model, Query, Value};
 use serde_json::{json, Value as Json};
 
+// Cargar tablas grandes hace millones de reservas pequeñas y el asignador de Windows es lento con ellas.
+// Vale para todos los programas que usan esta biblioteca (servidor, escritorio y MCP).
+#[global_allocator]
+static ASIGNADOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+/// mimalloc se guarda la memoria liberada; tras una carga grande se la devolvemos a Windows.
+fn devolver_memoria() {
+    // SAFETY: mi_collect no tiene requisitos: recorre el montón del hilo y libera las páginas vacías.
+    unsafe { libmimalloc_sys::mi_collect(true) }
+}
+
+
 pub mod compartir;
 pub mod compartir_carpeta;
 mod compartir_cifrado;
@@ -409,10 +421,19 @@ impl App {
 
     /// Replace everything with a project document (`{tables, relationships, measures, calc_groups, report, name}`).
     pub fn open_project(&mut self, j: &Json) -> Result<(), String> {
+        self.open_document(j, None)
+    }
+
+    /// `cells`: las celdas cuando `j` viene de `dax_eval::read_case`.
+    fn open_document(&mut self, j: &Json, cells: Option<dax_eval::CaseCells>) -> Result<(), String> {
         if proteccion::es_protegido(j) {
             return Err(proteccion::PROTEGIDO.into());
         }
-        self.model = Model::from_case(j).ok_or("el proyecto no tiene tablas, relaciones y medidas válidas")?;
+        let model = match cells {
+            Some(cells) => Model::from_case_read(j, cells),
+            None => Model::from_case(j),
+        };
+        self.model = model.ok_or("el proyecto no tiene tablas, relaciones y medidas válidas")?;
         self.project_serial += 1;
         self.proteccion = None;
         self.pending_reads = None;
@@ -911,7 +932,16 @@ impl App {
     }
 
     fn project_json(&self) -> Json {
-        let mut j = self.model.to_case();
+        self.project_with(self.model.to_case())
+    }
+
+    /// El proyecto sin las celdas: `self.model.case_document(&esqueleto)` lo escribe completo sin montar antes un objeto por celda
+    /// (con un millón de filas, guardar llegaba a ocupar 2 GB).
+    pub(crate) fn project_skeleton(&self) -> Json {
+        self.project_with(self.model.case_skeleton())
+    }
+
+    fn project_with(&self, mut j: Json) -> Json {
         j["openbi"] = json!(1);
         j["name"] = json!(self.name);
         j["report"] = self.report.clone();
@@ -1507,7 +1537,7 @@ impl App {
                         let key = format!("{name}[{column}]");
                         if metadata.iter().any(|(k, v)| k.eq_ignore_ascii_case(&key) && v["dtype"] == "text") {
                             for value in values.iter_mut().filter(|v| !matches!(v, Value::Blank | Value::Str(_))) {
-                                *value = Value::Str(dax_eval::text(value));
+                                *value = Value::Str(dax_eval::text(value).into());
                             }
                         }
                     }
@@ -1742,7 +1772,7 @@ impl App {
             };
             let buffer = match dtype {
                 "text" => collect(values, |v| match v {
-                    Value::Str(s) => Some(s.as_str()),
+                    Value::Str(s) => Some(s.as_ref()),
                     _ => None,
                 }).map(Cells::Text),
                 "int64" => collect(values, exact_i64).map(Cells::Integer),
@@ -1809,6 +1839,15 @@ impl App {
     }
 
     pub fn handle(&mut self, method: &str, url: &str, body: &[u8]) -> Resp {
+        let r = self.atender(method, url, body);
+        let path = url.split_once('?').map_or(url, |(path, _)| path);
+        if method == "POST" && matches!(path, "/api/queries" | "/api/queries/refresh" | "/api/refresh" | "/api/import/csv" | "/api/import/pbix" | "/api/import/sample" | "/api/project" | "/api/m/run" | "/api/m/steps") {
+            devolver_memoria();
+        }
+        r
+    }
+
+    fn atender(&mut self, method: &str, url: &str, body: &[u8]) -> Resp {
         let path = url.split_once('?').map_or(url, |(path, _)| path);
         if method == "POST" && matches!(path, "/api/m/run" | "/api/m/steps" | "/api/queries" | "/api/queries/refresh" | "/api/refresh") && self.reads_pending(None).is_some()
             && !(path == "/api/queries" && pq_cleanup::is_restore(self, body))
@@ -2852,13 +2891,20 @@ impl App {
                 }
             }
             // protegido: sale ya cifrado, así que todo lo que lo guarde escribe cifrado
-            ("GET", "/api/project") => match &self.proteccion {
-                Some(p) => match p.sellar(&self.project_json()) {
-                    Ok(texto) => Resp { status: 200, ctype: "application/json", body: texto.into_bytes() },
-                    Err(e) => fail(500, e),
-                },
-                None => ok(self.project_json()),
-            },
+            ("GET", "/api/project") => {
+                let skeleton = self.project_skeleton();
+                let document = self.model.case_document(&skeleton);
+                match &self.proteccion {
+                    Some(p) => match p.sellar(&document) {
+                        Ok(texto) => Resp { status: 200, ctype: "application/json", body: texto.into_bytes() },
+                        Err(e) => fail(500, e),
+                    },
+                    None => match serde_json::to_vec(&document) {
+                        Ok(body) => Resp { status: 200, ctype: "application/json; charset=utf-8", body },
+                        Err(e) => fail(500, e),
+                    },
+                }
+            }
             ("GET", "/api/proteccion") => ok(json!({ "protegido": self.proteccion.is_some() })),
             ("POST", "/api/proteccion") => {
                 if !self.local {
@@ -2874,7 +2920,9 @@ impl App {
                 ok(json!({ "ok": true, "protegido": self.proteccion.is_some() }))
             }
             ("POST", "/api/project") => {
-                let mut j = tryj!(json_body());
+                // las celdas se leen directas a columnas: un objeto por celda ocupaba más de 1 GB con 1 M de filas
+                let (mut j, cells) = tryj!(dax_eval::read_case(body).map_err(|e| format!("JSON inválido: {e}")));
+                let mut cells = Some(cells);
                 let mut abierta = None;
                 if proteccion::es_protegido(&j) {
                     // lo que añade la interfaz viaja junto al sobre, no dentro
@@ -2892,6 +2940,7 @@ impl App {
                         o.extend(extras);
                     }
                     j = claro;
+                    cells = None;
                     abierta = Some(std::sync::Arc::new(p));
                 }
                 // Un documento JSON no puede declarar su propia carpeta de confianza.
@@ -2904,7 +2953,7 @@ impl App {
                         return ok(p);
                     }
                 }
-                tryj!(self.open_project(&j));
+                tryj!(self.open_document(&j, cells));
                 self.proteccion = abierta;
                 ok(self.model_json())
             }
@@ -2933,11 +2982,32 @@ fn m_cell(v: &pq_m::Value) -> Value {
         M::Null | M::Err(_) => Value::Blank,
         M::Num(n) => Value::Num(*n),
         M::Bool(b) => Value::Bool(*b),
-        M::Text(s) => Value::Str(s.clone()),
+        M::Text(s) => Value::Str(s.clone().into()),
         M::Date(d) => Value::Date(d * 86400),
         M::DateTime(s) | M::DateTimeZone(s, _) => Value::Date(s.div_euclid(10_000_000)),
-        other => Value::Str(other.show()),
+        other => Value::Str(other.show().into()),
     }
+}
+
+/// `m_cell` de una celda que ya no se necesita: el texto repetido no se vuelve a copiar.
+fn m_take_cell(cell: pq_m::Value, shared: &mut dax_eval::SharedText) -> Value {
+    match cell {
+        pq_m::Value::Text(s) => Value::Str(shared.get(&s)),
+        other => m_cell(&other),
+    }
+}
+
+/// Las columnas de una tabla que ya no se necesita: cada fila se libera al pasarla y los textos no se copian.
+fn m_take_columns(t: pq_m::Table) -> Vec<(String, Vec<Value>)> {
+    let n = t.rows.len();
+    let mut columns: Vec<(String, Vec<Value>)> = t.cols.into_iter().map(|c| (c, Vec::with_capacity(n))).collect();
+    let mut shared: Vec<dax_eval::SharedText> = columns.iter().map(|_| Default::default()).collect();
+    for row in t.rows {
+        for ((column, shared), cell) in columns.iter_mut().zip(&mut shared).zip(row) {
+            column.1.push(m_take_cell(cell, shared));
+        }
+    }
+    columns
 }
 
 /// A query result as model columns: a table as is, a list as one column, anything else as one cell.
@@ -2991,16 +3061,17 @@ pub fn url_decode(s: &str) -> String {
 
 /// Bytes of a CSV as text: UTF-16 (LE or BE) when a byte order mark says so, otherwise UTF-8, or Windows-1252 when the bytes are not UTF-8; the BOM is dropped.
 /// Same rule as `Csv.Document` in the M engine (pq_m keeps its decoder private).
-fn decode_csv_bytes(b: &[u8]) -> String {
+fn decode_csv_bytes(b: &[u8]) -> std::borrow::Cow<'_, str> {
     let u16s = |rest: &[u8], be: bool| -> String {
         let u: Vec<u16> = rest.chunks_exact(2).map(|c| if be { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) }).collect();
         String::from_utf16_lossy(&u)
     };
     match b {
-        [0xFF, 0xFE, rest @ ..] => u16s(rest, false),
-        [0xFE, 0xFF, rest @ ..] => u16s(rest, true),
-        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
-        _ => std::str::from_utf8(b).map_or_else(|_| pq_m::decode_ansi(b), str::to_string),
+        [0xFF, 0xFE, rest @ ..] => u16s(rest, false).into(),
+        [0xFE, 0xFF, rest @ ..] => u16s(rest, true).into(),
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8_lossy(rest),
+        // UTF-8, lo corriente: se lee donde está, sin copiar el archivo entero
+        _ => std::str::from_utf8(b).map_or_else(|_| pq_m::decode_ansi(b).into(), Into::into),
     }
 }
 
@@ -3085,45 +3156,121 @@ fn locale_goes_into_the_page() {
 
 /// `parse_csv` with the load culture (decimal/group separators, day/month order) and the Desktop column type of each column.
 pub fn parse_csv_typed(text: &str, culture: &str) -> Result<Vec<(String, infer::ColType, Vec<Value>)>, String> {
-    Ok(csv_text_columns(text)?
-        .into_iter()
-        .map(|(name, raw)| {
-            let raw: Vec<&str> = raw.iter().map(String::as_str).collect();
-            let (ty, values) = infer::infer_typed(&raw, culture);
-            (name, ty, values)
-        })
-        .collect())
+    let columns = csv_text_columns(text)?;
+    // las columnas se infieren por separado: con archivos grandes, una por núcleo (tres como mucho: cada una ocupa memoria mientras se infiere); cada una suelta su texto al terminar
+    let threads = if text.len() < 1 << 20 { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()).min(columns.len()).min(3) };
+    let total = columns.len();
+    let pending = std::sync::Mutex::new(columns.into_iter().enumerate());
+    let done = std::sync::Mutex::new((0..total).map(|_| None).collect::<Vec<_>>());
+    let work = || loop {
+        let Some((i, (name, column))) = pending.lock().unwrap().next() else { break };
+        let (ty, values) = infer::infer_typed(&column.iter().collect::<Vec<_>>(), culture);
+        done.lock().unwrap()[i] = Some((name, ty, values));
+    };
+    std::thread::scope(|scope| {
+        for _ in 1..threads {
+            scope.spawn(work);
+        }
+        work();
+    });
+    Ok(done.into_inner().unwrap().into_iter().flatten().collect())
 }
 
+/// Celdas de una columna de un CSV, seguidas en un solo texto (una `String` por celda pesa varias veces más).
+#[derive(Default)]
+pub(crate) struct CsvColumn {
+    text: String,
+    ends: Vec<u32>,
+}
+
+impl CsvColumn {
+    fn push(&mut self, cell: &str) {
+        self.text.push_str(cell);
+        // el cuerpo de una petición está limitado a 512 MB, lejos de los 4 GB
+        self.ends.push(self.text.len() as u32);
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &str> + '_ {
+        self.ends.iter().scan(0, |start, &end| {
+            let cell = &self.text[*start..end as usize];
+            *start = end as usize;
+            Some(cell)
+        })
+    }
+}
+
+const MAX_PADDED_CELLS: usize = 20_000_000;
+
 /// Columnas de un CSV tal como están escritas, sin inferir tipos.
-pub(crate) fn csv_text_columns(text: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+pub(crate) fn csv_text_columns(text: &str) -> Result<Vec<(String, CsvColumn)>, String> {
     let text = text.trim_start_matches('\u{feff}');
     let first = text.lines().next().ok_or("el CSV está vacío")?;
     let delim = [',', ';', '\t'].into_iter().max_by_key(|d| first.matches(*d).count()).unwrap();
-    let mut rows: Vec<Vec<String>> = vec![];
-    let (mut field, mut row, mut quoted) = (String::new(), vec![], false);
+    // la primera fila es la cabecera; el resto va directo a su columna, sin guardar las filas
+    let mut header: Vec<String> = vec![];
+    let mut columns: Option<Vec<(String, CsvColumn)>> = None;
+    let (mut field, mut at, mut quoted) = (String::new(), 0, false);
+    let mut padded = 0;
     let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match (c, quoted) {
-            ('"', true) if chars.peek() == Some(&'"') => {
+    loop {
+        let c = chars.next();
+        let (end_field, end_row) = match (c, quoted) {
+            (Some('"'), true) if chars.peek() == Some(&'"') => {
                 field.push('"');
                 chars.next();
+                (false, false)
             }
-            ('"', _) => quoted = !quoted,
-            (c, false) if c == delim => row.push(std::mem::take(&mut field)),
-            ('\r', false) => {}
-            ('\n', false) => {
-                row.push(std::mem::take(&mut field));
-                rows.push(std::mem::take(&mut row));
+            (Some('"'), _) => {
+                quoted = !quoted;
+                (false, false)
             }
-            (c, _) => field.push(c),
+            (Some(c), false) if c == delim => (true, false),
+            (Some('\r'), false) => (false, false),
+            (Some('\n'), false) => (true, true),
+            (Some(c), _) => {
+                field.push(c);
+                (false, false)
+            }
+            // última fila sin salto de línea
+            (None, _) => {
+                let pending = !field.is_empty() || at > 0;
+                (pending, pending)
+            }
+        };
+        if end_field {
+            match &mut columns {
+                None => header.push(field.clone()),
+                Some(columns) => {
+                    if let Some((_, column)) = columns.get_mut(at) {
+                        column.push(&field);
+                    }
+                }
+            }
+            field.clear();
+            at += 1;
+        }
+        if end_row {
+            match &mut columns {
+                None => columns = Some(csv_header(&header)),
+                Some(columns) => {
+                    // rellenar filas cortas no puede convertir un archivo de 1 MB en gigabytes
+                    padded += columns.len().saturating_sub(at);
+                    if padded > MAX_PADDED_CELLS {
+                        return Err("el CSV tiene demasiadas celdas vacías por filas incompletas".into());
+                    }
+                    columns.iter_mut().skip(at).for_each(|(_, column)| column.push(""));
+                }
+            }
+            at = 0;
+        }
+        if c.is_none() {
+            break;
         }
     }
-    if !field.is_empty() || !row.is_empty() {
-        row.push(field);
-        rows.push(row);
-    }
-    let header = rows.first().ok_or("el CSV está vacío")?.clone();
+    columns.ok_or_else(|| "el CSV está vacío".into())
+}
+
+fn csv_header(header: &[String]) -> Vec<(String, CsvColumn)> {
     let mut names: Vec<String> = vec![];
     for (i, h) in header.iter().enumerate() {
         let mut n = h.trim().to_string();
@@ -3139,13 +3286,7 @@ pub(crate) fn csv_text_columns(text: &str) -> Result<Vec<(String, Vec<String>)>,
         }
         names.push(n);
     }
-    let body = &rows[1..];
-    let mut cols = vec![];
-    for (k, name) in names.into_iter().enumerate() {
-        // Csv.Document keeps the text as written (no trimming); the conversion to a number/date trims
-        cols.push((name, body.iter().map(|r| r.get(k).cloned().unwrap_or_default()).collect()));
-    }
-    Ok(cols)
+    names.into_iter().map(|name| (name, CsvColumn::default())).collect()
 }
 
 fn exact_i64(value: &Value) -> Option<i64> {

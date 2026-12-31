@@ -597,7 +597,7 @@ fn run_dax(model: &mut Model, source: &str, max_rows: usize) -> Output {
         let row: Vec<_> = row
             .into_iter()
             .map(|cell| match cell {
-                dax_eval::Value::Str(text) => Value::String(cap_text(text, &mut clipped)),
+                dax_eval::Value::Str(text) => Value::String(cap_text(text.to_string(), &mut clipped)),
                 cell => value_json(&cell),
             })
             .collect();

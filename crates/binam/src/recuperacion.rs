@@ -126,7 +126,16 @@ fn guardar_en(base: &Path, app: &mut App, mut interfaz: Value, archivo: Option<A
         }
     };
     let resultado = (|| {
-        guardar_json(&temporal.join("proyecto.binam"), &sellar(app.project_json())?)?;
+        // sin montar el documento entero en memoria: con muchas filas pesa gigabytes
+        {
+            let esqueleto = app.project_skeleton();
+            let documento = app.model.case_document(&esqueleto);
+            let destino = temporal.join("proyecto.binam");
+            match &proteccion {
+                Some(p) => guardar_json(&destino, &serde_json::from_str::<Value>(&p.sellar(&documento).map_err(io::Error::other)?)?)?,
+                None => guardar_json(&destino, &documento)?,
+            }
+        }
         let huella = app.model_fingerprint();
         let original = app.original_pbix.as_ref();
         if let Some(original) = original {

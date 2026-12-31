@@ -106,7 +106,7 @@ fn binarios_sobreviven_a_guardar_y_abrir() {
     c.handle("POST", "/api/import/csv?name=Bin", b"Id,Datos\n1,x\n2,y\n");
     c.meta["cols"]["Bin[Datos]"] = serde_json::json!({ "binary": true });
     // valores base64 como texto (lo que produce abrir un binario)
-    c.model.tables.iter_mut().find(|t| t.name == "Bin").unwrap().cols[1].1 = vec![dax_eval::Value::Str(pbi_formats::datamodel::vertipaq_write::base64(&bytes)), dax_eval::Value::Blank];
+    c.model.tables.iter_mut().find(|t| t.name == "Bin").unwrap().cols[1].1 = vec![dax_eval::Value::Str(pbi_formats::datamodel::vertipaq_write::base64(&bytes).into()), dax_eval::Value::Blank];
     let f1 = tmp("bin").join("B1.pbix");
     c.export_pbix(&f1.to_string_lossy(), false, "").unwrap();
     let mut d = local_app();

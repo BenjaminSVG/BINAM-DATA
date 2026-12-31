@@ -30,7 +30,7 @@ impl Model {
             "IGNORE" => return dax_err("IGNORE is only valid inside SUMMARIZECOLUMNS"),
             "ERROR" => return dax_err(&text(&ev(0)?)),
             "SELECTEDMEASURENAME" => match &ctx.selected {
-                Some(n) => Value::Str(self.measure_names.get(&n.to_lowercase()).cloned().unwrap_or_else(|| n.clone())),
+                Some(n) => Value::Str(self.measure_names.get(&n.to_lowercase()).cloned().unwrap_or_else(|| n.clone()).into()),
                 None => return dax_err("There is no measure reference in the current context that can be used by SELECTEDMEASURENAME."),
             },
             "SELECTEDMEASUREFORMATSTRING" => match &ctx.selected {
@@ -39,7 +39,7 @@ impl Model {
                     c2.selected = None;
                     c2.touch();
                     match self.dynamic_format(n, &c2)?.or_else(|| self.measure_fmts.borrow().get(&n.to_lowercase()).cloned()) {
-                        Some(s) => Value::Str(s),
+                        Some(s) => Value::Str(s.into()),
                         None => Value::Blank,
                     }
                 }
@@ -161,17 +161,17 @@ impl Model {
                 let names: Vec<String> = cols.iter().map(|c| format!("[{}]", c.0)).collect();
                 let cell = |v: &Value, quote: bool| match v {
                     Value::Blank => String::new(),
-                    Value::Str(s) if quote => serde_json::to_string(s).unwrap_or_default(),
+                    Value::Str(s) if quote => serde_json::to_string(s.as_ref()).unwrap_or_default(),
                     Value::Num(_) | Value::Currency(_) | Value::Int(_) => crate::scalar::text(v),
                     other => crate::api::value_json(other).to_string().trim_matches('"').to_string(),
                 };
                 if f == "TOCSV" {
                     let mut lines = vec![names.join(",")];
                     lines.extend(rows.iter().map(|r| r.iter().map(|v| cell(v, false)).collect::<Vec<_>>().join(",")));
-                    Value::Str(lines.join("\n"))
+                    Value::Str(lines.join("\n").into())
                 } else {
                     let data: Vec<String> = rows.iter().map(|r| format!("\t\t[{}]", r.iter().map(|v| if *v == Value::Blank { "null".to_string() } else { match v { Value::Str(_) => cell(v, true), Value::Num(_) | Value::Currency(_) | Value::Int(_) => crate::scalar::text(v), _ => crate::api::value_json(v).to_string() } }).collect::<Vec<_>>().join(", "))).collect();
-                    Value::Str(format!("{{\n\t\"header\": [{}],\n\t\"rowCount\": {},\n\t\"data\": [\n{}\n\t]\n}}", names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", "), rows.len(), data.join(",\n")))
+                    Value::Str(format!("{{\n\t\"header\": [{}],\n\t\"rowCount\": {},\n\t\"data\": [\n{}\n\t]\n}}", names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", "), rows.len(), data.join(",\n")).into())
                 }
             }
             _ => return self.scalar_m10(f, args, ctx, home, vars),

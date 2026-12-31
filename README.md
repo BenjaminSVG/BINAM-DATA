@@ -25,7 +25,7 @@
 
 Binam Data es una aplicación de escritorio de código abierto para analizar datos en Windows. Importa una hoja de cálculo u otro origen, limpia los datos, relaciona tablas, calcula medidas y presenta los resultados en un informe interactivo. La interfaz está disponible en español e inglés.
 
-> **Versión 0.1.0.** [Notas de la versión y sumas SHA-256](https://github.com/BenjaminSVG/BINAM-DATA/releases/latest).
+> **Versión 0.1.1.** [Notas de la versión y sumas SHA-256](https://github.com/BenjaminSVG/BINAM-DATA/releases/latest).
 
 ![Informe de ventas con tarjetas, gráficos, segmentadores y una tabla](docs/img/informe-ventas.png)
 

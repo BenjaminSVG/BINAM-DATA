@@ -19,7 +19,7 @@ const VERSION = (() => {
     ["automaticas", tr("Automáticas")],
   ];
   const pregunta = tr("¿Buscar versiones nuevas en GitHub?");
-  const privacidad = tr("GitHub verá tu dirección IP. No se envía nada de tus informes.");
+  const privacidad = tr("Solo se consulta si hay una versión nueva. Tus informes y datos no salen de tu equipo.");
   const habilitado = (actual) => actual.permiso === true && actual.modo !== "desactivadas" && !actual.sinRed;
   let iniciada = false;
   let instalando = false;

@@ -1306,7 +1306,8 @@ const SCRIPTVIS = (() => {
   async function dataset(v) {
     const it = items(v), groups = it.filter((f) => f.type !== "measure" && f.column).map((f) => [f.table, f.column]), measures = it.filter((f) => f.type === "measure").map((f) => ({ name: f.name }));
     if (!groups.length && !measures.length) throw new Error(tr("Arrastra campos al área Valores antes de ejecutar el script."));
-    const r = await api("POST", "/api/query", { groups, measures, filters: filtersFor(v), limit: MAX_ROWS + 1 });
+    // la pidió el usuario: cambiar de página mientras espera turno no la descarta
+    const r = await api("POST", "/api/query", consultaCompleta({ groups, measures, filters: filtersFor(v), limit: MAX_ROWS + 1 }));
     if (r.rows.length > MAX_ROWS) throw new Error(tr("El conjunto de datos sobrepasa el límite de 150 000 filas. Quita campos o aplica filtros."));
     return { columns: r.columns, rows: r.rows };
   }

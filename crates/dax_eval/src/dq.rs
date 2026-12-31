@@ -704,7 +704,7 @@ impl<'a> FoldBuilder<'a> {
     fn expr(&mut self, e: &Expr, home: &str) -> Option<FoldExpr> {
         match e {
             Expr::Num(n) => self.model.number_literal(n).map(FoldExpr::Const),
-            Expr::Str(s) => Some(FoldExpr::Const(Value::Str(s.clone()))),
+            Expr::Str(s) => Some(FoldExpr::Const(Value::Str(s.clone().into()))),
             Expr::Bool(b) => Some(FoldExpr::Const(Value::Bool(*b))),
             Expr::Bracket(name) if self.model.measures.contains_key(&lower(name)) => self.add_measure(name),
             Expr::Unary { op, e } if op == "-" => Some(FoldExpr::Unary { op: op.clone(), e: Box::new(self.expr(e, home)?) }),

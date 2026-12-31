@@ -95,7 +95,7 @@ impl Model {
             (kind, Some((field_kind, name))) if kind == field_kind => render(name, false),
             _ => return unsupported("El componente solicitado no corresponde al objeto de NAMEOF"),
         };
-        Ok(Value::Str(result))
+        Ok(Value::Str(result.into()))
     }
 
     /// Value of a group-by column for a row of a model table: own column, or a related column through relationships.
@@ -687,7 +687,7 @@ impl Model {
                     }
                     std::cmp::Ordering::Equal
                 });
-                Value::Str(items.into_iter().map(|i| i.0).collect::<Vec<_>>().join(&delim))
+                Value::Str(items.into_iter().map(|i| i.0).collect::<Vec<_>>().join(&delim).into())
             }
             _ => return self.scalar_extra(f, args, ctx, home, vars),
         }))

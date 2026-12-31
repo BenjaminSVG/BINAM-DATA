@@ -63,7 +63,7 @@ try {
   // registro manipulado a mano: texto no fiable
   fs.appendFileSync(registro, "<img src=x onerror=window.inyectado=1>\n2026-01-01 00:00Z|0.1.0|1|js-error|secreto.js:1\n");
   await informar(page);
-  let texto = await esperarTexto(page, "Binam Data 0.1.0");
+  let texto = await esperarTexto(page, "Binam Data 0.1.1");
   check(/i18n\.js:\d+/.test(texto) && secretos.every((s) => !texto.includes(s)), "el informe lleva la ubicación y ningún dato hostil");
   check(!texto.includes("<img") && !texto.includes("secreto") && (await vista(page).locator("*").count()) === 0 && !(await page.evaluate(() => window.inyectado)), "el registro se muestra como texto, sin HTML ni líneas ajenas");
 

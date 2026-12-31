@@ -36,6 +36,7 @@ La columna de licencia recoge lo declarado por cada paquete. La última columna 
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | principal | L004, L027, L028 |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | principal | L004, L027 |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 | principal | L014, L029 |
+| cty | 0.2.2 | MIT OR Apache-2.0 | principal | L004, L150 |
 | deranged | 0.5.9 | MIT OR Apache-2.0 | principal | L030, L031 |
 | diff | 0.1.13 | MIT OR Apache-2.0 | convertidor | L025, L032 |
 | digest | 0.10.7 | MIT OR Apache-2.0 | principal | L014, L033 |
@@ -76,6 +77,7 @@ La columna de licencia recoge lo declarado por cada paquete. La última columna 
 | insta | 1.49.0 | Apache-2.0 | convertidor | L004 |
 | itoa | 1.0.18 | MIT OR Apache-2.0 | convertidor, principal | L064, L003 |
 | libc | 0.2.191 | MIT OR Apache-2.0 | convertidor, principal | L064, L065 |
+| libmimalloc-sys | 0.1.49 | MIT | principal | L148, L149 |
 | libsqlite3-sys | 0.28.0 | MIT | principal | L066 |
 | libz-sys | 1.1.30 | MIT OR Apache-2.0 | principal | L004, L067 |
 | litemap | 0.8.3 | Unicode-3.0 | principal | L060 |
@@ -83,6 +85,7 @@ La columna de licencia recoge lo declarado por cada paquete. La última columna 
 | log | 0.4.34 | MIT OR Apache-2.0 | principal | L004, L013 |
 | log | 0.4.35 | MIT OR Apache-2.0 | convertidor | L004, L013 |
 | memchr | 2.8.3 | Unlicense OR MIT | convertidor, principal | L006, L007, L008 |
+| mimalloc | 0.1.52 | MIT | principal | L148 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | convertidor, principal | L069, L070, L071, L072 |
 | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT | convertidor | L073, L037, L040 |
 | nix | 0.31.4 | MIT | convertidor, principal (macOS/BSD) | L145 |
@@ -496,7 +499,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### L004
 
-`ahash 0.8.12 · LICENSE-APACHE`, `base64 0.22.1 · LICENSE-APACHE`, `bitflags 2.13.2 · LICENSE-APACHE`, `bumpalo 3.20.3 · LICENSE-APACHE`, `bumpalo 3.20.4 · LICENSE-APACHE`, `cc 1.10.0 · LICENSE-APACHE`, `cfg-if 1.0.5 · LICENSE-APACHE`, `chunked_transfer 1.5.0 · LICENSE-APACHE`, `core_detect 1.0.0 · LICENSE-APACHE`, `crossbeam-channel 0.5.17 · LICENSE-APACHE`, `crossbeam-utils 0.8.23 · LICENSE-APACHE`, `displaydoc 0.2.7 · LICENSE-APACHE`, `equivalent 1.0.3 · LICENSE-APACHE`, `fastrand 2.5.0 · LICENSE-APACHE`, `find-msvc-tools 0.1.15 · LICENSE-APACHE`, `flate2 1.1.10 · LICENSE-APACHE`, `flate2 1.1.11 · LICENSE-APACHE`, `form_urlencoded 1.2.2 · LICENSE-APACHE`, `hashbrown 0.14.5 · LICENSE-APACHE`, `hashbrown 0.17.1 · LICENSE-APACHE`, `httparse 1.10.1 · LICENSE-APACHE`, `idna 1.1.0 · LICENSE-APACHE`, `idna_adapter 1.2.2 · LICENSE-APACHE`, `indexmap 2.14.2 · LICENSE-APACHE`, `insta 1.49.0 · LICENSE`, `libz-sys 1.1.30 · LICENSE-APACHE`, `lock_api 0.4.14 · LICENSE-APACHE`, `log 0.4.34 · LICENSE-APACHE`, `log 0.4.35 · LICENSE-APACHE`, `once_cell 1.21.4 · LICENSE-APACHE`, `parking_lot 0.12.5 · LICENSE-APACHE`, `parking_lot_core 0.9.12 · LICENSE-APACHE`, `percent-encoding 2.3.2 · LICENSE-APACHE`, `pkg-config 0.3.34 · LICENSE-APACHE`, `regex 1.13.2 · LICENSE-APACHE`, `regex-automata 0.4.19 · LICENSE-APACHE`, `regex-syntax 0.8.12 · LICENSE-APACHE`, `roxmltree 0.20.0 · LICENSE-APACHE`, `rustc_version 0.4.1 · LICENSE-APACHE`, `rustls 0.23.46 · LICENSE-APACHE`, `rustls-native-certs 0.8.5 · LICENSE-APACHE`, `scopeguard 1.2.0 · LICENSE-APACHE`, `similar 2.7.0 · LICENSE`, `smallvec 1.16.4 · LICENSE-APACHE`, `stable_deref_trait 1.2.1 · LICENSE-APACHE`, `tempfile 3.27.0 · LICENSE-APACHE`, `tiny_http 0.12.0 · LICENSE-APACHE`, `unicode-segmentation 1.13.3 · LICENSE-APACHE`, `url 2.5.8 · LICENSE-APACHE`, `vcpkg 0.2.15 · LICENSE-APACHE`, `version_check 0.9.5 · LICENSE-APACHE`, `wry 0.57.1 · LICENSE-APACHE`, `yasna 0.5.2 · LICENSE-APACHE`
+`ahash 0.8.12 · LICENSE-APACHE`, `base64 0.22.1 · LICENSE-APACHE`, `bitflags 2.13.2 · LICENSE-APACHE`, `bumpalo 3.20.3 · LICENSE-APACHE`, `bumpalo 3.20.4 · LICENSE-APACHE`, `cc 1.10.0 · LICENSE-APACHE`, `cfg-if 1.0.5 · LICENSE-APACHE`, `chunked_transfer 1.5.0 · LICENSE-APACHE`, `core_detect 1.0.0 · LICENSE-APACHE`, `cty 0.2.2 · LICENSE-APACHE`, `crossbeam-channel 0.5.17 · LICENSE-APACHE`, `crossbeam-utils 0.8.23 · LICENSE-APACHE`, `displaydoc 0.2.7 · LICENSE-APACHE`, `equivalent 1.0.3 · LICENSE-APACHE`, `fastrand 2.5.0 · LICENSE-APACHE`, `find-msvc-tools 0.1.15 · LICENSE-APACHE`, `flate2 1.1.10 · LICENSE-APACHE`, `flate2 1.1.11 · LICENSE-APACHE`, `form_urlencoded 1.2.2 · LICENSE-APACHE`, `hashbrown 0.14.5 · LICENSE-APACHE`, `hashbrown 0.17.1 · LICENSE-APACHE`, `httparse 1.10.1 · LICENSE-APACHE`, `idna 1.1.0 · LICENSE-APACHE`, `idna_adapter 1.2.2 · LICENSE-APACHE`, `indexmap 2.14.2 · LICENSE-APACHE`, `insta 1.49.0 · LICENSE`, `libz-sys 1.1.30 · LICENSE-APACHE`, `lock_api 0.4.14 · LICENSE-APACHE`, `log 0.4.34 · LICENSE-APACHE`, `log 0.4.35 · LICENSE-APACHE`, `once_cell 1.21.4 · LICENSE-APACHE`, `parking_lot 0.12.5 · LICENSE-APACHE`, `parking_lot_core 0.9.12 · LICENSE-APACHE`, `percent-encoding 2.3.2 · LICENSE-APACHE`, `pkg-config 0.3.34 · LICENSE-APACHE`, `regex 1.13.2 · LICENSE-APACHE`, `regex-automata 0.4.19 · LICENSE-APACHE`, `regex-syntax 0.8.12 · LICENSE-APACHE`, `roxmltree 0.20.0 · LICENSE-APACHE`, `rustc_version 0.4.1 · LICENSE-APACHE`, `rustls 0.23.46 · LICENSE-APACHE`, `rustls-native-certs 0.8.5 · LICENSE-APACHE`, `scopeguard 1.2.0 · LICENSE-APACHE`, `similar 2.7.0 · LICENSE`, `smallvec 1.16.4 · LICENSE-APACHE`, `stable_deref_trait 1.2.1 · LICENSE-APACHE`, `tempfile 3.27.0 · LICENSE-APACHE`, `tiny_http 0.12.0 · LICENSE-APACHE`, `unicode-segmentation 1.13.3 · LICENSE-APACHE`, `url 2.5.8 · LICENSE-APACHE`, `vcpkg 0.2.15 · LICENSE-APACHE`, `version_check 0.9.5 · LICENSE-APACHE`, `wry 0.57.1 · LICENSE-APACHE`, `yasna 0.5.2 · LICENSE-APACHE`
 
 ````text
 Apache License
@@ -9607,3 +9610,95 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 END OF TERMS AND CONDITIONS
 ```
+
+### L148
+
+`mimalloc 0.1.52 · LICENSE.txt`, `libmimalloc-sys 0.1.49 · LICENSE.txt`
+
+````text
+Copyright 2019 Octavian Oncescu
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+### L149
+
+`libmimalloc-sys 0.1.49 · c_src/mimalloc/v3/LICENSE`
+
+````text
+MIT License
+
+Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+### L150
+
+`cty 0.2.2 · LICENSE-MIT`
+
+````text
+Copyright (c) 2017 Jorge Aparicio
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````

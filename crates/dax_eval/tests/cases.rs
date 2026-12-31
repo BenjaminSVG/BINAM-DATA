@@ -14,7 +14,7 @@ fn same(got: &Result<Value, Unsupported>, exp: &Json) -> bool {
             let e = e.as_f64().unwrap();
             (g - e).abs() <= 1e-9 * e.abs().max(1.0)
         }
-        (Ok(Value::Str(g)), Json::String(e)) => g == e,
+        (Ok(Value::Str(g)), Json::String(e)) => g.as_ref() == e.as_str(),
         _ => false,
     }
 }
@@ -31,7 +31,7 @@ fn run(case: &str) -> (usize, Vec<String>) {
                 // Desktop (medido con la misma forma en tienda_desktop.rs): FILTER(ALL(T), ...) quita tambien el filtro de las
                 // tablas relacionadas con T, asi que el valor no varia por distrito. El evaluador de origen no lo hacia.
                 let exp = if name == "New stores" && g == "District|District" { &j["measures"][name]["total"] } else { exp };
-                let got = m.measure(name, &Ctx::default().grouped(t, c, &Value::Str(val.clone())));
+                let got = m.measure(name, &Ctx::default().grouped(t, c, &Value::Str(val.clone().into())));
                 if !same(&got, exp) {
                     bad.push(format!("{g}={val} {name}: got {got:?}, expected {exp}"));
                 }

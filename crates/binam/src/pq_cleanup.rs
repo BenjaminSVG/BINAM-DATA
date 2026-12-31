@@ -682,7 +682,7 @@ fn m_table((_, cols): &Data, dtypes: &[&str]) -> Table {
         Cell::Blank => Value::Null,
         Cell::Num(n) | Cell::Currency(n) => Value::Num(*n),
         Cell::Int(n) => Value::Num(*n as f64),
-        Cell::Str(s) => Value::Text(s.clone()),
+        Cell::Str(s) => Value::Text(s.clone().to_string()),
         Cell::Bool(b) => Value::Bool(*b),
         Cell::Date(s) if dtypes[i] == "date" => Value::Date(s.div_euclid(86400)),
         Cell::Date(s) => Value::DateTime(s * 10_000_000),

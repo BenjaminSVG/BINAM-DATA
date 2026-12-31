@@ -107,23 +107,68 @@ pub(super) type TableResult = Result<(Vec<(String, Vec<dax_eval::Value>)>, usize
 
 pub(super) const NO_COLUMNS: &str = "la consulta no devuelve ninguna columna; se conservan los datos cargados";
 
-pub(super) fn evaluate_table(ctx: &Context, m: &str) -> TableResult {
-    let (value, _) = evaluate(ctx, m, &ctx.queries, None).map_err(|e| e.to_string())?;
-    let mut columns = m_columns(&value)?;
-    let mut errors = 0;
-    if let M::Table(t) = &value {
-        errors = t.rows.iter().flatten().filter(|v| matches!(v.strip(), M::Err(_))).count();
-        // como Desktop, una columna anidada sin expandir (tabla, lista o registro) no llega al modelo
-        let structured = |i: usize| {
-            let mut cells = t.rows.iter().map(|r| r[i].strip()).filter(|v| !matches!(v, M::Null | M::Err(_))).peekable();
-            cells.peek().is_some() && cells.all(|v| matches!(v, M::Table(_) | M::List(_) | M::Record(_)))
-        };
-        let mut i = 0;
-        columns.retain(|_| {
-            i += 1;
-            !structured(i - 1)
-        });
+/// `evaluate_table` para la importación corriente de un CSV: las filas pasan al modelo según se leen.
+fn stream_table(ctx: &Context, m: &str) -> Option<TableResult> {
+    #[derive(Default)]
+    struct Part {
+        columns: Vec<Vec<dax_eval::Value>>,
+        shared: Vec<dax_eval::SharedText>,
+        errors: usize,
     }
+    let streamed = in_culture(ctx, || pq_m::with_source_grant(crate::trust::source_grant(m, &ctx.queries), || pq_m::stream_csv(m, &ctx.queries, |part: &mut Part, row| {
+        if part.columns.is_empty() {
+            part.columns.resize_with(row.len(), Vec::new);
+            part.shared.resize_with(row.len(), Default::default);
+        }
+        for ((column, shared), cell) in part.columns.iter_mut().zip(&mut part.shared).zip(row) {
+            part.errors += usize::from(matches!(cell, M::Err(_)));
+            column.push(crate::m_take_cell(cell, shared));
+        }
+    })))?;
+    Some(streamed.map_err(|e| e.to_string()).map(|(names, parts)| {
+        let mut errors = 0;
+        let mut columns: Vec<(String, Vec<dax_eval::Value>)> = names.into_iter().map(|n| (n, Vec::new())).collect();
+        let rows: usize = parts.iter().map(|p| p.columns.first().map_or(0, Vec::len)).sum();
+        let mut parts: Vec<_> = parts.into_iter().map(|p| {
+            errors += p.errors;
+            p.columns.into_iter()
+        }).collect();
+        // columna a columna, para soltar cada trozo en cuanto se ha copiado
+        for column in &mut columns {
+            column.1.reserve_exact(rows);
+            for part in &mut parts {
+                column.1.extend(part.next().unwrap_or_default());
+            }
+        }
+        unique_names(&mut columns);
+        (columns, errors)
+    }))
+}
+
+pub(super) fn evaluate_table(ctx: &Context, m: &str) -> TableResult {
+    if let Some(result) = stream_table(ctx, m) {
+        return result;
+    }
+    let (value, _) = evaluate(ctx, m, &ctx.queries, None).map_err(|e| e.to_string())?;
+    let mut errors = 0;
+    let mut columns = match value {
+        M::Table(t) => {
+            errors = t.rows.iter().flatten().filter(|v| matches!(v.strip(), M::Err(_))).count();
+            // como Desktop, una columna anidada sin expandir (tabla, lista o registro) no llega al modelo
+            let structured: Vec<bool> = (0..t.cols.len()).map(|i| {
+                let mut cells = t.rows.iter().map(|r| r[i].strip()).filter(|v| !matches!(v, M::Null | M::Err(_))).peekable();
+                cells.peek().is_some() && cells.all(|v| matches!(v, M::Table(_) | M::List(_) | M::Record(_)))
+            }).collect();
+            let mut columns = match std::rc::Rc::try_unwrap(t) {
+                Ok(t) => crate::m_take_columns(t),
+                Err(t) => m_columns(&M::Table(t))?,
+            };
+            let mut keep = structured.iter().map(|s| !s);
+            columns.retain(|_| keep.next().unwrap_or(true));
+            columns
+        }
+        other => m_columns(&other)?,
+    };
     if columns.is_empty() {
         return Err(NO_COLUMNS.to_string());
     }
@@ -134,15 +179,23 @@ pub(super) fn evaluate_table(ctx: &Context, m: &str) -> TableResult {
 /// El modelo no distingue mayúsculas en los nombres: «Total» y «total» pasan a «Total» y «total_1», y un nombre vacío a «ColumnN».
 fn unique_names(columns: &mut [(String, Vec<dax_eval::Value>)]) {
     let mut taken = std::collections::HashSet::new();
+    let mut next: std::collections::HashMap<String, usize> = Default::default();
     for (i, (name, _)) in columns.iter_mut().enumerate() {
         if name.is_empty() {
             *name = format!("Column{}", i + 1);
         }
         let base = name.clone();
-        let mut k = 0;
-        while !taken.insert(name.to_lowercase()) {
-            k += 1;
+        if taken.insert(name.to_lowercase()) {
+            continue;
+        }
+        // se sigue desde el último sufijo probado para este nombre (sin contar mayúsculas)
+        let k = next.entry(base.to_lowercase()).or_insert(1);
+        loop {
             *name = format!("{base}_{k}");
+            *k += 1;
+            if taken.insert(name.to_lowercase()) {
+                break;
+            }
         }
     }
 }

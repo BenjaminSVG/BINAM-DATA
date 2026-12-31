@@ -303,7 +303,7 @@ impl Model {
             pos.entry(matched.iter().map(|m| ir[r][m.0].key()).collect()).or_insert(p);
         }
         let drop: HashSet<usize> = matched.iter().map(|m| m.1).collect();
-        let cols: Vec<(String, Lineage)> = tc.iter().enumerate().filter(|(i, _)| !drop.contains(i)).map(|(_, c)| c.clone()).chain([(name, None)]).collect();
+        let cols: Vec<(String, Lineage)> = tc.iter().enumerate().filter(|(i, _)| !drop.contains(i)).map(|(_, c)| c.clone()).chain([(name.to_string(), None)]).collect();
         // engine-verified: rows without a counterpart in the index table are dropped
         let rows = tr
             .iter()
@@ -333,7 +333,7 @@ impl Model {
         let cols = ["Table Name", "Column Name", "Min", "Max", "Cardinality", "Max Length"].iter().map(|c| (c.to_string(), None)).collect();
         let mut rows = vec![];
         for t in &self.tables {
-            rows.push(vec![Value::Str(t.name.clone()), Value::Str(crate::info::ROW_NUMBER.into()), Value::Blank, Value::Blank, Value::Num(t.rows() as f64), Value::Blank]);
+            rows.push(vec![Value::Str(t.name.clone().into()), Value::Str(crate::info::ROW_NUMBER.into()), Value::Blank, Value::Blank, Value::Num(t.rows() as f64), Value::Blank]);
             for (n, v) in &t.cols {
                 let nonblank: Vec<&Value> = v.iter().filter(|x| **x != Value::Blank).collect();
                 let (mut mn, mut mx): (Option<&Value>, Option<&Value>) = (None, None);
@@ -347,7 +347,7 @@ impl Model {
                 }
                 let card = v.iter().map(|x| x.key()).collect::<HashSet<_>>().len();
                 let maxlen = nonblank.iter().filter_map(|x| if let Value::Str(s) = x { Some(s.chars().count()) } else { None }).max();
-                rows.push(vec![Value::Str(t.name.clone()), Value::Str(n.clone()), mn.cloned().unwrap_or(Value::Blank), mx.cloned().unwrap_or(Value::Blank), Value::Num(card as f64), maxlen.map_or(Value::Blank, |l| Value::Num(l as f64))]);
+                rows.push(vec![Value::Str(t.name.clone().into()), Value::Str(n.clone().into()), mn.cloned().unwrap_or(Value::Blank), mx.cloned().unwrap_or(Value::Blank), Value::Num(card as f64), maxlen.map_or(Value::Blank, |l| Value::Num(l as f64))]);
             }
         }
         Tbl::Virt { cols, rows }
@@ -549,7 +549,7 @@ impl Model {
                     cur = p;
                 }
                 path.reverse();
-                Value::Str(path.iter().map(show).collect::<Vec<_>>().join("|"))
+                Value::Str(path.iter().map(show).collect::<Vec<_>>().join("|").into())
             }
             "PATHLENGTH" | "PATHITEM" | "PATHITEMREVERSE" | "PATHCONTAINS" if !args.is_empty() => {
                 let p = match ev(0)? {
@@ -576,7 +576,7 @@ impl Model {
                         let idx = if f == "PATHITEM" { k - 1 } else { n - k };
                         let item = items[idx as usize];
                         let as_int = matches!(args.get(2), Some(Expr::Ident(t)) if t.eq_ignore_ascii_case("INTEGER")) || matches!(args.get(2), Some(Expr::Num(n)) if n == "1");
-                        if as_int { match Value::number_literal(item.trim()) { Some(n) => n, None => return dax_err(&format!("Cannot convert value '{item}' of type Text to type Number.")) } } else { Value::Str(item.to_string()) }
+                        if as_int { match Value::number_literal(item.trim()) { Some(n) => n, None => return dax_err(&format!("Cannot convert value '{item}' of type Text to type Number.")) } } else { Value::Str(item.to_string().into()) }
                     }
                 }
             }

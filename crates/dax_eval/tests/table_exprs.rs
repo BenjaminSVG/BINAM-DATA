@@ -35,7 +35,7 @@ fn cell(v: &Value) -> C {
         Value::Blank => C::Null,
         Value::Num(n) | Value::Currency(n) => C::N(*n),
         Value::Int(n) => C::N(*n as f64),
-        Value::Str(s) => C::S(s.clone()),
+        Value::Str(s) => C::S(s.clone().to_string()),
         Value::Bool(b) => C::S(format!("b:{b}")),
         Value::Date(d) => C::S(dax_eval::iso(*d)),
     }

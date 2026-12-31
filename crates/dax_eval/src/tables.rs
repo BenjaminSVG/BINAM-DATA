@@ -20,6 +20,23 @@ pub struct VRow {
 
 pub type Lineage = Option<(String, String)>;
 
+pub(crate) enum Batch<'a> {
+    Column(&'a [Value]),
+    Fixed(Value),
+    Op(&'static str, Arithmetic, Box<Batch<'a>>, Box<Batch<'a>>),
+}
+
+#[inline]
+pub(crate) fn number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Num(x) | Value::Currency(x) => Some(*x),
+        _ => None,
+    }
+}
+
+/// La operación de `Batch::Op` entre dos números, elegida una sola vez y no por cada fila.
+type Arithmetic = fn(f64, f64) -> f64;
+
 /// A table value: rows of a model table (by index) or a computed table.
 #[derive(Clone)]
 pub enum Tbl {
@@ -533,6 +550,47 @@ impl Model {
         if from_any { unsupported(format!("RELATED: no path to {target}")) } else { unsupported("RELATED outside a row context") }
     }
 
+    /// Una expresión por fila hecha solo de columnas de `table`, números y `+ - * /`: se calcula leyendo las
+    /// columnas, sin montar un contexto de fila. `None` si la expresión pide algo más.
+    pub(crate) fn batch<'a>(&'a self, e: &Expr, table: &str, ctx: &Ctx, home: &str, vars: &HashMap<String, Value>) -> Option<Batch<'a>> {
+        Some(match e {
+            Expr::Column { table: t, col, level: None } if t.eq_ignore_ascii_case(table) => Batch::Column(self.table(table).ok()?.col(col)?),
+            Expr::Num(_) => Batch::Fixed(self.eval(e, ctx, home, vars).ok()?),
+            Expr::Binary { op, l, r } if matches!(op.as_str(), "+" | "-" | "*" | "/") => {
+                let (op, arithmetic): (&'static str, Arithmetic) = match op.as_str() {
+                    "+" => ("+", |x, y| x + y),
+                    "-" => ("-", |x, y| x - y),
+                    "*" => ("*", |x, y| x * y),
+                    _ => ("/", |x, y| x / y),
+                };
+                Batch::Op(op, arithmetic, Box::new(self.batch(l, table, ctx, home, vars)?), Box::new(self.batch(r, table, ctx, home, vars)?))
+            }
+            _ => return None,
+        })
+    }
+
+    /// El mismo cálculo que `batch_value` cuando todo son números, sin montar un `Value` en cada paso. `None` pide el
+    /// camino completo (blancos, fechas, textos, enteros).
+    pub(crate) fn batch_number(batch: &Batch, row: usize) -> Option<f64> {
+        match batch {
+            Batch::Column(values) => number(values.get(row)?),
+            Batch::Fixed(v) => number(v),
+            Batch::Op(_, arithmetic, l, r) => Some(arithmetic(Self::batch_number(l, row)?, Self::batch_number(r, row)?)),
+        }
+    }
+
+    pub(crate) fn batch_value(&self, batch: &Batch, row: usize) -> R<Value> {
+        Ok(match batch {
+            Batch::Column(values) => values.get(row).cloned().unwrap_or(Value::Blank),
+            Batch::Fixed(v) => v.clone(),
+            Batch::Op(op, arithmetic, l, r) => match (self.batch_value(l, row)?, self.batch_value(r, row)?) {
+                // lo corriente, sin pasar por las reglas de blancos, fechas y enteros grandes de `binary`
+                (Value::Num(x) | Value::Currency(x), Value::Num(y) | Value::Currency(y)) => Value::Num(arithmetic(x, y)),
+                (a, b) => crate::binary(self, op, a, b)?,
+            },
+        })
+    }
+
     /// Functions that need table values or a row context. Called from `call` for the names listed there.
     pub(crate) fn table_fn(&self, f: &str, args: &[Expr], ctx: &Ctx, home: &str, vars: &HashMap<String, Value>) -> R<Value> {
         let ev = |i: usize| self.eval(&args[i], ctx, home, vars);
@@ -545,19 +603,31 @@ impl Model {
             }
             "SUMX" | "AVERAGEX" | "MINX" | "MAXX" | "COUNTX" | "COUNTAX" => {
                 let tbl = self.table_expr(&args[0], ctx, home, vars)?;
-                let mut acc = Agg::default();
-                self.each_row(&tbl, ctx, |_, c| {
-                    let value = self.eval(&args[1], c, home, vars).map_err(|e| {
-                        // Desktop propagates this row conversion error past the outer IFERROR.
-                        if f == "SUMX" && e.0.strip_prefix('#') == Some(scalar::EMPTY_TEXT_TO_NUMBER) {
-                            Unsupported(format!("#SUMX: {}", scalar::EMPTY_TEXT_TO_NUMBER))
-                        } else {
-                            e
+                let mut acc = Agg::for_function(f);
+                // Desktop propagates this row conversion error past the outer IFERROR.
+                let row_error = |e: Unsupported| {
+                    if f == "SUMX" && e.0.strip_prefix('#') == Some(scalar::EMPTY_TEXT_TO_NUMBER) {
+                        Unsupported(format!("#SUMX: {}", scalar::EMPTY_TEXT_TO_NUMBER))
+                    } else {
+                        e
+                    }
+                };
+                match &tbl {
+                    Tbl::Phys { table, idx } if let Some(batch) = self.batch(&args[1], table, ctx, home, vars) => {
+                        for (n, &i) in idx.iter().enumerate() {
+                            if n % 1024 == 0 {
+                                eval_checkpoint()?;
+                            }
+                            let value = self.batch_value(&batch, i).map_err(row_error)?;
+                            acc.add(self, &value);
                         }
-                    })?;
-                    acc.add(self, &value);
-                    Ok(())
-                })?;
+                    }
+                    _ => self.each_row(&tbl, ctx, |_, c| {
+                        let value = self.eval(&args[1], c, home, vars).map_err(row_error)?;
+                        acc.add(self, &value);
+                        Ok(())
+                    })?,
+                }
                 acc.finish(match f { "SUMX" => "SUM", "AVERAGEX" => "AVERAGE", "MINX" => "MIN", "MAXX" => "MAX", "COUNTX" => "COUNT", _ => "COUNTA" })
             }
             "RANKX" => {
@@ -993,9 +1063,34 @@ pub(crate) struct Agg {
     bools: bool,
     min: Option<Value>,
     max: Option<Value>,
+    /// Quien solo va a sumar o contar no paga la comparación de mínimo y máximo en cada fila.
+    no_extremes: bool,
 }
 
 impl Agg {
+    /// La agregación que va a terminar en `finish(f)` o en la función iteradora `f`.
+    pub fn for_function(f: &str) -> Self {
+        Agg { no_extremes: !matches!(f, "MIN" | "MAX" | "MINX" | "MAXX"), ..Agg::default() }
+    }
+
+    /// `add` de un número que no es entero de tipo, para sumas (sin mínimo ni máximo).
+    #[inline]
+    pub(crate) fn add_number(&mut self, n: f64) {
+        debug_assert!(self.no_extremes);
+        self.rows += 1;
+        self.counta += 1;
+        self.count += 1;
+        self.numbers += 1;
+        self.sum += n;
+        // la suma entera solo se usa si ningún valor tiene decimales
+        if !self.has_fraction {
+            match Value::Num(n).as_integer() {
+                Some(n) => self.integer_sum += i128::from(n),
+                None => self.has_fraction = true,
+            }
+        }
+    }
+
     pub fn add(&mut self, model: &Model, v: &Value) {
         self.rows += 1;
         if *v == Value::Blank {
@@ -1028,6 +1123,9 @@ impl Agg {
             _ => {}
         }
         self.count += !matches!(v, Value::Bool(_)) as usize;
+        if self.no_extremes {
+            return;
+        }
         if self.min.as_ref().is_none_or(|m| model.cmp_values(v, m) == std::cmp::Ordering::Less) {
             self.min = Some(v.clone());
         }

@@ -401,7 +401,7 @@ pub(crate) fn register(
 
 fn parameter(value: &Value) -> Option<SqlParam> {
     Some(match value {
-        Value::Str(text) => SqlParam::Text(text.clone()),
+        Value::Str(text) => SqlParam::Text(text.clone().to_string()),
         Value::Int(n) => SqlParam::Int(*n),
         Value::Num(n) | Value::Currency(n) if n.is_finite() => SqlParam::Float(*n),
         Value::Bool(value) => SqlParam::Bool(*value),

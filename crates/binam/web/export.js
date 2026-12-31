@@ -87,7 +87,7 @@ const DESK_LINES = 30000; // medido en Desktop 2.160 (notes/41 A): 30 000 lineas
 /* combinado con leyenda: el lienzo pide las columnas en otra consulta (por serie); el archivo junta las dos como se dibujan,
    y el valor de línea (de la categoría) se repite en cada serie */
 async function comboData(v, q, base, s) {
-  const bars = await api("POST", "/api/query", { ...q, groups: [...q.groups, [s.table, s.column]], measures: specOf(v.fields.values.slice(0, 1)), order: undefined, limit: 0 });
+  const bars = await api("POST", "/api/query", consultaCompleta({ ...q, groups: [...q.groups, [s.table, s.column]], measures: specOf(v.fields.values.slice(0, 1)), order: undefined, limit: 0 }));
   const n = q.groups.length, rest = n + Math.min(v.fields.values.length, 8), bySeries = new Map();
   for (const row of bars.rows) { const k = JSON.stringify(row.slice(0, n)); if (!bySeries.has(k)) bySeries.set(k, []); bySeries.get(k).push(row.slice(n)); }
   return {
@@ -98,7 +98,7 @@ async function comboData(v, q, base, s) {
 async function dataFor(v, underlying, limit = LIMIT) {
   if (!underlying) {
     const q = { ...queryFor(v), limit }, s = v.fields.series?.[0];
-    const r = await api("POST", "/api/query", q);
+    const r = await api("POST", "/api/query", consultaCompleta(q));
     if (s && dualAxis(v) && v.fields.values.length) return comboData(v, q, r, s);
     return { columns: r.columns, rows: r.rows };
   }
@@ -106,7 +106,7 @@ async function dataFor(v, underlying, limit = LIMIT) {
   const t = any && S.model.tables.find((x) => x.name === any.table);
   if (!t) throw new Error(tr("Este objeto visual no tiene una tabla con datos subyacentes"));
   const q = { groups: t.columns.map((c) => [t.name, c.name]), measures: [], filters: filtersFor(v), limit };
-  const r = await api("POST", "/api/query", q);
+  const r = await api("POST", "/api/query", consultaCompleta(q));
   return { columns: r.columns, rows: r.rows, table: t.name };
 }
 async function exportData(v, opt = {}) { // extension propia de Binam Data: .xlsx y datos subyacentes (Desktop solo exporta CSV resumido)

@@ -31,7 +31,7 @@ pub(super) fn rows(
             rows.push(make_row(vec![
                 ("ID", role_id.clone()),
                 ("ModelID", Value::Num(1.0)),
-                ("Name", Value::Str(name.to_owned())),
+                ("Name", Value::Str(name.to_owned().into())),
                 ("Description", cell(&schema["description"])),
                 ("ModelPermission", Value::Num(model_permission as f64)),
             ]));
@@ -87,7 +87,7 @@ pub(super) fn rows(
                     ("TableID", table_id(table)),
                     (
                         "FilterExpression",
-                        filter.map_or(Value::Blank, |e| Value::Str(e.to_owned())),
+                        filter.map_or(Value::Blank, |e| Value::Str(e.to_owned().into())),
                     ),
                     ("State", Value::Num(1.0)),
                     (

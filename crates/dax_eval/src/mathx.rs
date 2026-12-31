@@ -25,7 +25,7 @@ fn b(x: bool) -> R<Option<Value>> {
     Ok(Some(Value::Bool(x)))
 }
 fn s(x: String) -> R<Option<Value>> {
-    Ok(Some(Value::Str(x)))
+    Ok(Some(Value::Str(x.into())))
 }
 
 fn round_half_away(x: f64) -> f64 {

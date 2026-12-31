@@ -248,6 +248,7 @@ I18N.server = {
   "el .pbix es un informe de conexión en vivo ({k}): no lleva modelo; el modelo está en un servicio externo, como Analysis Services": "the .pbix is a live connection report ({k}): it has no model; the model is in an external service, such as Analysis Services",
   "el .pbix no tiene DataModel": "the .pbix has no DataModel",
   "el CSV está vacío": "the CSV is empty",
+  "el CSV tiene demasiadas celdas vacías por filas incompletas": "the CSV has too many empty cells from incomplete rows",
   "el cálculo está vacío": "the calculation is empty",
   "el filtro de {t} no devuelve una fila por registro": "the filter on {t} does not return one row per record",
   "el grupo de cálculo necesita al menos un elemento": "the calculation group needs at least one item",

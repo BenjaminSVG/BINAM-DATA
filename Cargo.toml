@@ -11,10 +11,11 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
-# `cargo build --profile dist`: small, stripped binaries for the Windows downloads
+# `cargo build --profile dist`: stripped binaries for the Windows downloads, optimized for speed
+# (opt-level "s" loaded 1M CSV rows 12% slower and ran sums 30% slower; it saved 4 MB)
 [profile.dist]
 inherits = "release"
 lto = true
 codegen-units = 1
 strip = true
-opt-level = "s"
+opt-level = 3

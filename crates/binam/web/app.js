@@ -114,6 +114,37 @@ function engineMessage(message) {
     .replace(/^(.*?)(\S+) expected (in|after) (.+)$/, (_, prefix, token, where, scope) => prefix + tr("Se esperaba ") + token + (where === "in" ? " en " : tr(" después de ")) + scope);
 }
 
+/* Consultas de los objetos visuales. El motor las resuelve una a una: aquí se mandan de dos en dos, las idénticas se piden una sola vez
+   y las de un lienzo que ya se ha repintado (S.tick) no llegan a enviarse. Las que no son para pintar (exportar, ver datos) van con consultaCompleta(). */
+const COMPLETA = Symbol("consulta que no es para pintar el lienzo");
+const consultaCompleta = (body) => ({ ...body, [COMPLETA]: true });
+const cola = [], enVuelo = new Map();
+let activas = 0;
+function consultaVisual(init) {
+  const tick = S.tick, clave = tick + init.body;
+  let p = enVuelo.get(clave);
+  if (!p) {
+    p = new Promise((ok, mal) => cola.push({ tick, init, ok, mal }));
+    enVuelo.set(clave, p);
+    const fin = () => enVuelo.delete(clave);
+    p.then(fin, fin);
+    despachar();
+  }
+  return p;
+}
+function despachar() {
+  while (activas < 2 && cola.length) {
+    const c = cola.shift();
+    if (c.tick !== S.tick) { c.mal(Object.assign(new Error("consulta obsoleta"), { obsoleta: true })); continue; }
+    activas++;
+    fetch("/api/query", c.init)
+      .then(async (r) => ({ ok: r.ok, status: r.status, statusText: r.statusText, texto: await r.text() }))
+      .then(c.ok, c.mal)
+      .finally(() => { activas--; despachar(); });
+  }
+}
+window.addEventListener("unhandledrejection", (e) => { if (e.reason?.obsoleta) e.preventDefault(); });
+
 async function api(method, url, body) {
   // "Ver como": while a role / user is being simulated every query and DAX run carries it (notes/12-roles-medido.md)
   if (S.viewAs && method === "POST" && (url === "/api/query" || url === "/api/dax") && body && typeof body === "object" && !("as" in body)) body = { ...body, as: S.viewAs.roles, ...(S.viewAs.user ? { user: S.viewAs.user } : {}) };
@@ -121,8 +152,15 @@ async function api(method, url, body) {
   // y no puede llegar al documento siguiente: antes de cambiarlo se termina de escribir en el actual
   if (typeof DAXV !== "undefined" && method !== "GET" && /^\/api\/(?:project|import)/.test(url)) await DAXV.flush().catch(() => {});
   const binary = body instanceof Blob;
-  const r = await fetch(url, { method, headers: body !== undefined ? { "Content-Type": binary ? "application/octet-stream" : "application/json" } : {}, body: body === undefined || typeof body === "string" || binary ? body : JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
+  const init = { method, headers: body !== undefined ? { "Content-Type": binary ? "application/octet-stream" : "application/json" } : {}, body: body === undefined || typeof body === "string" || binary ? body : JSON.stringify(body) };
+  let r, j;
+  if (method === "POST" && url === "/api/query" && !body?.[COMPLETA]) {
+    r = await consultaVisual(init);
+    try { j = JSON.parse(r.texto); } catch { j = {}; } // cada quien recibe su copia: algunos visuales reordenan las filas
+  } else {
+    r = await fetch(url, init);
+    j = await r.json().catch(() => ({}));
+  }
   const engineError = j?.error;
   if (typeof engineError === "string") { j.error = engineMessage(engineError); j.engineError = engineError; }
   if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; e.code = j.code; e.engineError = engineError; throw e; } // status/code: script_confirm.js distingue script_confirmation_required
@@ -499,7 +537,9 @@ async function loadAll() {
   $("#projname").value = S.report.title || S.model.name || "";
   renderAll();
 }
-function renderAll() { renderFields(); renderCanvas(); renderPages(); renderViz(); renderData(); renderModel(); updateStatus(); renderLoadBand(); }
+function renderAll() { renderFields(); renderCanvas(); renderPages(); renderViz(); if (!S.navegando) { renderData(); renderModel(); } updateStatus(); renderLoadBand(); }
+// cambiar de página no toca el modelo: las vistas de datos y de modelo ya están al día
+function navegar() { S.navegando = true; try { renderAll(); } finally { S.navegando = false; } }
 
 function deselect() {
   if (!S.sel) return;
@@ -795,7 +835,7 @@ function renderPages() {
       h("span", { class: "pg-nav" }, ico("chevR", 12), ico("chevR", 12))),
     h("div", { class: "pg-wrap" }, S.report.pages.map((p, i) => h("button", { class: "pg" + (i === S.page ? " on" : ""), title: tr("Doble clic para renombrar"),
       ondblclick: async () => { const nm = await DLG.prompt(tr("Nombre de la página"), p.name); if (nm) { p.name = nm; saveReport(); renderPages(); } },
-      onclick: () => { S.page = i; S.sel = null; S.cross = null; renderAll(); } }, (S.report.home && S.report.home === p.id) ? ico("home", 14, "pg-home") : null, p.name,
+      onclick: () => { S.page = i; S.sel = null; S.cross = null; navegar(); } }, (S.report.home && S.report.home === p.id) ? ico("home", 14, "pg-home") : null, p.name,
     i === S.page && n > 1 ? h("span", { class: "pg-del", role: "button", title: tr("Eliminar página"), "aria-label": tr("Eliminar página"), onclick: (e) => { e.stopPropagation(); deletePage(); } }, ico("xmark", 11)) : null))),
     h("button", { class: "pg-add", title: tr("Nueva página"), "aria-label": tr("Nueva página"), onclick: addPage }, ico("plus", 20)));
   updateStatus();

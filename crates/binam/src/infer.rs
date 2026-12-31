@@ -247,7 +247,24 @@ fn parse_num(s: &str, c: &Culture) -> Option<Num> {
 /// convert to the same type, otherwise the column stays text. Order: logical, number, date/time, text.
 pub fn infer_typed(raw: &[&str], culture_name: &str) -> (ColType, Vec<Value>) {
     let c = culture::get(culture_name);
-    let text = || (ColType::Text, raw.iter().map(|s| if s.is_empty() { Value::Blank } else { Value::Str(s.to_string()) }).collect());
+    let text = || {
+        // los valores repetidos comparten texto desde el principio; con casi todo distinto se deja de apuntar
+        let mut seen: std::collections::HashMap<&str, std::sync::Arc<str>> = Default::default();
+        let values = raw.iter().map(|&s| {
+            if s.is_empty() {
+                return Value::Blank;
+            }
+            if let Some(shared) = seen.get(s) {
+                return Value::Str(shared.clone());
+            }
+            let shared: std::sync::Arc<str> = s.into();
+            if seen.len() < 1 << 16 {
+                seen.insert(s, shared.clone());
+            }
+            Value::Str(shared)
+        });
+        (ColType::Text, values.collect())
+    };
     let cells: Vec<&str> = raw.iter().copied().filter(|s| !s.is_empty()).collect();
     if cells.is_empty() {
         return text();

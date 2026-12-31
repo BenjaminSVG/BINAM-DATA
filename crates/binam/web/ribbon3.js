@@ -331,7 +331,7 @@ const R3 = (() => {
       if (at < 0) return;
       const i = S.report.pages.findIndex((p) => p.id === hist[at]);
       hist.length = at + 1; IX.back = null;
-      S.page = i; S.sel = null; S.cross = null; renderAll();
+      S.page = i; S.sel = null; S.cross = null; navegar();
     }
     else if (a.type === "page") {
       if (actionDisabled(a)) return;

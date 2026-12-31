@@ -222,6 +222,15 @@ fn drop_trailing_commas(s: &str) -> String {
 /// `always`: a quote opens a quoted section anywhere in a field (CsvStyle.QuoteAlways, the engine default); otherwise only at the start of a field.
 fn csv_rows(text: &str, delim: &str, always: bool, no_quotes: bool) -> R<Vec<Vec<String>>> {
     let mut rows = vec![];
+    csv_each(text, delim, always, no_quotes, |row| {
+        rows.push(row);
+        Ok(true)
+    })?;
+    Ok(rows)
+}
+
+/// `csv_rows` entregando cada fila en cuanto se lee; `each` devuelve `false` para dejarlo (y entonces el resultado es `false`).
+fn csv_each(text: &str, delim: &str, always: bool, no_quotes: bool, mut each: impl FnMut(Vec<String>) -> R<bool>) -> R<bool> {
     let mut row: Vec<String> = vec![];
     let mut cur = String::new();
     let mut in_q = false;
@@ -268,7 +277,9 @@ fn csv_rows(text: &str, delim: &str, always: bool, no_quotes: bool) -> R<Vec<Vec
             }
             crate::eval::check_deadline()?;
             row.push(std::mem::take(&mut cur));
-            rows.push(std::mem::take(&mut row));
+            if !each(std::mem::take(&mut row))? {
+                return Ok(false);
+            }
             started = false;
             at_start = true;
         } else {
@@ -278,9 +289,72 @@ fn csv_rows(text: &str, delim: &str, always: bool, no_quotes: bool) -> R<Vec<Vec
     }
     if started || !cur.is_empty() || !row.is_empty() {
         row.push(cur);
-        rows.push(row);
+        return each(row);
     }
-    Ok(rows)
+    Ok(true)
+}
+
+/// El texto de un `Csv.Document` en forma de registro, listo para leerlo fila a fila (`stream.rs`).
+pub(crate) struct CsvText {
+    text: String,
+    delim: String,
+    always: bool,
+    no_quotes: bool,
+}
+
+impl CsvText {
+    /// `None` si alguna opción no es de las corrientes: la evaluación normal dirá qué pasa.
+    pub(crate) fn open(bytes: &[u8], options: &[(String, Value)]) -> R<Option<CsvText>> {
+        let mut delim = ",".to_string();
+        let (mut encoding, mut always, mut no_quotes) = (None, true, false);
+        for (name, value) in options {
+            match (name.as_str(), value.strip()) {
+                ("Delimiter", Value::Text(d)) if d.chars().count() == 1 => delim = d.clone(),
+                ("Encoding", _) => encoding = Some(value),
+                ("CsvStyle", Value::Num(n)) if *n == 0.0 || *n == 1.0 => always = *n != 0.0,
+                ("QuoteStyle", Value::Num(n)) if *n == 0.0 || *n == 1.0 => no_quotes = *n == 0.0,
+                _ => return Ok(None),
+            }
+        }
+        Ok(Some(CsvText { text: decode_bom(bytes, encoding)?, delim, always: always && !no_quotes, no_quotes }))
+    }
+
+    pub(crate) fn each_row(&self, text: &str, each: impl FnMut(Vec<String>) -> R<bool>) -> R<bool> {
+        csv_each(text, &self.delim, self.always, self.no_quotes, each)
+    }
+
+    pub(crate) fn whole(&self) -> &str {
+        &self.text
+    }
+
+    /// El texto en la cabecera y hasta `parts` trozos de filas completas, que se pueden leer por separado.
+    /// Solo se parte donde un salto de línea queda fuera de comillas; si no se puede saber, un solo trozo.
+    pub(crate) fn split(&self, parts: usize) -> Vec<&str> {
+        let whole = vec![self.text.as_str()];
+        if !self.always || matches!(self.delim.as_str(), "\"" | "\n" | "\r") {
+            return whole;
+        }
+        // con comillas que abren en cualquier sitio, se está fuera si van en número par
+        let (mut cuts, mut quoted, mut wanted) = (vec![0], false, 1);
+        for (i, b) in self.text.bytes().enumerate() {
+            if b == b'"' {
+                quoted = !quoted;
+            } else if b == b'\n' && !quoted && i >= wanted {
+                cuts.push(i + 1);
+                if cuts.len() > parts {
+                    break;
+                }
+                let start = cuts[1];
+                wanted = start + (self.text.len() - start) / parts * (cuts.len() - 1);
+            }
+        }
+        if cuts.len() < 2 {
+            return whole;
+        }
+        cuts.push(self.text.len());
+        cuts.dedup();
+        cuts.windows(2).map(|w| &self.text[w[0]..w[1]]).collect()
+    }
 }
 
 pub fn base64(b: &[u8]) -> String {
@@ -549,6 +623,7 @@ fn run(name: &str, a: &[Value]) -> R<Value> {
             let always = !matches!(o("CsvStyle"), Some(Value::Num(q)) if *q == 0.0);
             let no_quotes = matches!(o("QuoteStyle"), Some(Value::Num(q)) if *q == 0.0);
             let rows = csv_rows(&text, &delim, always && !no_quotes, no_quotes)?;
+            drop(text); // las celdas ya tienen su propio texto
             let colspec = match a.get(1) {
                 Some(Value::Record(_)) => o("Columns"),
                 other => other,

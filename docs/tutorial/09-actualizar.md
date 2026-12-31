@@ -55,7 +55,7 @@ Las capturas de programación muestran estados simulados.
 
 ![Diálogo de permiso para buscar versiones en GitHub](img/09-version-permiso.png)
 
-1. Cuando Binam Data pregunte **¿Buscar versiones nuevas en GitHub?**, pulsa **Permitir búsqueda**. Es un diálogo de la propia app. GitHub verá tu dirección IP.
+1. Cuando Binam Data pregunte **¿Buscar versiones nuevas en GitHub?**, pulsa **Permitir búsqueda**. Es un diálogo de la propia app. Solo se consulta si hay una versión nueva; tus informes y datos no salen de tu equipo.
 2. Para dejar la búsqueda desactivada, pulsa **No buscar**. La × del diálogo también lo cierra sin activar la búsqueda.
 
 ### Usar el aviso

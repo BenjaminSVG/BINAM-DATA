@@ -10,7 +10,7 @@ fn igual(a: &Value, b: &J, tipo: &str) -> bool {
         (Value::Date(d), J::String(s)) => dax_eval::iso(*d)[..19] == s[..19],
         (Value::Num(x) | Value::Currency(x), J::String(s)) if tipo == "Double" => dax_eval::text(&Value::Num(*x)) == *s,
         (Value::Bool(x), J::Bool(y)) => x == y,
-        (Value::Str(x), J::String(y)) => x == y,
+        (Value::Str(x), J::String(y)) => x.as_ref() == y.as_str(),
         (v, J::Number(n)) if tipo != "String" => {
             let (Value::Num(x) | Value::Currency(x), Some(y)) = (v, n.as_f64()) else { return false };
             (x - y).abs() <= 1e-9 * y.abs().max(1.0)

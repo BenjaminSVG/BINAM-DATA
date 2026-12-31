@@ -5,6 +5,8 @@ pub mod culture;
 pub mod parser;
 mod encoding;
 mod encoding_tables;
+mod stream;
+pub use stream::stream_csv;
 mod eval;
 mod lib_conn;
 mod lib_data;

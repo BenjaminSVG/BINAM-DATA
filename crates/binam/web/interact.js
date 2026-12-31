@@ -303,7 +303,7 @@
   A.export = async (v) => {
     if (window.OBX) return OBX.exportDialog(v);
     try {
-      const r = await api("POST", "/api/query", { ...queryFor(v), limit: 100000 }), esc = (x) => { const s = x == null ? "" : String(x); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      const r = await api("POST", "/api/query", consultaCompleta({ ...queryFor(v), limit: 100000 })), esc = (x) => { const s = x == null ? "" : String(x); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const csv = "﻿" + [r.columns, ...r.rows].map((row) => row.map(esc).join(",")).join("\r\n");
       if (await saveFile((fo(v, "title", "text") || v.type).replace(/[^\w\- áéíóúñ]/g, "") + ".csv", "text/csv", csv) && !window.__BINAM_NATIVE__) toast(tr("Datos exportados"));
     } catch (e) { toast(e.message, true); }
@@ -328,7 +328,7 @@
     const pv = colType(g.table, g.column) === "number" ? +pt : pt;
     const filters = [...filtersFor(v), { table: g.table, column: g.column, values: [pv] }];
     try {
-      const r = await api("POST", "/api/query", { groups: cols.map((c) => [c.table, c.column]), measures: [], filters, limit: DESK_LINES0 });
+      const r = await api("POST", "/api/query", consultaCompleta({ groups: cols.map((c) => [c.table, c.column]), measures: [], filters, limit: DESK_LINES0 }));
       IX.ptview = { v, cols: r.columns, rows: r.rows, filters };
       renderCanvas(); renderViz();
     } catch (e) { toast(e.message, true); }
@@ -345,7 +345,7 @@
     const g = M5.curG(v), t = tableOf(factTable(v)); if (!g || !t) return toast(tr("Este objeto visual no tiene un campo de datos"), true);
     const cols = t.columns.map((c) => [t.name, c.name]), pv = colType(g.table, g.column) === "number" ? +pt : pt;
     try {
-      const r = await api("POST", "/api/query", { groups: cols, measures: [], filters: [...filtersFor(v), { table: g.table, column: g.column, values: [pv] }], limit: RECORDS });
+      const r = await api("POST", "/api/query", consultaCompleta({ groups: cols, measures: [], filters: [...filtersFor(v), { table: g.table, column: g.column, values: [pv] }], limit: RECORDS }));
       const tbl = h("table", { class: "grid rec-t", style: "font-size:12px;border-collapse:collapse" },
         h("thead", {}, h("tr", {}, r.columns.map((x) => h("th", { style: "text-align:left;padding:2px 10px" }, x)))),
         h("tbody", {}, r.rows.map((row) => h("tr", {}, row.map((x) => h("td", { class: typeof x === "number" ? "num" : "", style: "padding:2px 10px" }, x == null ? "" : String(x)))))));

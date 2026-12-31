@@ -123,7 +123,7 @@ async function capture({ roles, limits, shots = false, live = false, onProgress,
   for (const { v, p } of still.wanted) avisos.push(tr("«{0}» ({1}) se muestra como imagen: no filtra ni se filtra.", vname(v), p.name) + (still.out[v.id] ? "" : " " + tr("No se pudo dibujar.")));
   const data = { v: 1, lang: I18N.lang, locale: NUM_LOC, now: window.BINAM_NOW || new Date().toISOString(), model: JSON.parse(JSON.stringify(S.model)), report, cache: {}, still: still.out, states: [] };
   const host = { data, query: async (body) => {
-    try { return await api("POST", "/api/query", roles?.length ? { ...body, as: roles } : body); }
+    try { return await api("POST", "/api/query", consultaCompleta(roles?.length ? { ...body, as: roles } : body)); }
     // el mensaje del motor puede citar fórmulas, rutas o valores: no viaja
     catch { return { __error: tr("No se pudo calcular este dato") }; }
   } };

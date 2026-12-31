@@ -37,7 +37,7 @@ fn related_in_calculated_columns_keeps_physical_row_indices() {
     for func in ["ADDCOLUMNS", "SELECTCOLUMNS"] {
         let result = m.run_dax(&format!(r#"EVALUATE {func}(FILTER(Fact, Fact[id] > 2), "x", RELATED(Dim[country]))"#)).unwrap();
         assert_eq!(result[0].rows.len(), 2);
-        assert!(result[0].rows.iter().all(|r| matches!(r.last(), Some(Value::Str(s)) if s == "PT")));
+        assert!(result[0].rows.iter().all(|r| matches!(r.last(), Some(Value::Str(s)) if s.as_ref() == "PT")));
     }
 }
 
@@ -66,7 +66,7 @@ fn needs_prunes_columns_and_follows_measure_and_relationship_dependencies() {
     let q = query(
         vec![("Dim", "country")],
         vec![("Sales", "[Sales]", "Fact"), ("Margin", "[Margin]", "Fact")],
-        vec![("Fact", "cat", vec![Value::Str("A".to_string())])],
+        vec![("Fact", "cat", vec![Value::Str(("A".to_string()).into())])],
     );
     let n = needs(&m, &q, &dq()).unwrap();
     assert_eq!(cols(n.table_columns("Fact").unwrap()), vec!["amount", "cat", "cost", "fk"]);
@@ -108,7 +108,7 @@ fn needs_rejects_two_directquery_tables_and_calculated_columns() {
     cm.set_table(
         "Fact",
         vec![
-            ("cat".to_string(), vec![Value::Str("A".to_string())]),
+            ("cat".to_string(), vec![Value::Str(("A".to_string()).into())]),
             ("calc".to_string(), vec![Value::Num(1.0)]),
         ],
     );
@@ -119,7 +119,7 @@ fn needs_rejects_two_directquery_tables_and_calculated_columns() {
 #[test]
 fn push_safe_follows_the_filter_closure_rule() {
     let m = model();
-    let base = query(vec![("Fact", "cat")], vec![("Sales", "[Sales]", "Fact")], vec![("Fact", "cat", vec![Value::Str("A".to_string())])]);
+    let base = query(vec![("Fact", "cat")], vec![("Sales", "[Sales]", "Fact")], vec![("Fact", "cat", vec![Value::Str(("A".to_string()).into())])]);
     assert!(push_safe(&m, &base, "Fact"));
 
     for dax in [
@@ -194,7 +194,7 @@ fn needs_includes_sort_columns_and_used_calculation_items() {
     let q = query(
         vec![("Fact", "cat")],
         vec![("Sales", "[Sales]", "Fact")],
-        vec![("Calc", "Item", vec![Value::Str("Extra".to_string())])],
+        vec![("Calc", "Item", vec![Value::Str(("Extra".to_string()).into())])],
     );
     let n = needs(&m, &q, &dq()).unwrap();
     assert_eq!(cols(n.table_columns("Fact").unwrap()), vec!["amount", "cat", "cost", "unused"]);
@@ -206,7 +206,7 @@ fn partial_tables_equal_full_model_for_level_two_queries() {
     let q = query(
         vec![("Dim", "country")],
         vec![("Sales", "[Sales]", "Fact"), ("Margin", "[Margin]", "Fact"), ("Rows", "[Rows]", "Fact")],
-        vec![("Fact", "cat", vec![Value::Str("A".to_string())])],
+        vec![("Fact", "cat", vec![Value::Str(("A".to_string()).into())])],
     );
     let n = needs(&m, &q, &dq()).unwrap();
     let fact = m.tables.iter().find(|t| t.name == "Fact").unwrap();

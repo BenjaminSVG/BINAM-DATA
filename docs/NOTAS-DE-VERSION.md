@@ -1,6 +1,12 @@
 # Notas de versión de Binam Data
 
-## 0.1.0 · En preparación
+## 0.1.1
+
+Versión de velocidad y memoria. Los gráficos de sumas pintan y filtran entre 2,5 y 4 veces más rápido con 1 millón de filas, y abrir, guardar e importar Excel o CSV usan mucha menos memoria. Detalle en https://github.com/BenjaminSVG/BINAM-DATA/releases/tag/v0.1.1
+
+Speed and memory release. Sum visuals paint and filter 2.5 to 4 times faster with 1 million rows, and opening, saving and importing Excel or CSV use far less memory.
+
+## 0.1.0
 
 Binam Data reúne la preparación de datos, el modelado y la edición de informes en una aplicación local para Windows.
 

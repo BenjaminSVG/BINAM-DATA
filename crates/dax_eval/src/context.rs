@@ -41,7 +41,7 @@ pub(crate) struct Dict {
     pub keys: Vec<Key>,
     /// first row of each value
     pub first: Vec<u32>,
-    map: HashMap<Key, u32>,
+    pub(crate) map: HashMap<Key, u32>,
     counts: Vec<u32>,
     /// rows grouped by code: (start of each code, rows)
     index: OnceLock<(Vec<u32>, Vec<u32>)>,
@@ -177,6 +177,9 @@ fn solve(n: usize, mut conds: Vec<Cond>) -> R<Vec<u32>> {
     }
     Ok(rows)
 }
+
+/// Filas que guarda como mucho la memoria de filas visibles (4 bytes cada una: 32 MB).
+const MASK_ROWS: usize = 8_000_000;
 
 impl Ctx {
     pub(crate) fn touch(&mut self) {
@@ -516,7 +519,9 @@ impl Model {
         let rows = self.solve_rows(t, ctx, &mut vec![])?;
         let mut cache = self.masks.borrow_mut();
         // contexts are fresh for every visual row, so old entries are never hit again: bound the cache (a 1M-row query kept >1 GB of masks)
-        if cache.len() >= 48 {
+        // también por tamaño: 48 listas casi completas de 1 M de filas eran 192 MB
+        let held: usize = cache.values().flatten().map(|r| r.len()).sum();
+        if cache.len() >= 48 || held + rows.as_ref().map_or(0, |r| r.len()) > MASK_ROWS {
             cache.clear();
         }
         cache.insert(key, rows.clone());

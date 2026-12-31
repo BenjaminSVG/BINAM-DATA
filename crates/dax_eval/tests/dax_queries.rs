@@ -143,7 +143,7 @@ fn same(v: &Value, j: &Json) -> bool {
             let b = b.as_f64().unwrap();
             (a - b).abs() <= 1e-9 * b.abs().max(1.0)
         }
-        (Value::Str(a), Json::String(b)) => a == b,
+        (Value::Str(a), Json::String(b)) => a.as_ref() == b.as_str(),
         (Value::Bool(a), Json::Bool(b)) => a == b,
         (Value::Date(d), Json::String(b)) => dax_eval::iso(*d) == *b,
         _ => false,

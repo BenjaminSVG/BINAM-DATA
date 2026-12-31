@@ -4,6 +4,10 @@ Formato: Keep a Changelog; versionado: SemVer (una sola versión, la de `crates/
 
 Este archivo cuenta lo que se hizo, no que esté completo ni igual a Desktop: para eso, `PARITY.md`. Las cifras de pruebas son las de los mensajes de commit y notas, no se han reejecutado.
 
+## [0.1.1] - 2026-12-31 · Velocidad y memoria
+
+- Sumas por grupo en una sola pasada; CSV, Excel, guardar y abrir con menos memoria; cola de consultas en la ventana; WebView2 en modo de poca memoria; límite de celdas vacías en CSV. Cifras en `docs/notas-version/v0.1.1.md`.
+
 ## 2026-12-28 · Limpieza de datos con cualquier origen
 
 - AI Chat y el conector MCP limpian cualquier tabla cargada (antes, en AI Chat solo CSV leídos en la sesión, hasta 32 MB), también tras reabrir, sin releer el origen. Los datos cambian al momento y Deshacer funciona en la sesión.

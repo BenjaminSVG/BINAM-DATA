@@ -50,7 +50,7 @@ fn convert_value(v: &Value, ty: u32) -> DV {
         (Value::Num(x) | Value::Currency(x), 8) => DV::Float(*x),
         (Value::Date(s), 9) => DV::Date(*s as f64 / 86_400.0 + 25_569.0),
         (Value::Bool(b), 11) => DV::Bool(*b),
-        (Value::Str(s), 2 | 17) => DV::Str(s.clone()),
+        (Value::Str(s), 2 | 17) => DV::Str(s.clone().to_string()),
         (Value::Num(x) | Value::Currency(x), 2) => DV::Str(x.to_string()),
         (Value::Bool(b), 2) => DV::Str(if *b { "TRUE" } else { "FALSE" }.into()),
         (Value::Num(x) | Value::Currency(x), _) => DV::Float(*x),
@@ -595,7 +595,7 @@ impl App {
         let saved_types: Json = info.annotation(COLTYPES_ANNOTATION).and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Json::Null);
         for t in &tables {
             let mut dtypes = vec![];
-            let cols: Vec<(String, Vec<Value>)> = t
+            let mut cols: Vec<(String, Vec<Value>)> = t
                 .columns
                 .iter()
                 .map(|c| {
@@ -614,6 +614,7 @@ impl App {
                     (c.name.clone(), c.values.iter().map(from_dm).collect())
                 })
                 .collect();
+            cols.iter_mut().for_each(|c| dax_eval::share_text(&mut c.1));
             let rows = cols.first().map_or(0, |c| c.1.len());
             match self.model.tables.iter_mut().find(|x| x.name.eq_ignore_ascii_case(&t.name)) {
                 Some(x) => x.cols = cols,
@@ -816,10 +817,10 @@ pub(crate) fn publish_with(path: &str, replace: bool, write: impl FnOnce(&mut st
 fn from_dm(v: &DV) -> Value {
     match v {
         DV::Null => Value::Blank,
-        DV::Binary(b) => Value::Str(pbi_formats::datamodel::vertipaq_write::base64(b)),
+        DV::Binary(b) => Value::Str(pbi_formats::datamodel::vertipaq_write::base64(b).into()),
         DV::Int(i) => Value::Num(*i as f64),
         DV::Float(f) => Value::Num(*f),
-        DV::Str(s) => Value::Str(s.clone()),
+        DV::Str(s) => Value::Str(s.clone().into()),
         DV::Bool(b) => Value::Bool(*b),
         DV::Date(d) => Value::Date(((*d - 25_569.0) * 86_400.0).round() as i64),
         DV::Currency(c) => Value::Num(*c as f64 / 10_000.0),

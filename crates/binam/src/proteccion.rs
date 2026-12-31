@@ -77,7 +77,7 @@ impl Proteccion {
     }
 
     /// El texto del archivo protegido (nonce nuevo en cada llamada).
-    pub(crate) fn sellar(&self, proyecto: &Json) -> Result<String, String> {
+    pub(crate) fn sellar(&self, proyecto: &(impl serde::Serialize + ?Sized)) -> Result<String, String> {
         let claro = Zeroizing::new(serde_json::to_vec(proyecto).map_err(|_| DANADO)?);
         let datos = self.cifrado.sellar(CLASE, &cabecera(self.m, self.t, self.p, &self.salt), &claro)?;
         serde_json::to_string(&Sobre {
